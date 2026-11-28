@@ -17,7 +17,7 @@ export function signToken(userId: number, tokenVersion: number, secret: string, 
 
 export function verifyToken(token: string, secret: string): { userId: number; tokenVersion: number; sid: string | null; iat: number | null; exp: number | null } | null {
   try {
-    const payload = jwt.verify(token, secret);
+    const payload = jwt.verify(token, secret, { algorithms: ["HS256"] }); // the one method signToken uses
     if (typeof payload === "object" && payload.sub) {
       return {
         userId: Number(payload.sub),

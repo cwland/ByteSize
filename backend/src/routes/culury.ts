@@ -7,7 +7,7 @@ import { DAY, MEALS, todayFor } from "../lib/days.js";
 import {
   cleanCuluryUrl,
   culuryLink,
-  culuryMessage,
+  culuryMessageFor,
   culurySummary,
   loadCuluryRecipe,
   logCuluryFailure,
@@ -70,7 +70,7 @@ export default async function culuryRoutes(app: FastifyInstance) {
       await testCulury(app, { url, key }, await todayFor(app, userId));
     } catch (err) {
       await logCuluryFailure(app, userId, "connection test", err, true);
-      throw badRequest(culuryMessage(err));
+      throw badRequest(await culuryMessageFor(app, userId, err));
     }
     return { ok: true, message: "Connected to RecipeHub" };
   });
@@ -84,7 +84,7 @@ export default async function culuryRoutes(app: FastifyInstance) {
       return { linked: true, days: await mealPlan(app, link, q.day, q.meal), errors: [] };
     } catch (err) {
       await logCuluryFailure(app, userId, "meal plan", err);
-      return { linked: true, days: [], errors: [{ source: "culury", message: culuryMessage(err) }] };
+      return { linked: true, days: [], errors: [{ source: "culury", message: await culuryMessageFor(app, userId, err) }] };
     }
   });
 

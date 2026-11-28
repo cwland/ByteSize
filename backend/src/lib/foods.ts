@@ -23,7 +23,7 @@ import {
 } from "../db/schema.js";
 import {
   culuryLink,
-  culuryMessage,
+  culuryMessageFor,
   logCuluryFailure,
   searchCulury,
 } from "./culury.js";
@@ -880,7 +880,7 @@ export async function searchFoods(
     try {
       found.culury = await culuryRun;
     } catch (err) {
-      errors.push({ source: "culury", message: culuryMessage(err) });
+      errors.push({ source: "culury", message: await culuryMessageFor(app, userId, err) });
       await logCuluryFailure(app, userId, "search", err);
     }
   }

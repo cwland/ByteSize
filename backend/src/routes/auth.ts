@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
@@ -34,6 +35,15 @@ export function resetLoginLockouts() {
 }
 
 export const clearFailures = (req: FastifyRequest) => failures.delete(req.ip);
+
+// Checked when there's no password to check (an unknown username, an invite not accepted yet), so every
+// wrong sign-in takes as long as a wrong password: the time taken doesn't tell which usernames exist
+let dummyHash: Promise<string> | null = null;
+const passwordMatches = async (password: string, hash: string | null | undefined) => {
+  if (hash) return checkPassword(password, hash);
+  await checkPassword(password, await (dummyHash ??= hashPassword(crypto.randomUUID())));
+  return false;
+};
 
 
 export default async function authRoutes(app: FastifyInstance) {
@@ -85,7 +95,7 @@ export default async function authRoutes(app: FastifyInstance) {
     }
     const [user] = await db.select().from(users).where(eq(users.username, normalizeUsername(body.username))); // usernames ignore capitalization
     // An invited person has no password until they accept the invite: no password signs them in
-    if (!user || !user.passwordHash || !(await checkPassword(body.password, user.passwordHash))) {
+    if (!(await passwordMatches(body.password, user?.passwordHash)) || !user) {
       recordFailure(req);
       await logSignIn(db, req, { username: body.username, success: false, reason: !user ? "Unknown username" : user.passwordHash ? "Wrong password" : "Invite not accepted yet" });
       throw new HttpError(401, "Wrong username or password");
