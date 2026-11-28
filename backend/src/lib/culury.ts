@@ -6,7 +6,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
-import { userSettings } from "../db/schema.js";
+import { users, userSettings } from "../db/schema.js";
 import { logEvent } from "./appLog.js";
 import { addDays, MEALS, type Meal } from "./days.js";
 import { badRequest, HttpError } from "./errors.js";
@@ -264,6 +264,21 @@ async function readCapped(res: Response, maxBytes: number, ctrl: AbortController
 
 export const culuryMessage = (err: unknown) => (err instanceof CuluryError ? err.message : "RecipeHub couldn't be reached");
 
+// A member's link can point at any address on the server's network, so what each failure says (and its status)
+// would show which machines and ports are there. A member gets this one answer for every failure; an admin
+// gets the reason, and a member's reason goes in a log line only an admin sees.
+export const MEMBER_CULURY_MESSAGE = "Couldn't connect to RecipeHub. Check its address and API key in Settings › Integrations.";
+
+async function whoseLink(app: FastifyInstance, userId: number) {
+  const [u] = await app.db.select({ isAdmin: users.isAdmin, username: users.username }).from(users).where(eq(users.id, userId));
+  return { isAdmin: !!u?.isAdmin, username: u?.username ?? `user ${userId}` };
+}
+
+/** What the caller is told about a RecipeHub failure: the reason for an admin, MEMBER_CULURY_MESSAGE for a member. */
+export async function culuryMessageFor(app: FastifyInstance, userId: number, err: unknown) {
+  return (await whoseLink(app, userId)).isAdmin ? culuryMessage(err) : MEMBER_CULURY_MESSAGE;
+}
+
 const lastLogged = new WeakMap<FastifyInstance, Map<number, number>>();
 
 /**
@@ -277,7 +292,11 @@ export async function logCuluryFailure(app: FastifyInstance, userId: number, wha
   const last = seen.get(userId);
   if (!force && last !== undefined && now >= last && now - last < LOG_EVERY_MS) return;
   seen.set(userId, now);
-  await logEvent(app.db, { category: "food", level: "warning", source: "RecipeHub", event: `RecipeHub ${what} failed`, detail: culuryMessage(err), userId });
+  const who = await whoseLink(app, userId);
+  // A member's line would be theirs to read: it's the server's (an admin's) instead, saying whose link it was
+  await logEvent(app.db, who.isAdmin
+    ? { category: "food", level: "warning", source: "RecipeHub", event: `RecipeHub ${what} failed`, detail: culuryMessage(err), userId }
+    : { category: "food", level: "warning", source: "RecipeHub", event: `RecipeHub ${what} failed`, detail: `${culuryMessage(err)} (${who.username}'s link)`, userId: null });
 }
 
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -444,8 +463,9 @@ export function servingGrams(text: unknown): number | undefined {
 
 const NOT_LINKED = "Link RecipeHub in Settings › Integrations first";
 
-/** RecipeHub failing for a request that needs it: a plain 404 / 502. */
-export function culuryHttpError(err: unknown): HttpError {
+/** RecipeHub failing for a request that needs it: a plain 404 / 502 for an admin, always 502 for a member. */
+async function culuryHttpError(app: FastifyInstance, userId: number, err: unknown): Promise<HttpError> {
+  if (!(await whoseLink(app, userId)).isAdmin) return new HttpError(502, MEMBER_CULURY_MESSAGE);
   if (err instanceof CuluryError && err.notFound) return new HttpError(404, "RecipeHub doesn't have that recipe (any more)");
   return new HttpError(502, culuryMessage(err));
 }
@@ -458,6 +478,6 @@ export async function loadCuluryRecipe(app: FastifyInstance, userId: number, id:
     return await culuryRecipe(app, link, id);
   } catch (err) {
     if (!(err instanceof CuluryError && err.notFound)) await logCuluryFailure(app, userId, "recipe", err);
-    throw culuryHttpError(err);
+    throw await culuryHttpError(app, userId, err);
   }
 }

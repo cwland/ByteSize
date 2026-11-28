@@ -52,6 +52,23 @@ describe("login", () => {
     expect((await t.api("GET", "/api/auth/me")).status).toBe(401);
   });
 
+  it("an unknown username takes as long as a wrong password (no telling which usernames exist)", async () => {
+    await t.login();
+    t.setToken("");
+    // Each try from its own address, so the lockout never answers first
+    const timed = async (username: string, ip: string) => {
+      const start = performance.now();
+      const res = await t.api("POST", "/api/auth/login", { username, password: "wrong-pass" }, { "x-forwarded-for": ip });
+      expect(res.status).toBe(401);
+      return performance.now() - start;
+    };
+    await timed("alex", "10.9.0.1"); // warm up
+    const wrongPassword = Math.min(await timed("alex", "10.9.0.2"), await timed("alex", "10.9.0.3"));
+    const unknownUser = Math.min(await timed("nobody-here", "10.9.0.4"), await timed("nobody-here", "10.9.0.5"));
+    // A password check costs hundreds of ms; skipping it answers in a few. Same order of magnitude = no tell.
+    expect(unknownUser).toBeGreaterThan(wrongPassword * 0.5);
+  });
+
   it("locks out after 5 failed logins", async () => {
     await t.login();
     t.setToken("");

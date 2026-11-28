@@ -15,6 +15,16 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.19.1",
+    date: "2026-11-28",
+    title: "Security fixes",
+    fixed: [
+      "Signing in with a username that doesn't exist now takes as long as a wrong password, so the wait doesn't tell anyone which usernames are real.",
+      "If RecipeHub can't be reached, people who aren't admins see one plain message. Admins still see the reason, and in Settings › Logs.",
+      "Sign-in is stricter about the login tokens it accepts.",
+    ],
+  },
+  {
     version: "0.19.0",
     date: "2026-11-27",
     title: "A cleaner weight log on the iPhone",

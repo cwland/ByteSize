@@ -539,6 +539,75 @@ describe("fix round 1", () => {
     });
   });
 
+  // A member could point their link at any address on the server's network: what each failure said (and its
+  // status) would show which machines and ports are there. So a member gets one answer for every failure; an
+  // admin keeps the reasons, and the reason goes in a log line only an admin sees.
+  describe("a member's link can't be used to look around the network", () => {
+    const SAME = "Couldn't connect to RecipeHub. Check its address and API key in Settings › Integrations.";
+    let member: { id: number; token: string };
+    const as = (method: string, url: string, body?: unknown) => t.api(method, url, body, { authorization: `Bearer ${member.token}` });
+    beforeEach(async () => {
+      member = await t.createUser("dana");
+    });
+
+    it("the connection test: one message for every kind of failure", async () => {
+      fakeDns["nowhere.lan"] = [];
+      fakeDns["meta.example"] = ["169.254.169.254"];
+      const cases: [string, () => void][] = [
+        ["http://nowhere.lan", () => {}], // doesn't resolve
+        ["http://meta.example", () => {}], // not allowed
+        [CULURY, () => (t.foodWeb.down = true)], // nothing listening
+        [CULURY, () => (t.foodWeb.respond = () => ({ status: 404, json: {} }))], // something there, not RecipeHub
+        [CULURY, () => (t.foodWeb.respond = () => ({ status: 500, json: {} }))],
+        [CULURY, () => culuryKnows(t, { key: "the-right-one" })], // RecipeHub, wrong key
+      ];
+      for (const [url, arrange] of cases) {
+        t.foodWeb.down = false;
+        arrange();
+        expect((await as("PUT", "/api/settings/culury", { url, apiKey: CULURY_KEY })).status).toBe(200);
+        const res = await as("POST", "/api/settings/culury/test");
+        expect([url, res.status, res.body.error]).toEqual([url, 400, SAME]);
+      }
+    });
+
+    it("a recipe: the same status and message whether the host answers or not", async () => {
+      culuryKnows(t, { recipes: [] }); // RecipeHub there, no such recipe: was a 404
+      await as("PUT", "/api/settings/culury", { url: CULURY, apiKey: CULURY_KEY });
+      const missing = await as("GET", "/api/culury/recipes/7");
+      t.foodWeb.down = true;
+      const down = await as("GET", "/api/culury/recipes/7");
+      expect([missing.status, missing.body.error]).toEqual([502, SAME]);
+      expect([down.status, down.body.error]).toEqual([502, SAME]);
+    });
+
+    it("the meal plan and food search: the same message", async () => {
+      await as("PUT", "/api/settings/culury", { url: CULURY, apiKey: CULURY_KEY });
+      t.foodWeb.down = true;
+      expect((await as("GET", "/api/culury/plan?day=2030-01-01")).body.errors).toEqual([{ source: "culury", message: SAME }]);
+      expect((await as("GET", "/api/foods/search?q=chili")).body.errors).toContainEqual({ source: "culury", message: SAME });
+    });
+
+    it("the reason is logged for the admin only (with whose link it was)", async () => {
+      fakeDns["nowhere.lan"] = [];
+      await as("PUT", "/api/settings/culury", { url: "http://nowhere.lan", apiKey: CULURY_KEY });
+      await as("POST", "/api/settings/culury/test");
+      const mine = JSON.stringify((await as("GET", "/api/logs")).body);
+      expect(mine).not.toContain("Couldn't reach RecipeHub");
+      const admins = JSON.stringify((await t.api("GET", "/api/logs")).body);
+      expect(admins).toContain("Couldn't reach RecipeHub");
+      expect(admins).toContain("dana");
+    });
+
+    it("an admin still gets the reason", async () => {
+      fakeDns["nowhere.lan"] = [];
+      await link("http://nowhere.lan");
+      expect((await t.api("POST", "/api/settings/culury/test")).body.error).toBe("Couldn't reach RecipeHub");
+      culuryKnows(t, { recipes: [] });
+      await link();
+      expect((await t.api("GET", "/api/culury/recipes/7")).status).toBe(404);
+    });
+  });
+
   it("while RecipeHub is down, searches log a warning at most once per 10 minutes", async () => {
     await link();
     t.foodWeb.down = true;
