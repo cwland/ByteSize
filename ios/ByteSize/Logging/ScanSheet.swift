@@ -31,6 +31,16 @@ struct ScanSheet: View {
                 }
             }
         }
+        // Owner: the label's photo buttons at the bottom, not inside the card at the top
+        .safeAreaInset(edge: .bottom) {
+            if let takeTitle = labelPhotoTitle {
+                BottomButtons {
+                    PhotoButtons(takeTitle: takeTitle, chooseTitle: "Choose a photo of the label") { jpeg in
+                        Task { await model.readLabel(jpeg: jpeg) }
+                    }
+                }
+            }
+        }
         // Pushed, not a sheet (R1). Logged or Scan again: the camera for the next barcode (SPEC-16); Back: the list
         .navigationDestination(item: $portionFood) { food in
             FoodPortionView(food: food, meal: track.meal, pushed: true, message: track.message, favorites: track,
@@ -97,9 +107,6 @@ struct ScanSheet: View {
                 Text("Photograph its Nutrition Facts label: the AI reads it and saves it as your food, so the next scan finds it.")
                     .font(.subheadline)
                     .foregroundStyle(palette.color("subtle"))
-                PhotoButtons(takeTitle: "Scan the label", chooseTitle: "Choose a photo of the label") { jpeg in
-                    Task { await model.readLabel(jpeg: jpeg) }
-                }
                 Button("Scan something else") { model.restart() }
             }
         case .readingLabel:
@@ -111,13 +118,17 @@ struct ScanSheet: View {
         case .failed(let message):
             Card {
                 Text(message).accessibilityIdentifier("scanMessage")
-                if model.code != nil, message == ScanModel.unreadable {
-                    PhotoButtons(takeTitle: "Try the label again", chooseTitle: "Choose a photo of the label") { jpeg in
-                        Task { await model.readLabel(jpeg: jpeg) }
-                    }
-                }
                 Button("Start over") { model.restart() }
             }
+        }
+    }
+
+    /// When the label can be photographed (an unknown barcode, or a label that didn't read): the camera button's title.
+    private var labelPhotoTitle: String? {
+        switch model.step {
+        case .notFound: return "Scan the label"
+        case .failed(let message) where model.code != nil && message == ScanModel.unreadable: return "Try the label again"
+        default: return nil
         }
     }
 

@@ -41,13 +41,17 @@ struct PhotoSheet: View {
                         .foregroundStyle(palette.color("subtle"))
                     if reading {
                         HStack { ProgressView(); Text("Reading the photo…") }
-                    } else {
-                        PhotoButtons { jpeg in read(jpeg) }
                     }
                 }
             }
             if let message = notHere ?? model.message {
                 Section { Text(message).foregroundStyle(palette.color("error")).accessibilityIdentifier("photoMessage") }
+            }
+        }
+        // Owner: Take photo / Choose photo at the bottom, not at the top of the list
+        .safeAreaInset(edge: .bottom) {
+            if draft == nil && model.items.isEmpty && !reading {
+                BottomButtons { PhotoButtons { jpeg in read(jpeg) } }
             }
         }
         .estimateAmount($editing, model: model)

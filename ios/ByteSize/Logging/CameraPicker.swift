@@ -86,6 +86,22 @@ struct PhotoButtons: View {
     }
 }
 
+/// Buttons pinned to the bottom of the screen, where the thumb is, as the amount screen's Log button is
+/// (owner, 2026-11-29: Photo's and Scan's photo buttons).
+struct BottomButtons<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.palette) private var palette
+    @Environment(\.tabBarClearance) private var tabBarClearance
+
+    var body: some View {
+        content
+            .padding(.horizontal)
+            .padding(.top, 10)
+            .padding(.bottom, 10 + tabBarClearance)
+            .background(palette.color("page"))
+    }
+}
+
 extension UIImage {
     /// At most 1600 px on the long side, upright, as a JPEG (what the server reads anyway).
     func uploadJPEG(maxSide: CGFloat = 1600) -> Data? {
