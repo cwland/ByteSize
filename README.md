@@ -284,8 +284,43 @@ How it's organized:
 - To run on a real iPhone: an Apple ID signed in under Xcode › Settings › Accounts. A paid **Apple Developer
   Program** membership is recommended: it's needed for passkeys (Associated Domains) and TestFlight, and builds don't
   expire after 7 days as they do with a free account.
-- A running ByteSize server (see [Run it](#run-it-docker)) that the phone can reach. Use `https://` for passkeys;
-  plain `http://` on your home network is fine for password sign-in.
+- A running ByteSize server (see [Run it](#run-it-docker)) that the phone can reach at an `https://` address with a
+  trusted certificate. The app won't connect over plain `http://`; see
+  [Connecting the app to your server](#connecting-the-app-to-your-server).
+
+### Connecting the app to your server
+
+The iPhone app only connects to an `https://` address. iPhones block plain `http://` for apps, and it would send
+your password and food log across the network unencrypted. If you type an `http://` address, the app says
+"ByteSize needs your secure address, starting with https://".
+
+The certificate must be one the iPhone already trusts, such as a free [Let's Encrypt](https://letsencrypt.org)
+certificate. A self-signed certificate won't work unless you install it on the phone and turn it on under
+Settings › General › About › Certificate Trust Settings.
+
+**Recommended: put ByteSize behind a reverse proxy.** A reverse proxy such as
+[Nginx Proxy Manager](https://nginxproxymanager.com), [Caddy](https://caddyserver.com) or
+[Traefik](https://traefik.io) gets the certificate, renews it for you, and forwards requests to ByteSize:
+
+1. Give ByteSize a host name, for example `bytesize.example.com`, that points at your proxy.
+2. Forward it to ByteSize on port 4100. Best is a shared Docker network, forwarding to `bytesize:4100`, with
+   `ports:` removed from ByteSize so nothing else on your network can reach it directly.
+3. Turn on HTTPS with a Let's Encrypt certificate and force HTTPS (in Nginx Proxy Manager: the SSL tab,
+   "Request a new certificate" and "Force SSL").
+4. Use the standard port 443. Passkeys don't work on any other port.
+5. In ByteSize's `.env`, set `TRUST_PROXY` to the proxy's address (see [Run it](#run-it-docker)) and
+   `PASSKEY_ORIGINS=https://bytesize.example.com`, then restart.
+6. For passkeys on the phone, the proxy must pass `/.well-known/apple-app-site-association` through to ByteSize.
+   Most proxies do this without any extra setup.
+
+**Using it away from home.** You have two choices:
+
+- **Keep it private (recommended).** Only your home network can reach ByteSize, and the phone
+  reaches it from elsewhere over a VPN such as [Tailscale](https://tailscale.com) or WireGuard. A private address can
+  still get a trusted certificate: let your proxy use the Let's Encrypt **DNS challenge**, which proves you own the
+  domain without the server being reachable from the internet.
+- **Make it public (not recommended).** Open port 443 to your proxy, or use a tunnel such as Cloudflare Tunnel. Then anyone can reach
+  the sign-in page, so use strong passwords or passkeys, and only create accounts for people you know.
 
 ### 1. Get the code and set your values
 
