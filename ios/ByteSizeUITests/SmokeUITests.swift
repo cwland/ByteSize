@@ -1547,6 +1547,36 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.textFields["barcodeField"].waitForExistence(timeout: 5), "logged: back to the camera")
     }
 
+    /// Owner (2026-11-29): Photo's Take photo / Choose photo sit at the bottom of the screen, where the thumb is.
+    func testPhotoButtonsSitAtTheBottom() {
+        signedIn()
+        openAction("Photo")
+        let choose = app.buttons["Choose photo"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 5))
+        let height = app.windows.firstMatch.frame.height
+        XCTAssertGreaterThan(choose.frame.minY, height * 0.6, "Choose photo at the bottom")
+        XCTAssertGreaterThan(choose.frame.height, 40, "a full-size button")
+        shot("photo-bottom")
+    }
+
+    /// Owner (2026-11-29): an unknown barcode's label buttons sit at the bottom too.
+    func testUnknownBarcodeLabelButtonsSitAtTheBottom() {
+        signedIn()
+        openAction("Scan Food")
+        let field = app.textFields["barcodeField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("0099999999999")
+        app.buttons["lookUpBarcode"].tap()
+        XCTAssertTrue(app.staticTexts["We don't know this barcode yet"].waitForExistence(timeout: 5))
+        let choose = app.buttons["Choose a photo of the label"]
+        XCTAssertTrue(choose.exists)
+        let height = app.windows.firstMatch.frame.height
+        XCTAssertGreaterThan(choose.frame.minY, height * 0.6, "the label buttons at the bottom")
+        XCTAssertTrue(app.buttons["Scan something else"].exists, "the way back stays in the card")
+        shot("scan-label-bottom")
+    }
+
     /// Owner: the last weigh-in has its own card, then the 5 before it; Show all opens the rest.
     func testWeightHistoryShowsFiveThenAll() {
         signedIn()
