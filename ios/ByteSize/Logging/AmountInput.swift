@@ -38,6 +38,11 @@ struct AmountField: View {
     @FocusState private var focused: Bool
     @Environment(\.palette) private var palette
 
+    /// Selects the box's whole number (sent to whichever text field has the keyboard: this one).
+    private func selectAll() {
+        DispatchQueue.main.async { UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil) }
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             TextField("Amount", text: $text)
@@ -53,11 +58,12 @@ struct AmountField: View {
                 .onChange(of: text) {
                     if let value = AmountText.parse(text) { portion.setAmount(value) } else if text.isEmpty { portion.setAmount(0) }
                 }
-                .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+                .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in
                     // select it all, so typing replaces the number (after the field has taken the keyboard)
-                    guard let field = note.object as? UITextField else { return }
-                    DispatchQueue.main.async { field.selectAll(nil) }
+                    selectAll()
                 }
+                // and on every tap, even when the box already has the keyboard (after picking a unit)
+                .simultaneousGesture(TapGesture().onEnded { if focused { selectAll() } })
                 .toolbar {
                     ToolbarItemGroup(placement: .keyboard) {
                         Spacer()
