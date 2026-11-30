@@ -26,6 +26,7 @@ const settingsSchema = z.object({
     .number({ error: "Choose 6, 12 or 26 weeks" })
     .refine((n) => (ESTIMATE_WEEKS as readonly number[]).includes(n), "Choose 6, 12 or 26 weeks")
     .optional(),
+  combineSameFood: z.boolean({ error: "Choose on or off" }).optional(),
 });
 
 export default async function settingsMeRoutes(app: FastifyInstance) {
@@ -45,6 +46,7 @@ export default async function settingsMeRoutes(app: FastifyInstance) {
       dateFormat: row?.dateFormat ?? DEFAULT_DATE_FORMAT,
       goalEstimateBasis: row?.goalEstimateBasis ?? DEFAULT_ESTIMATE.basis,
       goalEstimateWeeks: row?.goalEstimateWeeks ?? DEFAULT_ESTIMATE_WEEKS,
+      combineSameFood: row?.combineSameFood ?? true,
       // Tracking a GLP-1: set up, or the body profile says so (the Next shot widget's rule). The side rail's GLP-1
       // item reads it here with the rest, instead of asking for GLP-1 and the body on every mount (§46)
       glp1On: !!glp1 || !!body?.glp1,
@@ -54,18 +56,19 @@ export default async function settingsMeRoutes(app: FastifyInstance) {
   app.put("/api/settings/me", async (req) => {
     const userId = requireUser(req);
     const s = settingsSchema.parse(req.body ?? {});
-    // weekStart, dateFormat and the goal estimate left out keep the saved ones (or the defaults for a first save)
+    // weekStart, dateFormat, the goal estimate and combineSameFood left out keep the saved ones (or the defaults for a first save)
     const optional = {
       ...(s.weekStart === undefined ? {} : { weekStart: s.weekStart }),
       ...(s.dateFormat === undefined ? {} : { dateFormat: s.dateFormat }),
       ...(s.goalEstimateBasis === undefined ? {} : { goalEstimateBasis: s.goalEstimateBasis }),
       ...(s.goalEstimateWeeks === undefined ? {} : { goalEstimateWeeks: s.goalEstimateWeeks }),
+      ...(s.combineSameFood === undefined ? {} : { combineSameFood: s.combineSameFood }),
     };
     const [saved] = await db
       .insert(userSettings)
       .values({ userId, mealWindows: s.mealWindows, waterButtonsMl: s.waterButtonsMl, weekStart: DEFAULT_WEEK_START, dateFormat: DEFAULT_DATE_FORMAT, ...optional })
       .onConflictDoUpdate({ target: userSettings.userId, set: { mealWindows: s.mealWindows, waterButtonsMl: s.waterButtonsMl, ...optional } })
-      .returning({ weekStart: userSettings.weekStart, dateFormat: userSettings.dateFormat, goalEstimateBasis: userSettings.goalEstimateBasis, goalEstimateWeeks: userSettings.goalEstimateWeeks });
+      .returning({ weekStart: userSettings.weekStart, dateFormat: userSettings.dateFormat, goalEstimateBasis: userSettings.goalEstimateBasis, goalEstimateWeeks: userSettings.goalEstimateWeeks, combineSameFood: userSettings.combineSameFood });
     return { mealWindows: s.mealWindows, waterButtonsMl: s.waterButtonsMl, ...saved };
   });
 }

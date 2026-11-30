@@ -231,6 +231,8 @@ export const userSettings = pgTable("user_settings", {
   // Goal estimate (Settings › Profile): a line through the scale weigh-ins or the trend, over the last 6, 12 or 26 weeks
   goalEstimateBasis: text("goal_estimate_basis").$type<"scale" | "trend">().notNull().default("scale"),
   goalEstimateWeeks: integer("goal_estimate_weeks").notNull().default(12),
+  // §28 switch: adding the same food to a meal again grows the entry there (on) or adds its own line (off)
+  combineSameFood: boolean("combine_same_food").notNull().default(true),
   culuryUrl: text("culury_url"),
   culuryKeyEnc: text("culury_key_enc"), // encrypted
   // The person's RecipeHub switch (Settings › Integrations); null = never switched: on when linked
