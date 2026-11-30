@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestApp, type TestApp } from "./helpers.js";
 import { offKnows, offProduct } from "./foodFakes.js";
-import { logEntries } from "../src/db/schema.js";
+import { logCombines, logEntries } from "../src/db/schema.js";
 import { logHooks } from "../src/routes/log.js";
 
 // §28: adding the same food twice to a day and meal grows the entry already there (done here, in the
@@ -352,5 +352,66 @@ describe("combining when requests race", () => {
     expect(late.status).toBe(409);
     expect(late.body.error).toBe("This entry changed since — undo isn't possible");
     expect((await getDay()).entries.map((e: any) => e.quantity)).toEqual([2]);
+  });
+});
+
+describe("with Combine the same food off", () => {
+  const windows = { breakfast: "10:30", lunch: "14:30", snacks: "17:00", dinner: "21:00" };
+  const setCombine = (on: boolean) => t.api("PUT", "/api/settings/me", { mealWindows: windows, waterButtonsMl: [237], combineSameFood: on });
+  const milk = { name: "Milk", servings: [{ label: "1 cup", ml: 240 }], nutrients: { calories: 150 } };
+  beforeEach(async () => {
+    expect((await setCombine(false)).status).toBe(200);
+  });
+
+  it("½ cup + ½ cup milk stays two entries, and no combine is recorded", async () => {
+    const food = await mine(milk);
+    await log(food, { fraction: 0.5 });
+    const again = await log(food, { fraction: 0.5 });
+    expect(again.status).toBe(200);
+    expect(again.body.combined).toBeUndefined();
+    expect((await getDay()).entries.map((e: any) => [e.name, e.quantity * e.fraction])).toEqual([["Milk", 0.5], ["Milk", 0.5]]);
+    expect(await t.db.select().from(logCombines)).toEqual([]);
+  });
+
+  it("a quick meal adds a food already in the meal as its own line", async () => {
+    const e = await mine(egg);
+    const quick = (await t.api("POST", "/api/my-foods/meals", { name: "Two eggs", items: [{ food: { kind: "user_food", id: e.id }, ...portion({ quantity: 2 }) }] })).body.food;
+    await log(e);
+    const r = await t.api("POST", "/api/log/meal", { day: DAY, meal: "breakfast", foodId: quick.id });
+    expect(r.status).toBe(200);
+    expect(r.body.combined).toEqual([]);
+    expect((await getDay()).entries.map((x: any) => [x.name, x.quantity])).toEqual([["Egg", 1], ["Egg", 2]]);
+  });
+
+  it("Copy to and Move to a meal holding the food keep both lines", async () => {
+    const e = await mine(egg);
+    const breakfast = (await log(e)).body.entry;
+    await log(e, {}, "lunch");
+    const copied = await t.api("POST", "/api/log/move", { ids: [breakfast.id], day: DAY, meal: "lunch", copy: true });
+    expect(copied.body.combined).toEqual([]);
+    const moved = await t.api("POST", "/api/log/move", { ids: [breakfast.id], day: DAY, meal: "lunch" });
+    expect(moved.body.combined).toEqual([]);
+    const day = await getDay();
+    expect(day.entries.filter((x: any) => x.meal === "lunch")).toHaveLength(3);
+    expect(day.entries.filter((x: any) => x.meal === "breakfast")).toHaveLength(0);
+  });
+
+  it("turned back on, the next add combines again", async () => {
+    const e = await mine(egg);
+    await log(e);
+    await log(e);
+    await setCombine(true);
+    const third = await log(e);
+    expect(third.body.combined).toBeDefined();
+    expect((await getDay()).entries.map((x: any) => x.quantity)).toEqual([2, 1]);
+  });
+
+  it("is each person's own: another user still combines", async () => {
+    const sam = await t.createUser("sam");
+    const as = (m: string, p: string, b?: unknown) => t.api(m, p, b, { authorization: `Bearer ${sam.token}` });
+    const e = (await as("POST", "/api/my-foods", egg)).body.food;
+    const add = () => as("POST", "/api/log", { day: DAY, meal: "breakfast", food: { kind: e.kind, id: e.id }, ...portion() });
+    await add();
+    expect((await add()).body.combined).toBeDefined();
   });
 });
