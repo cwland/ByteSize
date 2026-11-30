@@ -15,6 +15,15 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.20.0",
+    date: "2026-11-30",
+    title: "Type your amounts, and keep repeat foods on their own lines",
+    added: [
+      "iPhone Profile › Amount entry: choose Type it to type an amount (like 100 g) instead of spinning the wheels. Tapping Serving selects the number, so you can type straight over it.",
+      "Settings › Profile › Combine the same food: turn it off to log each add on its own line. ½ cup of milk added twice stays as two ½ cups instead of one 1 cup. It's also on the iPhone, in Profile › Settings.",
+    ],
+  },
+  {
     version: "0.19.1",
     date: "2026-11-28",
     title: "Security fixes",
