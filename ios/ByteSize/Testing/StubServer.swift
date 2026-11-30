@@ -102,7 +102,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         private var units = "imperial"
         private var settings: [String: Any] = [
             "mealWindows": ["breakfast": "10:30", "lunch": "14:30", "snacks": "17:00", "dinner": "21:00"],
-            "waterButtonsMl": [237, 473], "weekStart": 0, "dateFormat": "weekday-long-month-short", "glp1On": true,
+            "waterButtonsMl": [237, 473], "weekStart": 0, "dateFormat": "weekday-long-month-short", "glp1On": true, "combineSameFood": true,
         ]
         /// GLP-1 shots, newest first (Today polish: the Log shot sheet), and the current dose.
         private var shotLog: [(day: String, dose: Double, unit: String, site: String, note: String?)] = [("2026-11-13", 5, "mg", "abdomen_left", nil)]
@@ -210,7 +210,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             case ("POST", "/api/auth/logout"): return (200, #"{"ok":true}"#)
             case ("GET", "/api/settings/me"): return (200, json(settings))
             case ("PUT", "/api/settings/me"):
-                for key in ["mealWindows", "waterButtonsMl", "weekStart", "dateFormat"] { if let v = body[key] { settings[key] = v } }
+                for key in ["mealWindows", "waterButtonsMl", "weekStart", "dateFormat", "combineSameFood"] { if let v = body[key] { settings[key] = v } }
                 return (200, json(settings))
             case ("PUT", "/api/restaurant-brands"):
                 let brand = body["brand"] as? String ?? ""

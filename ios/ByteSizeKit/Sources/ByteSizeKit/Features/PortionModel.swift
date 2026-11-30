@@ -17,9 +17,12 @@ public final class PortionModel {
     public let servings: [Serving]
     /// Per `servings[0]`.
     public let nutrients: Nutrients
-    public var whole = 1
-    public var fraction: Double = 0
+    /// The wheels: turning either one replaces a typed amount.
+    public var whole = 1 { didSet { exact = nil } }
+    public var fraction: Double = 0 { didSet { exact = nil } }
     public var choice: UnitChoice = .serving(0)
+    /// A typed amount (Profile › Amount entry › Type it): any number, kept when the unit changes.
+    public private(set) var exact: Double?
     public var meal: Meal
     /// AI estimates are logged in their own servings only (POST /api/log/estimates takes no unit).
     public let servingsOnly: Bool
@@ -111,6 +114,7 @@ public final class PortionModel {
 
     /// The amount as the Serving row reads it: "2½ tbsp", "144 g", "2 Tbsp" (one of a counted serving), "2 × 2 Tbsp".
     public var amountText: String {
+        if let exact, abs(exact - Double(whole) - fraction) > 1e-9 { return typedText(exact) }
         let frac = AmountMath.fractions.first { abs($0.value - fraction) < 0.001 && $0.value > 0 }?.label ?? ""
         let number = whole == 0 && !frac.isEmpty ? frac : "\(whole)\(frac)"
         // a unit, or one the server worked out ("1 tbsp", "1 prune"): 2½ tbsp, 144 g, 6 prune
@@ -118,6 +122,15 @@ public final class PortionModel {
             // the package's own serving keeps its name: "1 SLICE (30 g)", "2 × 1 cup", as in the food log
             let own = servings[i].label
             return whole == 1 && frac.isEmpty ? own : "\(number) × \(own)"
+        }
+        return "\(number) \(label(for: choice))"
+    }
+
+    /// "2.3 × 1 cup", "100 g", "1.5 prune": a typed amount that isn't one of the wheel's fractions.
+    private func typedText(_ amount: Double) -> String {
+        let number = AmountText.format(amount)
+        if case .serving(let i) = choice, servings.indices.contains(i), servings[i].derived != true {
+            return "\(number) × \(servings[i].label)"
         }
         return "\(number) \(label(for: choice))"
     }
@@ -164,7 +177,15 @@ public final class PortionModel {
         return .serving
     }
 
-    public var quantity: Double { Double(whole) + fraction }
+    public var quantity: Double { exact ?? Double(whole) + fraction }
+
+    /// Typed: sets the amount to exactly this. The wheels show the nearest they can, if switched back.
+    public func setAmount(_ value: Double) {
+        let (w, f) = Self.split(value)
+        whole = w
+        fraction = f
+        exact = value
+    }
 
     /// How many of servings[0]; nil when this unit can't measure the food.
     public var factor: Double? { AmountMath.factor(servings, servingIndex: servingIndex, unit: unit, quantity: quantity) }

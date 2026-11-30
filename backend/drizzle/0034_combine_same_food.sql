@@ -1,0 +1,1 @@
+ALTER TABLE "user_settings" ADD COLUMN "combine_same_food" boolean DEFAULT true NOT NULL;

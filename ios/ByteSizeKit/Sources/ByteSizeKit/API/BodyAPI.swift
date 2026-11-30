@@ -8,8 +8,10 @@ public struct MySettings: Codable, Equatable, Sendable {
     /// A key of DateFormat; nil = the default look.
     public var dateFormat: String?
     public var glp1On: Bool
+    /// On: adding the same food to a meal again grows the entry there; off: each add is its own line.
+    public var combineSameFood: Bool
 
-    private enum CodingKeys: String, CodingKey { case mealWindows, waterButtonsMl, weekStart, dateFormat, glp1On }
+    private enum CodingKeys: String, CodingKey { case mealWindows, waterButtonsMl, weekStart, dateFormat, glp1On, combineSameFood }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -18,6 +20,7 @@ public struct MySettings: Codable, Equatable, Sendable {
         weekStart = try c.decode(Int.self, forKey: .weekStart)
         dateFormat = try c.decodeIfPresent(String.self, forKey: .dateFormat)
         glp1On = try c.decodeIfPresent(Bool.self, forKey: .glp1On) ?? false
+        combineSameFood = try c.decodeIfPresent(Bool.self, forKey: .combineSameFood) ?? true
     }
 }
 
@@ -123,11 +126,13 @@ public enum BodyAPI {
         public let waterButtonsMl: [Int]
         public let weekStart: Int
         public let dateFormat: String
+        public let combineSameFood: Bool
         public init(_ s: MySettings) {
             mealWindows = s.mealWindows
             waterButtonsMl = s.waterButtonsMl
             weekStart = s.weekStart
             dateFormat = DateFormat(key: s.dateFormat).rawValue
+            combineSameFood = s.combineSameFood
         }
     }
     public static func saveSettings(_ body: SettingsBody) -> Endpoint<MySettings> { Endpoint("PUT", "/api/settings/me", json: body) }

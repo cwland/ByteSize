@@ -17,7 +17,7 @@ describe("week start setting", () => {
     const put = await t.api("PUT", "/api/settings/me", { mealWindows: windows, waterButtonsMl: [237], weekStart: 1 });
     expect(put.status).toBe(200);
     expect(put.body.weekStart).toBe(1);
-    expect((await t.api("GET", "/api/settings/me")).body).toEqual({ mealWindows: windows, waterButtonsMl: [237], weekStart: 1, dateFormat: "weekday-long-month-short", goalEstimateBasis: "scale", goalEstimateWeeks: 12, glp1On: false });
+    expect((await t.api("GET", "/api/settings/me")).body).toEqual({ mealWindows: windows, waterButtonsMl: [237], weekStart: 1, dateFormat: "weekday-long-month-short", goalEstimateBasis: "scale", goalEstimateWeeks: 12, combineSameFood: true, glp1On: false });
     // leaving weekStart out keeps what was saved
     const again = await t.api("PUT", "/api/settings/me", { mealWindows: windows, waterButtonsMl: [300] });
     expect(again.body.weekStart).toBe(1);
@@ -104,5 +104,24 @@ describe("goal estimate settings", () => {
     expect((await put({ goalEstimateWeeks: 13 })).body.details).toEqual([{ path: "goalEstimateWeeks", message: "Choose 6, 12 or 26 weeks" }]);
     expect((await put({ goalEstimateBasis: "average" })).status).toBe(400);
     expect((await t.api("GET", "/api/settings/me")).body).toMatchObject({ goalEstimateBasis: "scale", goalEstimateWeeks: 12 });
+  });
+});
+
+describe("combine the same food", () => {
+  it("is on until someone turns it off; saves off; left out keeps what was saved", async () => {
+    expect((await t.api("GET", "/api/settings/me")).body.combineSameFood).toBe(true);
+    const put = await t.api("PUT", "/api/settings/me", { mealWindows: windows, waterButtonsMl: [237], combineSameFood: false });
+    expect(put.status).toBe(200);
+    expect(put.body.combineSameFood).toBe(false);
+    expect((await t.api("GET", "/api/settings/me")).body.combineSameFood).toBe(false);
+    const again = await t.api("PUT", "/api/settings/me", { mealWindows: windows, waterButtonsMl: [300] });
+    expect(again.body.combineSameFood).toBe(false);
+    expect((await t.api("GET", "/api/settings/me")).body.combineSameFood).toBe(false);
+  });
+
+  it("only true or false", async () => {
+    for (const combineSameFood of ["no", 0, null]) {
+      expect((await t.api("PUT", "/api/settings/me", { mealWindows: windows, waterButtonsMl: [237], combineSameFood })).status, String(combineSameFood)).toBe(400);
+    }
   });
 });

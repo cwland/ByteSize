@@ -535,6 +535,60 @@ final class SmokeUITests: XCTestCase {
     }
 
     /// The amount screen shows the food, not the controls: "Serving  1 medium ›" opens the wheel; every nutrient is shown.
+    /// Profile › Amount entry › Type it (this phone only), then back to the Dashboard.
+    private func useTypedAmounts() {
+        app.buttons["Profile"].firstMatch.tap()
+        let typeIt = app.segmentedControls["settingsAmountEntry"].buttons["Type it"]
+        XCTAssertTrue(typeIt.waitForExistence(timeout: 5))
+        typeIt.tap()
+        XCTAssertTrue(typeIt.isSelected)
+        app.buttons["Done"].firstMatch.tap()
+    }
+
+    /// Typed: tapping Serving opens the box with the keyboard up and the number selected, so typing replaces it.
+    func testTypedAmountLogs100Grams() {
+        signedIn()
+        useTypedAmounts()
+        trackSearch("banana", pick: "Banana")
+        let serving = app.buttons["servingRow"]
+        XCTAssertTrue(serving.waitForExistence(timeout: 5))
+        serving.tap()
+        let field = app.textFields["amountField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.pickerWheels.firstMatch.exists, "no wheels in Type it")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "the keyboard is up at once")
+        app.buttons["amountUnit"].firstMatch.tap()
+        app.buttons["g"].firstMatch.tap()
+        field.tap()
+        field.typeText("100")
+        XCTAssertTrue(waitUntil { (field.value as? String) == "100" }, "the old number was replaced, not added to (got \(field.value ?? "nil"))")
+        XCTAssertTrue(waitUntil { self.app.staticTexts["previewCalories"].label == "About 89 calories" }, "100 g of a 118 g, 105-cal banana")
+        shot("typed-100g")
+        app.buttons["Done"].firstMatch.tap()
+        app.buttons["logButton"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["loggedToast"].waitForExistence(timeout: 5))
+    }
+
+    /// Typed: editing a logged entry to an amount the wheels don't have.
+    func testTypedAmountEditsEntry() {
+        signedIn()
+        useTypedAmounts()
+        app.buttons["Food Log"].tap()
+        XCTAssertTrue(app.staticTexts["Greek yogurt"].waitForExistence(timeout: 5))
+        app.staticTexts["Greek yogurt"].tap()
+        XCTAssertTrue(app.navigationBars["Logged food"].waitForExistence(timeout: 3))
+        app.buttons["servingRow"].tap()
+        let field = app.textFields["amountField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, "2")
+        field.typeText("2.3")
+        XCTAssertTrue(waitUntil { self.app.staticTexts["previewCalories"].label == "About 299 calories" }, "2.3 × 130")
+        app.buttons["Done"].firstMatch.tap()
+        app.buttons["saveEntry"].tap()
+        let edited = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "299")).firstMatch
+        XCTAssertTrue(edited.waitForExistence(timeout: 5))
+    }
+
     private func openWheel() {
         let serving = app.buttons["servingRow"]
         XCTAssertTrue(serving.waitForExistence(timeout: 5))

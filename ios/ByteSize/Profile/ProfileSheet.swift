@@ -58,6 +58,18 @@ struct ProfileSheet: View {
                 }
 
                 Section {
+                    Picker("Amount entry", selection: $profile.amountEntry) {
+                        ForEach(AmountEntry.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settingsAmountEntry")
+                } header: {
+                    Text("Amount entry")
+                } footer: {
+                    Text("How you set amounts when tracking or editing food on this phone: spin the wheels, or type the number.")
+                }
+
+                Section {
                     Picker("Units", selection: Binding(
                         get: { settings.units == .metric ? "metric" : "imperial" },
                         set: { v in Task { await settings.setUnits(v == "metric" ? .metric : .imperial) } }
@@ -92,13 +104,20 @@ struct ProfileSheet: View {
                     }
                     .disabled(settings.settings == nil)
                     .accessibilityIdentifier("settingsMealTimes")
+                    Toggle("Combine the same food", isOn: Binding(
+                        get: { settings.settings?.combineSameFood ?? true },
+                        set: { on in Task { await settings.setCombineSameFood(on) } }
+                    ))
+                    .disabled(settings.settings == nil)
+                    .accessibilityHint("On: adding the same food to a meal grows the entry already there. Off: each add is its own line.")
+                    .accessibilityIdentifier("settingsCombine")
                 } header: {
                     Text("Settings")
                 } footer: {
                     if let message = settings.message {
                         Text(message).foregroundStyle(palette.color("error")).accessibilityIdentifier("settingsError")
                     } else {
-                        Text("Saved to your account, so the web app matches.")
+                        Text("Combine the same food: adding a food already in that meal grows its entry instead of adding a line. Saved to your account, so the web app matches.")
                     }
                 }
 

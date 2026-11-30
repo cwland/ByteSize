@@ -12,6 +12,7 @@ import { Field } from "../ui/Field";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
 import { field, label, noAutofill, primaryButton } from "../ui/styles";
 import { TimezoneSelect } from "../ui/TimezoneSelect";
+import { Toggle } from "../ui/Toggle";
 import VacationMode from "./VacationMode";
 import { ChevronRight, Syringe } from "lucide-react";
 
@@ -76,6 +77,7 @@ function AboutYou() {
   const [mealWindows, setMealWindows] = useState<MealWindows>(DEFAULT_SETTINGS.mealWindows);
   const [estimateBasis, setEstimateBasis] = useState<GoalEstimateBasis>(DEFAULT_ESTIMATE_BASIS);
   const [estimateWeeks, setEstimateWeeks] = useState<GoalEstimateWeeks>(DEFAULT_ESTIMATE_WEEKS);
+  const [combine, setCombine] = useState(true);
   useEffect(() => {
     api<SettingsMe>("GET", "/api/settings/me")
       .then((s) => {
@@ -85,6 +87,7 @@ function AboutYou() {
         setMealWindows(s.mealWindows);
         setEstimateBasis(s.goalEstimateBasis ?? DEFAULT_ESTIMATE_BASIS);
         setEstimateWeeks(s.goalEstimateWeeks ?? DEFAULT_ESTIMATE_WEEKS);
+        setCombine(s.combineSameFood ?? true);
       })
       .catch(() => {});
   }, []);
@@ -102,7 +105,8 @@ function AboutYou() {
           dateFormat !== (settings.dateFormat ?? DEFAULT_DATE_FORMAT) ||
           !sameWindows(mealWindows, settings.mealWindows) ||
           estimateBasis !== (settings.goalEstimateBasis ?? DEFAULT_ESTIMATE_BASIS) ||
-          estimateWeeks !== (settings.goalEstimateWeeks ?? DEFAULT_ESTIMATE_WEEKS));
+          estimateWeeks !== (settings.goalEstimateWeeks ?? DEFAULT_ESTIMATE_WEEKS) ||
+          combine !== (settings.combineSameFood ?? true));
       if (settings && changed) {
         const saved = await api<SettingsMe>("PUT", "/api/settings/me", {
           mealWindows,
@@ -111,6 +115,7 @@ function AboutYou() {
           dateFormat,
           goalEstimateBasis: estimateBasis,
           goalEstimateWeeks: estimateWeeks,
+          combineSameFood: combine,
         });
         setSettings(saved);
         notifySettingsChanged();
@@ -155,6 +160,15 @@ function AboutYou() {
             ))}
           </select>
         </label>
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <div>
+            <div className={label}>Combine the same food</div>
+            <p id="combine-help" className="text-sm text-subtle">
+              On: adding the same food to a meal grows the entry already there. Off: each add is its own line.
+            </p>
+          </div>
+          <Toggle label="Combine the same food" checked={combine} disabled={!settings} describedBy="combine-help" onChange={setCombine} />
+        </div>
         <fieldset className="mt-4">
           <legend className={label}>Meal times</legend>
           <div className="mt-1 grid grid-cols-2 gap-3">

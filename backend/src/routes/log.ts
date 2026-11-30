@@ -412,6 +412,12 @@ async function combineInto(tx: Tx, userId: number, at: { day: string; meal: Meal
   return null;
 }
 
+/** The person's "Combine the same food" switch (Settings): on unless they turned it off. */
+async function combinesFor(tx: Tx, userId: number): Promise<boolean> {
+  const [row] = await tx.select({ on: userSettings.combineSameFood }).from(userSettings).where(eq(userSettings.userId, userId));
+  return row?.on ?? true;
+}
+
 /** The same amount (the same serving and unit, and the same quantity × fraction). */
 const samePortion = (a: Portion, b: Portion) => a.unit === b.unit && a.servingIndex === b.servingIndex && Math.abs(a.quantity * a.fraction - b.quantity * b.fraction) < 1e-6;
 
@@ -508,7 +514,7 @@ export default async function foodLogRoutes(app: FastifyInstance) {
       // Already in this meal: that entry grows instead
       await lockMeal(tx, userId, { day, meal });
       await lockRows(tx, userId, [], { day, meal });
-      const grown = await combineInto(tx, userId, { day, meal }, { source: food.kind, sourceRef, name: food.name, perServing: food.nutrients, servings: food.servings, treat: b.treat }, b, { day, meal }, now);
+      const grown = !(await combinesFor(tx, userId)) ? null : await combineInto(tx, userId, { day, meal }, { source: food.kind, sourceRef, name: food.name, perServing: food.nutrients, servings: food.servings, treat: b.treat }, b, { day, meal }, now);
       const [inserted] = grown
         ? [grown.row]
         : await tx
@@ -643,9 +649,10 @@ export default async function foodLogRoutes(app: FastifyInstance) {
       const rows: Row[] = [];
       const combined: Combined[] = [];
       const added: number[] = [];
+      const combines = await combinesFor(tx, userId);
       for (const { food, portion, nutrients } of parts) {
         const sourceRef = `${food.kind}:${food.id}`;
-        const grown = await combineInto(tx, userId, { day, meal }, { source: food.kind, sourceRef, name: food.name, perServing: food.nutrients, servings: food.servings }, portion, { day, meal }, now, added);
+        const grown = !combines ? null : await combineInto(tx, userId, { day, meal }, { source: food.kind, sourceRef, name: food.name, perServing: food.nutrients, servings: food.servings }, portion, { day, meal }, now, added);
         if (grown) {
           // An entry grown twice is listed once, at its final amount, where it first appeared
           const at = rows.findIndex((r) => r.id === grown.row.id);
@@ -776,11 +783,12 @@ export default async function foodLogRoutes(app: FastifyInstance) {
       const rows: Row[] = [];
       const combined: Combined[] = [];
       const copies: number[] = [];
+      const combines = await combinesFor(tx, userId);
       for (const r of ordered) {
         if (b.copy) {
           // A copy is its own use of each food, not of the quick meal it came from. Into a meal that has the
           // food already, it grows that entry (never another copy made just now)
-          const grown = await combineInto(tx, userId, to, snapshotOf(r), portionOf(r), to, now, copies);
+          const grown = !combines ? null : await combineInto(tx, userId, to, snapshotOf(r), portionOf(r), to, now, copies);
           if (grown) {
             rows.push(grown.row);
             combined.push(grown.combined);
@@ -794,7 +802,7 @@ export default async function foodLogRoutes(app: FastifyInstance) {
         }
         // Moved into a meal that has the food already (not one of those being moved): that entry grows, and
         // Undo puts this one back where it was. Already in that meal: nothing changes.
-        const grown = r.day === b.day && r.meal === b.meal ? null : await combineInto(tx, userId, to, snapshotOf(r), portionOf(r), { day: r.day, meal: r.meal as Meal }, now, ids);
+        const grown = !combines || (r.day === b.day && r.meal === b.meal) ? null : await combineInto(tx, userId, to, snapshotOf(r), portionOf(r), { day: r.day, meal: r.meal as Meal }, now, ids);
         if (grown) {
           await tx.delete(logEntries).where(eq(logEntries.id, r.id));
           rows.push(grown.row);

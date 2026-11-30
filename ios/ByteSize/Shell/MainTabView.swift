@@ -42,6 +42,7 @@ struct MainTabView: View {
         }
         // Dates on every tab and sheet in the account's format (it follows Profile › Settings at once)
         .environment(\.dateLook, DateLook(format: today.days.dateFormat, today: today.days.today))
+        .environment(\.amountEntry, profile.amountEntry) // Wheels or Type it, on every amount (Profile)
         .task(id: ObjectIdentifier(today)) { // again when the account changes (units saved in Profile)
             await today.load()
             await today.syncHealth()

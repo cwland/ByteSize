@@ -50,6 +50,34 @@ final class AccountSettingsModelTests: XCTestCase {
         HTTPStub.requests.filter { $0.request.httpMethod == method && $0.request.url?.path() == path }
     }
 
+    func testCombineSameFoodIsOnWhenTheServerDoesntSay() async {
+        serve()
+        let m = model()
+        await m.load()
+        XCTAssertEqual(m.settings?.combineSameFood, true)
+    }
+
+    func testSetCombineSameFoodSendsIt() async throws {
+        serve()
+        let m = model()
+        await m.load()
+        await m.setCombineSameFood(false)
+        let put = try XCTUnwrap(sent("PUT", "/api/settings/me").last?.json)
+        XCTAssertEqual(put["combineSameFood"] as? Bool, false)
+        XCTAssertEqual(put["weekStart"] as? Int, 0)
+        XCTAssertEqual(m.settings?.combineSameFood, false)
+        XCTAssertNil(m.message)
+    }
+
+    func testCombineSameFoodComesBackWhenSavingFails() async {
+        serve(putError: true)
+        let m = model()
+        await m.load()
+        await m.setCombineSameFood(false)
+        XCTAssertEqual(m.settings?.combineSameFood, true)
+        XCTAssertNotNil(m.message)
+    }
+
     func testControlsDisabledUntilLoaded() async {
         serve()
         let m = model()

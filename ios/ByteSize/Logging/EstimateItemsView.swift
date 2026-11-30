@@ -161,7 +161,7 @@ private struct ItemAmountScreen: View {
                     Text(portion.previewCalories.map { "≈ \($0) cal" } ?? "—").monospacedDigit()
                 }
             }
-            Section("Amount") { AmountWheel(portion: portion) }
+            Section("Amount") { AmountInput(portion: portion) }
             Section {
                 Button("Remove from the list", role: .destructive) {
                     onRemove()

@@ -235,3 +235,29 @@ describe("ProfileSettings goal estimate", () => {
     expect(screen.getByRole("combobox", { name: "Goal estimate looks back" })).toHaveValue("12");
   });
 });
+
+describe("ProfileSettings Combine the same food", () => {
+  it("is on when nothing was saved, and turning it off saves combineSameFood: false", async () => {
+    const server = fakeServer({
+      "GET /api/settings/me": () => ({ ...settingsMe }),
+      "PATCH /api/profile": (b) => ({ user: userJson(b) }),
+      "PUT /api/settings/me": (b) => b,
+    });
+    renderWithSession(<ProfileSettings />);
+    const toggle = screen.getByRole("switch", { name: "Combine the same food" });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    const user = userEvent.setup();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(server.writes().find((w) => w.path === "/api/settings/me")).toMatchObject({ method: "PUT", body: { combineSameFood: false } });
+  });
+
+  it("shows a saved off", async () => {
+    fakeServer({ "GET /api/settings/me": () => ({ ...settingsMe, combineSameFood: false }) });
+    renderWithSession(<ProfileSettings />);
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Combine the same food" })).toHaveAttribute("aria-checked", "false"));
+  });
+});

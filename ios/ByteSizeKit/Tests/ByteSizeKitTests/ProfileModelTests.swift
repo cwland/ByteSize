@@ -83,4 +83,13 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertEqual(session.state, .signedOut(notice: nil))
         XCTAssertNil(tokens.read())
     }
+
+    func testAmountEntryIsWheelsUntilChangedAndRemembered() async throws {
+        let session = try await signedIn()
+        let m = ProfileModel(session: session, defaults: defaults)
+        XCTAssertEqual(m.amountEntry, .wheels)
+        m.amountEntry = .typed
+        XCTAssertEqual(defaults.string(forKey: "amountEntry"), "typed")
+        XCTAssertEqual(ProfileModel(session: session, defaults: defaults).amountEntry, .typed)
+    }
 }

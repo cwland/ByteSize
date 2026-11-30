@@ -154,6 +154,8 @@ export type SettingsMe = {
   /** Goal estimate (Profile): a line through the scale weigh-ins or the trend, over the last 6, 12 or 26 weeks */
   goalEstimateBasis?: GoalEstimateBasis;
   goalEstimateWeeks?: GoalEstimateWeeks;
+  /** On: adding the same food to a meal grows the entry there; off: each add is its own line */
+  combineSameFood?: boolean;
   glp1On?: boolean /* tracking a GLP-1: set up, or the body profile says so (§46) */;
 };
 export type Units = "imperial" | "metric";
