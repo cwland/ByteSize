@@ -223,3 +223,61 @@ final class PortionModelTests: XCTestCase {
         XCTAssertEqual(p.choices.map(\.label), ["1 large egg"])
     }
 }
+
+/// Typed amounts: any number, not only the wheel's fractions.
+@MainActor
+final class PortionTypedAmountTests: XCTestCase {
+    private let rice = [Serving(label: "1 cup", grams: 158)]
+
+    private func portion(_ servings: [Serving]) -> PortionModel {
+        PortionModel(name: "Rice", icon: "🍚", servings: servings, nutrients: Nutrients(["calories": 205]), meal: .lunch)
+    }
+
+    func testATypedAmountInGrams() {
+        let p = portion(rice)
+        p.choice = .unit(.g)
+        p.setAmount(100)
+        XCTAssertEqual(p.quantity, 100)
+        XCTAssertEqual(p.factor ?? 0, 100 / 158, accuracy: 1e-9)
+        XCTAssertEqual(p.previewCalories, Int((205 * 100 / 158.0).rounded()))
+        XCTAssertEqual(p.amountText, "100 g")
+        XCTAssertTrue(p.canLog)
+    }
+
+    func testZeroCantBeLogged() {
+        let p = portion(rice)
+        p.setAmount(0)
+        XCTAssertFalse(p.canLog)
+    }
+
+    func testChangingTheUnitKeepsTheTypedNumber() {
+        let p = portion(rice)
+        p.choice = .unit(.g)
+        p.setAmount(100)
+        p.choice = .unit(.oz)
+        XCTAssertEqual(p.quantity, 100)
+        XCTAssertEqual(p.amountText, "100 oz")
+    }
+
+    func testAnAmountOffTheWheelReadsAsTyped() {
+        let p = portion(rice)
+        p.setAmount(2.3)
+        XCTAssertEqual(p.quantity, 2.3, accuracy: 1e-9)
+        XCTAssertEqual(p.amountText, "2.3 × 1 cup")
+    }
+
+    func testTurningTheWheelReplacesATypedAmount() {
+        let p = portion(rice)
+        p.setAmount(2.3) // the wheels show the nearest they can: 2 and ⅓
+        p.whole = 3
+        XCTAssertNil(p.exact)
+        XCTAssertEqual(p.quantity, 3 + 1.0 / 3, accuracy: 1e-9)
+    }
+
+    func testAnEntryLoggedAtTwoAndThreeEighthsShowsAsTyped() {
+        let p = portion(rice)
+        p.whole = 2
+        p.fraction = 0.375
+        XCTAssertEqual(AmountText.format(p.quantity), "2.375")
+    }
+}

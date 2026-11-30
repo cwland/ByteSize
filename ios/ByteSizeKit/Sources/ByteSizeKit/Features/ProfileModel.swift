@@ -9,6 +9,7 @@ public final class ProfileModel {
     private enum Key {
         static let theme = "themeOverride"
         static let mode = "modeOverride"
+        static let amountEntry = "amountEntry"
     }
 
     private let session: SessionStore
@@ -24,11 +25,17 @@ public final class ProfileModel {
         didSet { defaults.set(modeOverride?.rawValue, forKey: Key.mode) }
     }
 
+    /// Wheels or Type it, for this phone only.
+    public var amountEntry: AmountEntry = .wheels {
+        didSet { defaults.set(amountEntry.rawValue, forKey: Key.amountEntry) }
+    }
+
     public init(session: SessionStore, defaults: UserDefaults = .standard) {
         self.session = session
         self.defaults = defaults
         themeOverride = defaults.string(forKey: Key.theme).flatMap(ThemeID.init(rawValue:))
         modeOverride = defaults.string(forKey: Key.mode).flatMap(ColorMode.init(rawValue:))
+        amountEntry = defaults.string(forKey: Key.amountEntry).flatMap(AmountEntry.init(rawValue:)) ?? .wheels
     }
 
     private var user: User? {
