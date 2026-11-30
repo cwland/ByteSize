@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Profile › Settings: units, week start, date format and meal times. Each change is saved to the server at once
+/// Profile › Settings: units, week start, date format, meal times and Combine the same food. Each change is saved to the server at once
 /// (the same settings the web edits); if the server says no, the old value comes back with its message.
 @MainActor
 @Observable
@@ -51,6 +51,7 @@ public final class AccountSettingsModel {
     public func setWeekStart(_ day: Int) async { await save { $0.weekStart = day } }
     public func setDateFormat(_ format: DateFormat) async { await save { $0.dateFormat = format.rawValue } }
     public func setMealWindows(_ windows: MealWindows) async { await save { $0.mealWindows = windows } }
+    public func setCombineSameFood(_ on: Bool) async { await save { $0.combineSameFood = on } }
     public func resetMealWindows() async { await setMealWindows(.defaults) }
 
     public func setUnits(_ new: Units) async {

@@ -92,13 +92,20 @@ struct ProfileSheet: View {
                     }
                     .disabled(settings.settings == nil)
                     .accessibilityIdentifier("settingsMealTimes")
+                    Toggle("Combine the same food", isOn: Binding(
+                        get: { settings.settings?.combineSameFood ?? true },
+                        set: { on in Task { await settings.setCombineSameFood(on) } }
+                    ))
+                    .disabled(settings.settings == nil)
+                    .accessibilityHint("On: adding the same food to a meal grows the entry already there. Off: each add is its own line.")
+                    .accessibilityIdentifier("settingsCombine")
                 } header: {
                     Text("Settings")
                 } footer: {
                     if let message = settings.message {
                         Text(message).foregroundStyle(palette.color("error")).accessibilityIdentifier("settingsError")
                     } else {
-                        Text("Saved to your account, so the web app matches.")
+                        Text("Combine the same food: adding a food already in that meal grows its entry instead of adding a line. Saved to your account, so the web app matches.")
                     }
                 }
 
