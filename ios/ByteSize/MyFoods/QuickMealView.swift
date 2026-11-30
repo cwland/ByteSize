@@ -84,7 +84,7 @@ private struct MealItemAmountSheet: View {
     var body: some View {
         NavigationStack {
             VStack {
-                AmountWheel(portion: row.portion)
+                AmountInput(portion: row.portion)
                 if let cal = row.portion.previewCalories {
                     Text("\(cal) cal").font(.headline).monospacedDigit()
                 }

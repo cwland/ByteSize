@@ -58,6 +58,18 @@ struct ProfileSheet: View {
                 }
 
                 Section {
+                    Picker("Amount entry", selection: $profile.amountEntry) {
+                        ForEach(AmountEntry.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settingsAmountEntry")
+                } header: {
+                    Text("Amount entry")
+                } footer: {
+                    Text("How you set amounts when tracking or editing food on this phone: spin the wheels, or type the number.")
+                }
+
+                Section {
                     Picker("Units", selection: Binding(
                         get: { settings.units == .metric ? "metric" : "imperial" },
                         set: { v in Task { await settings.setUnits(v == "metric" ? .metric : .imperial) } }

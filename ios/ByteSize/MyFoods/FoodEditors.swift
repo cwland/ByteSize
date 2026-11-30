@@ -324,7 +324,7 @@ private struct EditItemAmountView: View {
                     Text(portion.previewCalories.map { "≈ \($0) cal" } ?? "—").monospacedDigit()
                 }
             }
-            Section("Amount") { AmountWheel(portion: portion) }
+            Section("Amount") { AmountInput(portion: portion) }
         }
         .navigationTitle("Amount")
         .navigationBarTitleDisplayMode(.inline)
@@ -391,7 +391,7 @@ private struct PickAmountView: View {
     var body: some View {
         Form {
             Section { FoodRow(food: food) }
-            Section("Amount") { AmountWheel(portion: portion) }
+            Section("Amount") { AmountInput(portion: portion) }
         }
         .navigationTitle("Choose an amount")
         .navigationBarTitleDisplayMode(.inline)

@@ -1,7 +1,7 @@
 import ByteSizeKit
 import SwiftUI
 
-/// "Serving   2½ tbsp ›": the amount in words; tapping it opens the wheel underneath (and closes it again).
+/// "Serving   2½ tbsp ›": the amount in words; tapping it opens the wheels or the typed box underneath (and closes it again).
 struct ServingRow: View {
     @Bindable var portion: PortionModel
     @Binding var open: Bool
@@ -30,10 +30,10 @@ struct ServingRow: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Serving")
         .accessibilityValue(portion.amountText)
-        .accessibilityHint(open ? "Closes the amount wheel" : "Opens the amount wheel")
+        .accessibilityHint(open ? "Closes the amount" : "Opens the amount to change it")
         .accessibilityIdentifier("servingRow")
         if open {
-            AmountWheel(portion: portion)
+            AmountInput(portion: portion, autoFocus: true)
         }
     }
 }
