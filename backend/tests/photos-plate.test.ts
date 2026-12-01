@@ -92,3 +92,75 @@ describe("plate photos", () => {
     expect(t.ai.calls).toHaveLength(0);
   });
 });
+
+// 2026-12-01: a note from the person ("Chipotle chicken bowl, no rice") guides the AI on what the photo shows
+describe("a note with the photo", () => {
+  const askOf = () => JSON.stringify(t.ai.calls[t.ai.calls.length - 1].body);
+  const send = async (mode: string, note?: string) => {
+    const { payload, headers } = photoUpload([await plainPhoto(800, 600)], mode, note);
+    return t.api("POST", "/api/photos/analyze", payload, headers);
+  };
+  const label = { name: "Protein bar", brand: "Acme", category: "bars", servings: [{ label: "1 bar", grams: 60 }], nutrients: { calories: 190 } };
+
+  it("goes to the AI with a plate photo, as the person's description", async () => {
+    await t.api("PUT", "/api/settings/ai", photoAi);
+    aiAnswers(t, plate);
+    const r = await send("plate", "  Chipotle chicken bowl, no rice  ");
+    expect(r.status).toBe(200);
+    expect(askOf()).toContain("Chipotle chicken bowl, no rice");
+    expect(askOf()).toMatch(/added this hint/i);
+  });
+
+  it("goes to the AI with a label photo too", async () => {
+    await t.api("PUT", "/api/settings/ai", photoAi);
+    aiAnswers(t, label);
+    const r = await send("label", "Use the per 1 bar column");
+    expect(r.status).toBe(200);
+    expect(askOf()).toContain("Use the per 1 bar column");
+  });
+
+  it("no note, or a blank one: the ask is as before", async () => {
+    await t.api("PUT", "/api/settings/ai", photoAi);
+    aiAnswers(t, plate);
+    await send("plate");
+    const plain = askOf();
+    aiAnswers(t, plate);
+    await send("plate", "   ");
+    expect(askOf()).toBe(plain);
+    expect(plain).not.toMatch(/added this hint/i);
+  });
+
+  it("a long note is cut to 300 characters", async () => {
+    await t.api("PUT", "/api/settings/ai", photoAi);
+    aiAnswers(t, plate);
+    const r = await send("plate", "a".repeat(290) + "b".repeat(50));
+    expect(r.status).toBe(200);
+    expect(askOf()).toContain("a".repeat(290) + "b".repeat(10));
+    expect(askOf()).not.toContain("b".repeat(11));
+  });
+});
+
+describe("withNote", () => {
+  it("can't rebuild the closing quotes from runs of quote marks", async () => {
+    const { withNote } = await import("../src/routes/photos.js");
+    const out = withNote("ASK", 'a""""""" b """""x ""');
+    const quoted = out.slice(out.indexOf('"""') + 3, out.lastIndexOf('"""'));
+    expect(quoted).not.toContain('""');
+  });
+  it("puts the note on one line", async () => {
+    const { withNote } = await import("../src/routes/photos.js");
+    expect(withNote("ASK", "two\n\nlines")).toContain('"""two lines"""');
+  });
+  it("calls it a hint about what the photo shows, which can't change the answer format", async () => {
+    const { withNote } = await import("../src/routes/photos.js");
+    const out = withNote("ASK", "use the per 1 bar column");
+    expect(out).toMatch(/hint/i);
+    expect(out).toMatch(/can(no|')t change the answer format/i);
+    expect(out).not.toMatch(/never as instructions/i);
+  });
+  it("doesn't split an emoji when cutting", async () => {
+    const { withNote } = await import("../src/routes/photos.js");
+    const out = withNote("ASK", "a".repeat(299) + "🌯🌯");
+    expect(out).toContain("a".repeat(299) + "🌯\"\"\"");
+  });
+});

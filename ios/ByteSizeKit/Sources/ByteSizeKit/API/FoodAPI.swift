@@ -107,11 +107,13 @@ public enum FoodAPI {
     }
 
     /// One photo (a JPEG) read for a barcode, a nutrition label or the foods on a plate.
-    public static func analyzePhoto(jpeg: Data, mode: PhotoMode) -> Endpoint<PhotoResult> {
-        Endpoint("POST", "/api/photos/analyze", multipart: [
-            .field("mode", mode.rawValue),
-            .file("images", filename: "photo.jpg", contentType: "image/jpeg", data: jpeg),
-        ], timeout: aiTimeout)
+    /// note: what the person says it is ("Chipotle chicken bowl"), to guide the AI (2026-12-01); left out when blank.
+    public static func analyzePhoto(jpeg: Data, mode: PhotoMode, note: String? = nil) -> Endpoint<PhotoResult> {
+        var parts: [MultipartPart] = [.field("mode", mode.rawValue)]
+        let text = (note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { parts.append(.field("note", String(text.prefix(300)))) }
+        parts.append(.file("images", filename: "photo.jpg", contentType: "image/jpeg", data: jpeg))
+        return Endpoint("POST", "/api/photos/analyze", multipart: parts, timeout: aiTimeout)
     }
 
     struct SaveBody: Encodable {

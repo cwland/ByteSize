@@ -343,4 +343,55 @@ final class ScanModelTests: XCTestCase {
         XCTAssertEqual(editor.brand, "Kirkland")
         XCTAssertTrue(editor.isNew)
     }
+
+    // MARK: - 2026-12-01: a note for the AI on labels
+
+    private func lastUpload() -> String {
+        String(decoding: HTTPStub.requests.last { $0.request.url?.path() == "/api/photos/analyze" }?.body ?? Data(), as: UTF8.self)
+    }
+
+    func testTheTypedNameAndBrandGoToTheAIAsTheNote() async {
+        serve()
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        m.startCustom()
+        m.customName = "Protein bar"
+        m.customBrand = "Kirkland"
+        await m.readLabel(jpeg: Data([1]))
+        XCTAssertTrue(lastUpload().contains("name=\"note\"\r\n\r\nProtein bar, Kirkland\r\n"), lastUpload())
+    }
+
+    func testReadTheLabelAgainSendsTheSamePhotoWithTheNote() async {
+        serve()
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        await m.readLabel(jpeg: Data([9, 9, 9]))
+        await m.readLabelAgain(note: "Use the per 1 bar column")
+        guard case .review(_, let code) = m.step else { return XCTFail("\(m.step)") }
+        XCTAssertEqual(code, "0099999999999")
+        let body = HTTPStub.requests.last { $0.request.url?.path() == "/api/photos/analyze" }?.body ?? Data()
+        XCTAssertNotNil(body.range(of: Data([9, 9, 9])), "the same photo")
+        XCTAssertTrue(lastUpload().contains("Use the per 1 bar column"))
+    }
+
+    func testReadTheLabelAgainThatFailsKeepsTheReview() async {
+        let reads = StubCount()
+        serve(label: .json(200, #"{"photoIds":["p1"],"draft":\#(FoodFixtures.draft),"errors":[],"labelReading":true}"#))
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        await m.readLabel(jpeg: Data([1]))
+        guard case .review(let first, _) = m.step else { return XCTFail("\(m.step)") }
+        let handler = HTTPStub.handler
+        HTTPStub.handler = { req in
+            if req.url?.path() == "/api/photos/analyze" { reads.n += 1; return .fail(.notConnectedToInternet) }
+            return handler(req)
+        }
+        await m.readLabelAgain(note: "per bar")
+        XCTAssertEqual(reads.n, 1)
+        XCTAssertEqual(m.step, .review(first, barcode: "0099999999999"), "back on the review it had")
+        XCTAssertNotNil(m.message)
+    }
 }
+
+/// A count the stub's handler (on URLSession's threads) can bump.
+final class StubCount: @unchecked Sendable { var n = 0 }

@@ -57,8 +57,9 @@ export function multipart(parts: Part[]): { payload: Buffer; headers: Record<str
 }
 
 /** The analyze upload: images (JPEG unless named) and an optional mode. */
-export function photoUpload(images: (Buffer | { data: Buffer; type: string; filename?: string })[], mode?: string) {
+export function photoUpload(images: (Buffer | { data: Buffer; type: string; filename?: string })[], mode?: string, note?: string) {
   const parts: Part[] = images.map((img, i) => (Buffer.isBuffer(img) ? { name: "images", filename: `photo${i}.jpg`, type: "image/jpeg", data: img } : { name: "images", filename: img.filename ?? `photo${i}`, type: img.type, data: img.data }));
   if (mode) parts.push({ name: "mode", value: mode });
+  if (note !== undefined) parts.push({ name: "note", value: note });
   return multipart(parts);
 }

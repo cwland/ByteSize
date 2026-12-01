@@ -1583,6 +1583,30 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(waitUntil { !self.app.keyboards.firstMatch.exists })
     }
 
+    // MARK: - 2026-12-01: a note to guide the AI on photos
+
+    func testPhotoNoteGoesWithThePhotoAndTryAgainUsesANewOne() {
+        signedIn()
+        openAction("Photo")
+        let note = app.textFields["photoNote"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        note.tap()
+        if app.keyboards.firstMatch.waitForExistence(timeout: 3) { note.tap() }
+        note.typeText("Chicken bowl")
+        reveal(app.buttons["testPhoto"]).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["sentNote"].waitForExistence(timeout: 5), "Your note shows with the results")
+        XCTAssertTrue(app.descendants(matching: .any)["sentNote"].label.contains("Chicken bowl"))
+        let retry = reveal(app.textFields["retryNote"])
+        XCTAssertFalse(app.buttons["retryWithNote"].isEnabled, "nothing typed yet")
+        retry.tap()
+        if app.keyboards.firstMatch.waitForExistence(timeout: 3) { retry.tap() }
+        retry.typeText("There's also fajita veggies")
+        app.buttons["keyboardDone"].firstMatch.tap()
+        reveal(app.buttons["retryWithNote"]).tap()
+        XCTAssertTrue(reveal(app.buttons["check-Fajita veggies"]).waitForExistence(timeout: 5), "read again with the note")
+        shot("photo-note-retry")
+    }
+
     // MARK: - R2 My foods editing
 
     private func signedInMyFoods() {

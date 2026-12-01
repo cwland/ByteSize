@@ -15,6 +15,16 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.22.0",
+    date: "2026-12-01",
+    title: "Tell the AI what's in the photo",
+    added: [
+      "Photo: an optional “What is it?” box. Whatever you type goes to the AI with the photo, like “Chipotle chicken bowl, no rice”.",
+      "Not right? Under the AI's results, tell it what it is and it reads the same photo again — no retaking. On a nutrition label it's Read the label again (website and iPhone).",
+      "iPhone Create custom food: the name and brand you type help the AI read the label.",
+    ],
+  },
+  {
     version: "0.21.0",
     date: "2026-12-01",
     title: "Added, everywhere you add food",
