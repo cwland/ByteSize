@@ -55,6 +55,7 @@ import CuluryTrack from "./CuluryTrack";
 import { addLabel, notifyAdded } from "../../added";
 import RestaurantsView, { newRestaurantsMemo } from "./RestaurantsView";
 import PhotoPicker, {
+  MAX_NOTE,
   MAX_PHOTOS,
   analyzePhotos,
   usePhotoInput,
@@ -271,6 +272,46 @@ const photoDraft = (d: PhotoDraft): FoodDraft => ({
   ...draftOf(d),
   photoId: d.photoId,
 });
+
+// "Not right? Tell the AI what it is" under a label read from a photo (2026-12-01): the same photos are read again
+// (mode label) with the person's note, and the form takes the new reading
+function ReadLabelAgain({ files, onDraft }: { files: File[]; onDraft: (d: PhotoDraft) => void }) {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  const again = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await analyzePhotos(files, "label", note);
+      if (r.draft) onDraft(r.draft);
+      else setMsg({ ok: false, text: r.errors[0]?.message ?? "The AI couldn't read the label that time" });
+    } catch (e) {
+      setMsg(errorMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mb-3 flex flex-col gap-2 rounded-2xl bg-pressed px-3 py-2 text-sm">
+      <label className="flex flex-col gap-1 font-semibold text-subtle">
+        Not right? Tell the AI what it is
+        <textarea
+          value={note}
+          maxLength={MAX_NOTE}
+          rows={2}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Like “use the per 1 bar column”"
+          className={`${field} resize-none font-normal`}
+        />
+      </label>
+      <button type="button" disabled={busy || !note.trim()} onClick={again} className={`${secondaryButton} self-start`}>
+        {busy ? "Reading…" : "Read it again"}
+      </button>
+      <Notice msg={msg} />
+    </div>
+  );
+}
 
 // "Add a barcode photo" over a label draft that has no barcode: the barcode photo is sent alone (mode
 // barcode) and only the barcode it finds goes into the form, so the person's edits to the draft stay
@@ -772,7 +813,14 @@ export default function AddFoodSheet({
               onBarcode={(code) => setView({ ...view, barcodeFill: code })}
             />
           )}
+        {view.photos && view.draft.photoId && (
+          <ReadLabelAgain
+            files={view.photos}
+            onDraft={(d) => setView({ ...view, draft: photoDraft(d) })}
+          />
+        )}
         <FoodForm
+          key={view.draft.photoId ?? "form"}
           mode={view.mode}
           draft={view.draft}
           fillRef={view.fillRef}

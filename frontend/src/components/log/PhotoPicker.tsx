@@ -3,15 +3,22 @@ import { Camera } from "lucide-react";
 import { api } from "../../api";
 import type { FoodResult, PhotoDraft, PhotoMode, PhotoResult } from "../../types";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
-import { primaryButton, secondaryButton } from "../ui/styles";
+import { field, primaryButton, secondaryButton } from "../ui/styles";
 
 export const NO_LABEL_READING = "Add an AI service that reads photos to read labels";
 export const MAX_PHOTOS = 2; // a barcode photo and a label photo
 
-/** Sends 1–2 photos to be read: a barcode is looked up, else a nutrition label is read into a draft. */
-export function analyzePhotos(files: File[], mode: PhotoMode): Promise<PhotoResult> {
+/** The longest note the server keeps (2026-12-01). */
+export const MAX_NOTE = 300;
+
+/**
+ * Sends 1–2 photos to be read: a barcode is looked up, else a nutrition label is read into a draft. note: what the
+ * person says it is ("Kirkland protein bar"), to guide the AI; left out when blank.
+ */
+export function analyzePhotos(files: File[], mode: PhotoMode, note?: string): Promise<PhotoResult> {
   const form = new FormData();
   form.append("mode", mode);
+  if (note?.trim()) form.append("note", note.trim());
   for (const f of files) form.append("images", f, f.name);
   return api<PhotoResult>("POST", "/api/photos/analyze", form);
 }
@@ -66,6 +73,10 @@ export default function PhotoPicker({
   const [result, setResult] = useState<PhotoResult | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
+  // What is it? (optional): sent with the photo to guide the AI (2026-12-01)
+  const [note, setNote] = useState("");
+  const noteNow = useRef(note);
+  noteNow.current = note;
   const next = useRef<(f: File) => void>(() => {});
   const photo = usePhotoInput((f) => next.current(f));
   const choose = (then: (f: File) => void) => {
@@ -88,7 +99,7 @@ export default function PhotoPicker({
   useEffect(() => {
     if (!files.length) return;
     let live = true;
-    if (sentFor.current?.files !== files || sentFor.current.mode !== mode) sentFor.current = { files, mode, out: analyzePhotos(files, mode) };
+    if (sentFor.current?.files !== files || sentFor.current.mode !== mode) sentFor.current = { files, mode, out: analyzePhotos(files, mode, noteNow.current) };
     setBusy(true);
     setResult(null);
     setMsg(null);
@@ -121,6 +132,19 @@ export default function PhotoPicker({
       {!files.length && (
         <>
           <p className="text-subtle">Take or choose a photo of a barcode or a nutrition label.</p>
+          {photosOn && (
+            <label className="flex flex-col gap-1 text-sm font-semibold text-subtle">
+              What is it? (optional)
+              <textarea
+                value={note}
+                maxLength={MAX_NOTE}
+                rows={2}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Like “Kirkland protein bar, chocolate brownie”"
+                className={`${field} resize-none font-normal`}
+              />
+            </label>
+          )}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => again(mode)} className={`${primaryButton} inline-flex items-center gap-1.5`}>
               <Camera aria-hidden="true" className="size-5" /> Choose a photo
