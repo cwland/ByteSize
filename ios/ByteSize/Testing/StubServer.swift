@@ -189,6 +189,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             ["cache:41": banana, "cache:42": prunes, "cache:50": pasta][ref]
         }
         static let egg = #"{"food":{"name":"Egg","brand":null,"category":"eggs","icon":"🥚","barcode":null,"servings":[{"label":"1 large egg","grams":50}],"nutrients":{"calories":72,"protein_g":6.3,"fat_g":4.8},"aiFields":["calories","protein_g","fat_g"],"source":"ai"},"servingIndex":0,"quantity":2}"#
+        static let fajita = #"{"food":{"name":"Fajita veggies","brand":null,"category":"vegetables","icon":"🫑","barcode":null,"servings":[{"label":"½ cup","grams":70}],"nutrients":{"calories":20},"aiFields":["calories"],"source":"ai"},"servingIndex":0,"quantity":1}"#
         static let toast = #"{"food":{"name":"Toast","brand":null,"category":"bread","icon":"🍞","barcode":null,"servings":[{"label":"1 slice","grams":30}],"nutrients":{"calories":80,"carbs_g":15,"protein_g":3},"aiFields":["calories","carbs_g","protein_g"],"source":"ai"},"servingIndex":0,"quantity":1}"#
 
         func answer(_ req: URLRequest, body: [String: Any], raw: String = "") -> (Int, String) {
@@ -297,6 +298,9 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             case ("POST", "/api/photos/analyze") where raw.contains("name=\"mode\"\r\n\r\nlabel"):
                 // Create custom food's label photo (2026-12-01): what the AI read off the label
                 return (200, #"{"photoIds":["stub-photo"],"draft":{"name":"Protein bar","brand":"Acme","icon":"🍫","category":"bars","barcode":null,"servings":[{"label":"1 bar","grams":60}],"nutrients":{"calories":190,"protein_g":21},"aiFields":["calories","protein_g"],"source":"ai","photoId":"stub-photo"},"errors":[],"labelReading":true}"#)
+            case ("POST", "/api/photos/analyze") where raw.lowercased().contains("fajita"):
+                // Try again with a note (2026-12-01): the AI now sees the veggies too
+                return (200, #"{"photoIds":["stub-photo"],"plate":{"items":[\#(Self.egg),\#(Self.toast),\#(Self.fajita)]},"errors":[],"labelReading":true}"#)
             case ("POST", "/api/photos/analyze"):
                 return (200, #"{"photoIds":["stub-photo"],"plate":{"items":[\#(Self.egg),\#(Self.toast)]},"errors":[],"labelReading":true}"#)
             case ("POST", "/api/log/estimates") where body["combine"] != nil:

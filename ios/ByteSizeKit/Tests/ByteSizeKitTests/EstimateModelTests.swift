@@ -286,6 +286,63 @@ final class EstimateModelTests: XCTestCase {
         XCTAssertEqual(m.assumedNote, "Check the amount: Egg, large")
     }
 
+    // MARK: - 2026-12-01: a note to guide the AI
+
+    private func bodies() -> [String] {
+        requests("POST", "/api/photos/analyze").map { String(decoding: $0.body ?? Data(), as: UTF8.self) }
+    }
+    private static let plateServer: @Sendable (String) -> HTTPStub.Reply = { mode in
+        mode == "plate"
+            ? .json(200, #"{"photoIds":["p2"],"plate":{"items":[\#(FoodFixtures.egg),\#(FoodFixtures.toast)]},"errors":[],"labelReading":true}"#)
+            : .json(200, #"{"photoIds":["p1"],"errors":[],"labelReading":true}"#)
+    }
+
+    func testTheNoteGoesWithThePhoto() async {
+        serve(photo: Self.plateServer)
+        let (m, _) = model()
+        m.photoNote = "  Chipotle chicken bowl  "
+        _ = await m.photo(jpeg: Data([1]))
+        XCTAssertEqual(bodies().count, 2)
+        for body in bodies() { XCTAssertTrue(body.contains("name=\"note\"\r\n\r\nChipotle chicken bowl\r\n"), body) }
+        XCTAssertEqual(m.sentNote, "Chipotle chicken bowl")
+    }
+
+    func testNoNoteNoField() async {
+        serve(photo: Self.plateServer)
+        let (m, _) = model()
+        _ = await m.photo(jpeg: Data([1]))
+        XCTAssertFalse(bodies().contains { $0.contains("name=\"note\"") })
+        XCTAssertNil(m.sentNote)
+    }
+
+    func testTryAgainSendsTheSamePhotoWithTheNewNote() async {
+        serve(photo: Self.plateServer)
+        let (m, _) = model()
+        _ = await m.photo(jpeg: Data([7, 7, 7]))
+        XCTAssertFalse(m.canRetry, "nothing typed yet")
+        m.retryNote = "There's also fajita veggies"
+        XCTAssertTrue(m.canRetry)
+        let outcome = await m.retryWithNote()
+        XCTAssertEqual(outcome, .items)
+        let last = requests("POST", "/api/photos/analyze").last?.body ?? Data()
+        XCTAssertNotNil(last.range(of: Data([7, 7, 7])), "the same photo")
+        XCTAssertTrue(String(decoding: last, as: UTF8.self).contains("There's also fajita veggies"))
+        XCTAssertEqual(m.sentNote, "There's also fajita veggies")
+        XCTAssertEqual(m.retryNote, "", "the box empties")
+        XCTAssertEqual(m.items.count, 2, "the list starts over")
+    }
+
+    func testReadTheLabelAgainWithANote() async {
+        serve(photo: { _ in .json(200, #"{"photoIds":["p1"],"draft":\#(FoodFixtures.draft),"errors":[],"labelReading":true}"#) })
+        let (m, _) = model()
+        _ = await m.photo(jpeg: Data([5, 5]))
+        let draft = await m.readLabelAgain(note: "Use the per 1 bar column")
+        XCTAssertEqual(draft?.name, "Wheat crackers")
+        let last = String(decoding: requests("POST", "/api/photos/analyze").last?.body ?? Data(), as: UTF8.self)
+        XCTAssertTrue(last.contains("name=\"mode\"\r\n\r\nlabel\r\n"))
+        XCTAssertTrue(last.contains("Use the per 1 bar column"))
+    }
+
     func testPhotoWithNothingInIt() async {
         serve(photo: { mode in
             mode == "plate"

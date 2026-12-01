@@ -12,6 +12,8 @@ struct ScanSheet: View {
     @State private var cameraFailed = false
     /// "Enter it myself": the food editor, with the barcode and what was typed filled in.
     @State private var manual: FoodEditorModel?
+    /// Read the label again: the note typed under the review.
+    @State private var labelNote = ""
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -25,6 +27,12 @@ struct ScanSheet: View {
                     LabelReview(draft: draft, addTitle: AddedNotice.buttonTitle(meal: track.meal), onAdd: { edited in
                         if await model.saveAndAdd(edited, add: { await track.quickLog($0) }) { Haptics.added(meal: track.meal) }
                     }, saveTitle: "Save only") { edited in await model.save(edited) }
+                    // 2026-12-01: the AI read it wrong — the same label photo again, with a note
+                    RetryNoteSection(note: $labelNote, title: "Read the label again", busy: false) {
+                        let note = labelNote
+                        labelNote = ""
+                        await model.readLabelAgain(note: note)
+                    }
                 }
                 .keyboardDone()
             } else if case .creating(let code) = model.step {

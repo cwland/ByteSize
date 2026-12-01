@@ -37,6 +37,9 @@ public final class ScanModel {
 
     @ObservationIgnored private let api: APIClient
     @ObservationIgnored private var lastRead: AiDraft?
+    /// The label photo just read, for Read the label again (2026-12-01), and the note that read uses.
+    @ObservationIgnored private var lastLabelPhoto: Data?
+    @ObservationIgnored private var labelNote: String?
     /// The barcode just logged and when: the package is usually still in front of the camera.
     @ObservationIgnored private var justLogged: (code: String, at: Date)?
     @ObservationIgnored private let now: () -> Date
@@ -78,9 +81,12 @@ public final class ScanModel {
     /// The label photo for the barcode that wasn't found.
     public func readLabel(jpeg: Data) async {
         guard let code else { return }
+        lastLabelPhoto = jpeg
         step = .readingLabel
         do {
-            let result = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .label))
+            // The typed name and brand guide the AI on what it's reading (2026-12-01)
+            let typed = [customName, customBrand].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            let result = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .label, note: labelNote ?? typed.joined(separator: ", ")))
             if var draft = result.draft {
                 lastRead = draft
                 let name = customName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -96,6 +102,14 @@ public final class ScanModel {
         } catch {
             step = .failed(Self.text(error))
         }
+    }
+
+    /// Not right? The same label photo read again with the person's note.
+    public func readLabelAgain(note: String) async {
+        guard let jpeg = lastLabelPhoto else { return }
+        labelNote = note
+        defer { labelNote = nil }
+        await readLabel(jpeg: jpeg)
     }
 
     /// Saves the (checked, maybe edited) label as the person's food with the barcode.

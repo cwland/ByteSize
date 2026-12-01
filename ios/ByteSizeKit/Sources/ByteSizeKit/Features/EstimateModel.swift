@@ -38,6 +38,14 @@ public final class EstimateModel {
     public private(set) var busy = false
     public private(set) var message: String?
     public private(set) var assumedNote: String?
+    /// "What is it?" (2026-12-01): sent with the next photo to guide the AI.
+    public var photoNote = ""
+    /// The note the photo on screen was read with ("Your note: …"), nil without one.
+    public private(set) var sentNote: String?
+    /// "Not right? Tell the AI what it is": Try again reads the same photo with it.
+    public var retryNote = ""
+    @ObservationIgnored private var lastPhoto: Data?
+    public var canRetry: Bool { lastPhoto != nil && !busy && !retryNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     public var meal: Meal
 
     @ObservationIgnored private let api: APIClient
@@ -162,15 +170,18 @@ public final class EstimateModel {
         defer { busy = false }
         message = nil
         assumedNote = nil
+        lastPhoto = jpeg
+        let note = photoNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        sentNote = note.isEmpty ? nil : note
         do {
-            let first = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .auto))
+            let first = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .auto, note: note))
             if let food = first.food { return .food(food) }
             if let draft = first.draft { return .draft(draft) }
             guard first.labelReading else {
                 message = Self.needsPhotoAI
                 return .nothing
             }
-            let plate = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .plate))
+            let plate = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .plate, note: note))
             let found = plate.plate?.items ?? []
             guard !found.isEmpty else {
                 message = plate.errors.first?.message ?? Self.noFood
@@ -186,6 +197,30 @@ public final class EstimateModel {
         } catch {
             message = Self.text(error)
             return .nothing
+        }
+    }
+
+    /// Try again: the same photo, read with the note typed under the results; the list starts over.
+    public func retryWithNote() async -> PhotoOutcome {
+        guard let jpeg = lastPhoto, canRetry else { return .nothing }
+        photoNote = retryNote
+        retryNote = ""
+        return await photo(jpeg: jpeg)
+    }
+
+    /// Read the label again: the same photo, as a label, with the person's note (nil: it couldn't be read).
+    public func readLabelAgain(note: String) async -> AiDraft? {
+        guard let jpeg = lastPhoto else { return nil }
+        busy = true
+        defer { busy = false }
+        message = nil
+        do {
+            let out = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .label, note: note))
+            if out.draft == nil { message = out.errors.first?.message ?? Self.noFood }
+            return out.draft
+        } catch {
+            message = Self.text(error)
+            return nil
         }
     }
 

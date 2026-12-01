@@ -13,6 +13,9 @@ struct PhotoSheet: View {
     @State private var portionFood: Food?
     @State private var reading = false
     @State private var editing: EstimatePick?
+    /// Read the label again: the note, and a count that gives the review a fresh start with each new reading.
+    @State private var labelNote = ""
+    @State private var labelReads = 0
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -24,12 +27,30 @@ struct PhotoSheet: View {
                         openPortion(food)
                     }
                 }
+                .id(labelReads)
+                // 2026-12-01: the AI read it wrong — the same photo again, with a note
+                RetryNoteSection(note: $labelNote, title: "Read the label again", busy: model.busy) {
+                    if let again = await model.readLabelAgain(note: labelNote) {
+                        draft = again
+                        read = again
+                        labelNote = ""
+                        labelReads += 1
+                    }
+                }
             } else if !model.items.isEmpty {
+                if let sent = model.sentNote {
+                    Section { Text("Your note: “\(sent)”").font(.subheadline).foregroundStyle(palette.color("subtle")).accessibilityIdentifier("sentNote") }
+                }
                 if let note = model.assumedNote {
                     // a whole package read as 1 serving: worth a look before logging
                     Section { Label(note, systemImage: "exclamationmark.triangle").accessibilityIdentifier("checkAmount") }
                 }
                 EstimateItemsView(model: model, editing: $editing, onLogged: onLogged)
+                // 2026-12-01: the AI got it wrong — the same photo again, with a note
+                RetryNoteSection(note: $model.retryNote, title: "Try again with this photo", busy: model.busy,
+                                 footer: "The same photo is read again with your note. Amounts you changed start over.") {
+                    _ = await model.retryWithNote()
+                }
                 Section {
                     // R1: the AI got it wrong — the photo choices again
                     Button("Retake photo", systemImage: "camera.rotate") { model.clearItems() }
@@ -39,6 +60,18 @@ struct PhotoSheet: View {
                 Section {
                     Text("A barcode, a Nutrition Facts label or a plate of food.")
                         .foregroundStyle(palette.color("subtle"))
+                }
+                // 2026-12-01: what it is, to guide the AI (sent with the photo)
+                Section {
+                    TextField("Like “Chipotle chicken bowl, no rice”", text: $model.photoNote, axis: .vertical)
+                        .lineLimit(2...4)
+                        .accessibilityIdentifier("photoNote")
+                } header: {
+                    Text("What is it? (optional)")
+                } footer: {
+                    Text("The AI reads this along with the photo. Leave it empty if the photo says it all.")
+                }
+                Section {
                     if reading {
                         HStack { ProgressView(); Text("Reading the photo…") }
                     }
