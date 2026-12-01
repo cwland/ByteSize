@@ -1567,6 +1567,8 @@ final class SmokeUITests: XCTestCase {
 
     func testEditFoodNumberPadCanBeDismissed() {
         signedInMyFoods()
+        app.buttons["newMenu"].tap()
+        XCTAssertTrue(app.buttons["New food"].waitForExistence(timeout: 3))
         app.buttons["New food"].tap()
         let calories = app.textFields["nutrient-calories"]
         XCTAssertTrue(reveal(calories).waitForExistence(timeout: 5))

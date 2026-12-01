@@ -33,7 +33,6 @@ struct CreateCustomFoodView: View {
                     PhotoButtons(takeTitle: "Take a photo of the label", chooseTitle: "Choose a photo of the label") { jpeg in
                         Task { await model.readLabel(jpeg: jpeg) }
                     }
-                    .accessibilityIdentifier("scanLabelOption")
                 }
                 .padding(.vertical, 4)
                 Button(action: enterManually) {
