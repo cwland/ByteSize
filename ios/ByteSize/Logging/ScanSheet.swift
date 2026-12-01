@@ -66,6 +66,8 @@ struct ScanSheet: View {
                 }
             }
         }
+        // Back to the camera (after a log, or Scan again): the typed barcode box starts empty for the next one
+        .onChange(of: model.step) { _, step in if step == .scanning { typed = "" } }
         .navigationDestination(isPresented: Binding(get: { manual != nil }, set: { if !$0 { manual = nil } })) {
             if let manual {
                 FoodEditorView(model: manual, onSaved: {}, onSavedFood: { model.savedManually($0) })
