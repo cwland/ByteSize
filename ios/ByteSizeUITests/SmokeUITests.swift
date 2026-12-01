@@ -1507,8 +1507,8 @@ final class SmokeUITests: XCTestCase {
         app.buttons["createCustomFood"].tap()
         let name = app.textFields["customName"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
-        let barcode = app.descendants(matching: .any)["customBarcode"]
-        XCTAssertTrue(barcode.exists && (barcode.label + " " + ((barcode.value as? String) ?? "")).contains("0099999999999") || app.staticTexts["0099999999999"].exists, "the barcode is filled in")
+        let shown = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "0099999999999", "0099999999999"))
+        XCTAssertGreaterThan(shown.count, 0, "the barcode is filled in")
         name.tap()
         name.typeText("Kirkland protein bar")
         XCTAssertTrue(app.buttons["enterManuallyOption"].exists, "or type it in")
