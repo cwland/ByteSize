@@ -50,7 +50,19 @@ struct MyFoodsView: View {
                     Text(empty).foregroundStyle(palette.color("subtle"))
                 }
                 ForEach(model.foods) { food in
-                    NavigationLink(value: food) { row(food) }
+                    NavigationLink(value: food) {
+                        HStack {
+                            row(food)
+                            // 2026-12-01: + adds its usual amount to the meal of the moment; tapping the row still opens it
+                            if food.isLoggable {
+                                QuickAddButton(name: food.name) {
+                                    guard await model.quickLog(food) else { return false }
+                                    Haptics.added(meal: model.meal)
+                                    return true
+                                }
+                            }
+                        }
+                    }
                         .accessibilityIdentifier("myFood-\(food.id)")
                         // R2: tapping still logs; swipe for Delete
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {

@@ -109,6 +109,21 @@ public final class MyFoodsModel {
     /// A quick meal's items, ready to log to the day being looked at.
     public func quickMeal(_ food: Food) -> QuickMealModel { QuickMealModel(api: api, dayStore: dayStore, food: food, meal: meal) }
 
+    /// The + on a row (2026-12-01): its starting amount (last logged, else a serving) to the meal of the moment.
+    public func quickLog(_ food: Food) async -> Bool {
+        guard food.isLoggable else { return false }
+        let last = food.startingAmount
+        do {
+            _ = try await api.send(FoodAPI.log(food: food, day: dayStore.selected, meal: meal, servingIndex: last.servingIndex, unit: AmountUnit(rawValue: last.unit) ?? .serving, quantity: last.quantity * last.fraction))
+            message = nil
+            await dayStore.reload()
+            return true
+        } catch {
+            message = (error as? APIError)?.message ?? error.localizedDescription
+            return false
+        }
+    }
+
     public func log(_ food: Food, portion: PortionModel) async -> Bool {
         do {
             _ = try await api.send(FoodAPI.log(food: food, day: dayStore.selected, meal: portion.meal, servingIndex: portion.servingIndex, unit: portion.unit, quantity: portion.quantity))

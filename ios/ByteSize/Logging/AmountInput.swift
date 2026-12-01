@@ -64,12 +64,7 @@ struct AmountField: View {
                 }
                 // and on every tap, even when the box already has the keyboard (after picking a unit)
                 .simultaneousGesture(TapGesture().onEnded { if focused { selectAll() } })
-                .toolbar {
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button("Done") { focused = false }
-                    }
-                }
+                // Done above the keyboard comes from the screen (keyboardDone), so there is only ever one
             Picker("Unit", selection: $portion.choice) {
                 ForEach(portion.choices, id: \.choice) { Text(portion.label(for: $0.choice)).tag($0.choice) }
             }

@@ -317,7 +317,7 @@ final class SmokeUITests: XCTestCase {
         shot("8-portion")
         log.tap()
         // SPEC-16: back to the search for the next food; Close leaves
-        XCTAssertTrue(app.descendants(matching: .any)["loggedToast"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["logButton"].exists)
         XCTAssertTrue(app.textFields["trackSearch"].waitForExistence(timeout: 5))
         closeSheet()
@@ -410,7 +410,7 @@ final class SmokeUITests: XCTestCase {
         signedIn()
         trackSearch("banana", pick: "Banana")
         app.buttons["logButton"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["loggedToast"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
         let search = app.textFields["trackSearch"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
@@ -436,7 +436,7 @@ final class SmokeUITests: XCTestCase {
         app.buttons["estimateButton"].tap()
         XCTAssertTrue(app.buttons["logSelected"].waitForExistence(timeout: 5))
         app.buttons["logSelected"].tap()
-        XCTAssertTrue(label("Logged 2 foods").waitForExistence(timeout: 5))
+        XCTAssertTrue(added().waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "back on the search, ready to type")
     }
 
@@ -455,14 +455,14 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(oneMeal.waitForExistence(timeout: 5), "the switch shows for several foods")
         XCTAssertTrue(app.buttons["Separate items"].isSelected, "opens on Separate items")
         XCTAssertTrue(app.buttons["check-Egg"].isSelected, "every food checked")
-        XCTAssertEqual(app.buttons["logSelected"].label, "Log selected")
+        XCTAssertTrue(app.buttons["logSelected"].label.hasPrefix("Add 2 to "), "Add 2 to <meal>")
         oneMeal.tap()
         XCTAssertEqual(app.textFields["mealName"].value as? String, "Egg sandwich")
         XCTAssertFalse(app.buttons["check-Egg"].exists, "no checkboxes in One meal")
         XCTAssertTrue(app.switches["saveToMyFoods"].exists)
         XCTAssertEqual(app.switches["saveToMyFoods"].value as? String, "0", "Save to My foods starts off")
         reveal(app.buttons["logSelected"]).tap()
-        XCTAssertTrue(label("Logged Egg sandwich").waitForExistence(timeout: 5))
+        XCTAssertTrue(added().waitForExistence(timeout: 5))
     }
 
     /// Several foods without a name together (and photos): no switch, the checkboxes as before.
@@ -566,7 +566,7 @@ final class SmokeUITests: XCTestCase {
         shot("typed-100g")
         app.buttons["Done"].firstMatch.tap()
         app.buttons["logButton"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["loggedToast"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
     }
 
     /// Typed: editing a logged entry to an amount the wheels don't have.
@@ -623,7 +623,7 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(waitUntil { self.app.staticTexts["previewCalories"].label == "About 180 calories" }, "6 of a 5-prune 150-cal serving")
         shot("12-prunes-wheel")
         app.buttons["logButton"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["loggedToast"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["trackSearch"].waitForExistence(timeout: 5))
         XCTAssertTrue(waitUntil { !self.app.buttons["logButton"].exists })
         closeSheet()
@@ -636,7 +636,7 @@ final class SmokeUITests: XCTestCase {
         signedIn()
         trackSearch("banana", pick: "Banana")
         app.buttons["logButton"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["loggedToast"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
         // the second food, without leaving the search
         let search = app.textFields["trackSearch"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
@@ -648,7 +648,7 @@ final class SmokeUITests: XCTestCase {
         prunes.tap()
         XCTAssertTrue(app.buttons["logButton"].waitForExistence(timeout: 5))
         app.buttons["logButton"].tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Logged Prunes")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(added().waitForExistence(timeout: 5))
         XCTAssertTrue(waitUntil { !self.app.buttons["logButton"].exists })
         closeSheet()
         app.buttons["Food Log"].tap()
@@ -692,13 +692,13 @@ final class SmokeUITests: XCTestCase {
         }
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Meal")).firstMatch.exists, "the dropdown is gone")
         let log = app.buttons["logButton"]
-        XCTAssertEqual(log.label, "Log to Dinner")
+        XCTAssertEqual(log.label, "Add to Dinner")
         app.buttons["mealPill-lunch"].tap()
-        XCTAssertTrue(waitUntil { self.app.buttons["mealPill-lunch"].isSelected && log.label == "Log to Lunch" })
+        XCTAssertTrue(waitUntil { self.app.buttons["mealPill-lunch"].isSelected && log.label == "Add to Lunch" })
         XCTAssertFalse(dinner.isSelected)
         shot("9-meal-pills")
         log.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["loggedToast"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
     }
 
     /// Restaurant tags: long-press a Food Log entry › "Treat Fage as a restaurant" → its brand shows as a restaurant tag.
@@ -742,9 +742,9 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["quickAdd-Plate estimate"].exists)
         shot("16-quick-sections")
         app.buttons["quickAdd-Pasta"].tap()
-        XCTAssertTrue(label("Logged Pasta").waitForExistence(timeout: 5))
+        XCTAssertTrue(added().waitForExistence(timeout: 5))
         app.buttons["logAllYesterday"].tap()
-        XCTAssertTrue(label("Logged 2 foods").waitForExistence(timeout: 5))
+        XCTAssertTrue(added().waitForExistence(timeout: 5))
         closeSheet()
         // The Food Log's header (strip and summary) is taller now: Dinner's rows may be below the fold
         XCTAssertTrue(app.staticTexts["Pasta"].waitForExistence(timeout: 5) || reveal(app.staticTexts["Pasta"]).exists)
@@ -807,7 +807,7 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(inSnacks, "the search is in Snacks now")
         XCTAssertTrue(reveal(app.buttons["quickAdd-Banana"]).waitForExistence(timeout: 5))
         app.buttons["quickAdd-Banana"].tap()
-        XCTAssertTrue(label("Logged Banana").waitForExistence(timeout: 5))
+        XCTAssertTrue(added().waitForExistence(timeout: 5))
         closeSheet()
         XCTAssertTrue(app.buttons["addTo-breakfast"].waitForExistence(timeout: 5))
         let banana = reveal(app.staticTexts["Banana"]) // Snacks is below the fold
@@ -841,7 +841,7 @@ final class SmokeUITests: XCTestCase {
         app.buttons["estimateButton"].tap()
         XCTAssertTrue(app.buttons["check-Egg"].waitForExistence(timeout: 5))
         reveal(app.buttons["logSelected"]).tap() // below the fold under the taller header (with the Add a food row)
-        XCTAssertTrue(label("Logged 2 foods").waitForExistence(timeout: 5), "back on the search")
+        XCTAssertTrue(added().waitForExistence(timeout: 5), "back on the search")
         XCTAssertTrue(app.textFields["trackSearch"].waitForExistence(timeout: 5))
         closeSheet()
         XCTAssertTrue(app.staticTexts["Egg"].waitForExistence(timeout: 5))
@@ -1012,7 +1012,7 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(ask.waitForExistence(timeout: 5))
         shot("13-big-amount")
         ask.buttons["Change"].tap()
-        XCTAssertFalse(app.descendants(matching: .any)["loggedToast"].exists, "nothing logged")
+        XCTAssertFalse(app.descendants(matching: .any)["addedToast"].exists, "nothing logged")
         XCTAssertTrue(app.buttons["logButton"].exists, "still choosing")
     }
 
@@ -1029,7 +1029,7 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(log.waitForExistence(timeout: 5))
         log.tap()
         // SPEC-16: back to the scanner for the next barcode
-        XCTAssertTrue(app.descendants(matching: .any)["loggedToast"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["barcodeField"].exists)
         shot("14-scan-again")
     }
@@ -1046,7 +1046,7 @@ final class SmokeUITests: XCTestCase {
         app.buttons["lookUpBarcode"].tap()
         XCTAssertTrue(app.buttons["choice-Cappuccino mix"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["choice-Hills bros"].exists)
-        XCTAssertTrue(app.buttons["noneOfThese"].exists)
+        XCTAssertTrue(app.buttons["createCustomFood"].exists, "Not right? Create custom food, at the bottom")
         XCTAssertTrue(app.buttons["quickAdd-Cappuccino mix"].exists, "each choice can be logged with +")
         app.buttons["choice-Cappuccino mix"].tap()
         XCTAssertTrue(app.buttons["logButton"].waitForExistence(timeout: 5), "the picked product opens")
@@ -1062,7 +1062,7 @@ final class SmokeUITests: XCTestCase {
         field.typeText("0099999999999")
         app.buttons["lookUpBarcode"].tap()
         XCTAssertTrue(app.staticTexts["We don't know this barcode yet"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Choose a photo of the label"].exists, "the label can be read instead")
+        XCTAssertTrue(app.buttons["createCustomFood"].exists, "it can be made a custom food")
         shot("9-scan-unknown")
     }
 
@@ -1463,6 +1463,119 @@ final class SmokeUITests: XCTestCase {
         XCTAssertFalse(app.buttons["logButton"].exists)
     }
 
+    // MARK: - 2026-12-01: Added everywhere, Create custom food, keyboard Done
+
+    private func added() -> XCUIElement { app.descendants(matching: .any)["addedToast"] }
+
+    private func typeBarcode(_ code: String) {
+        let field = app.textFields["barcodeField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
+        field.typeText(code)
+        app.buttons["lookUpBarcode"].tap()
+    }
+
+    func testAddFromTrackFoodShowsAddedThenItFades() {
+        signedIn()
+        openDinnerFromTheFoodLog()
+        XCTAssertTrue(app.buttons["quickAdd-Pasta"].waitForExistence(timeout: 5))
+        app.buttons["quickAdd-Pasta"].tap()
+        let pill = added()
+        XCTAssertTrue(pill.waitForExistence(timeout: 2), "Added to … shows, over the Track Food sheet")
+        XCTAssertEqual(pill.label, "Added to Dinner")
+        XCTAssertTrue(waitUntil(timeout: 4) { !pill.exists }, "and fades away")
+    }
+
+    func testSearchResultsHaveAPlus() {
+        signedIn()
+        openAction("Track Food")
+        let search = app.textFields["trackSearch"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("banana")
+        XCTAssertTrue(reveal(app.buttons["quickAdd-Banana"]).waitForExistence(timeout: 5), "a + on a search result")
+        app.buttons["quickAdd-Banana"].tap()
+        XCTAssertTrue(added().waitForExistence(timeout: 2))
+    }
+
+    func testUnknownBarcodeCreateCustomFoodFromTheLabel() {
+        signedIn()
+        openAction("Scan Food")
+        typeBarcode("0099999999999")
+        XCTAssertTrue(app.buttons["createCustomFood"].waitForExistence(timeout: 5))
+        app.buttons["createCustomFood"].tap()
+        let name = app.textFields["customName"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["0099999999999"].exists, "the barcode is filled in")
+        name.tap()
+        name.typeText("Kirkland protein bar")
+        XCTAssertTrue(app.buttons["enterManuallyOption"].exists, "or type it in")
+        reveal(app.buttons["testPhoto"]).tap()
+        let add = app.buttons["saveAndAdd"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["labelName"].value as? String, "Kirkland protein bar", "the typed name wins")
+        XCTAssertTrue(app.buttons["saveOnly"].exists)
+        XCTAssertTrue(add.label.hasPrefix("Add to "))
+        add.tap()
+        XCTAssertTrue(added().waitForExistence(timeout: 3))
+        XCTAssertTrue(app.textFields["barcodeField"].waitForExistence(timeout: 5), "back to the camera")
+        // Scanned again: it comes up first, as a custom food
+        typeBarcode("0099999999999")
+        XCTAssertTrue(app.descendants(matching: .any)["customFoodSection"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Custom food"].exists)
+    }
+
+    func testCustomBarcodeShowsFirstWithAlsoFound() {
+        signedIn()
+        openAction("Scan Food")
+        typeBarcode("0099900000001")
+        let mine = app.descendants(matching: .any)["customFoodSection"]
+        let also = app.descendants(matching: .any)["alsoFoundSection"]
+        XCTAssertTrue(mine.waitForExistence(timeout: 5))
+        XCTAssertTrue(also.exists)
+        XCTAssertLessThan(mine.frame.minY, also.frame.minY, "your food first")
+        XCTAssertTrue(app.staticTexts["Custom food"].exists)
+        XCTAssertTrue(app.buttons["quickAdd-Banana"].exists, "what else was found has a + too")
+        XCTAssertTrue(app.buttons["scanAgain"].exists)
+        shot("scan-custom-first")
+    }
+
+    func testMyFoodsRowsHaveAPlus() {
+        signedInMyFoods()
+        let plus = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "quickAdd-")).firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 5))
+        plus.tap()
+        XCTAssertTrue(added().waitForExistence(timeout: 2))
+    }
+
+    func testLabelReviewNumberPadCanBeDismissed() {
+        signedIn()
+        openAction("Scan Food")
+        typeBarcode("0099999999999")
+        XCTAssertTrue(app.buttons["createCustomFood"].waitForExistence(timeout: 5))
+        app.buttons["createCustomFood"].tap()
+        XCTAssertTrue(reveal(app.buttons["testPhoto"]).waitForExistence(timeout: 5))
+        app.buttons["testPhoto"].tap()
+        let calories = app.textFields.matching(NSPredicate(format: "value == %@", "190")).firstMatch
+        XCTAssertTrue(calories.waitForExistence(timeout: 5))
+        calories.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        app.buttons["keyboardDone"].tap()
+        XCTAssertTrue(waitUntil { !self.app.keyboards.firstMatch.exists }, "Done puts the number pad away")
+    }
+
+    func testEditFoodNumberPadCanBeDismissed() {
+        signedInMyFoods()
+        app.buttons["New food"].tap()
+        let calories = app.textFields["nutrient-calories"]
+        XCTAssertTrue(reveal(calories).waitForExistence(timeout: 5))
+        calories.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        app.buttons["keyboardDone"].tap()
+        XCTAssertTrue(waitUntil { !self.app.keyboards.firstMatch.exists })
+    }
+
     // MARK: - R2 My foods editing
 
     private func signedInMyFoods() {
@@ -1614,21 +1727,18 @@ final class SmokeUITests: XCTestCase {
     }
 
     /// Owner (2026-11-29): an unknown barcode's label buttons sit at the bottom too.
-    func testUnknownBarcodeLabelButtonsSitAtTheBottom() {
+    func testUnknownBarcodeButtonsSitAtTheBottom() {
         signedIn()
         openAction("Scan Food")
-        let field = app.textFields["barcodeField"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("0099999999999")
-        app.buttons["lookUpBarcode"].tap()
+        typeBarcode("0099999999999")
         XCTAssertTrue(app.staticTexts["We don't know this barcode yet"].waitForExistence(timeout: 5))
-        let choose = app.buttons["Choose a photo of the label"]
-        XCTAssertTrue(choose.exists)
+        let create = app.buttons["createCustomFood"]
+        XCTAssertTrue(create.exists)
         let height = app.windows.firstMatch.frame.height
-        XCTAssertGreaterThan(choose.frame.minY, height * 0.6, "the label buttons at the bottom")
-        XCTAssertTrue(app.buttons["Scan something else"].exists, "the way back stays in the card")
-        shot("scan-label-bottom")
+        XCTAssertGreaterThan(create.frame.minY, height * 0.6, "Create custom food at the bottom")
+        XCTAssertGreaterThan(create.frame.height, 40, "a full-size button, not a link")
+        XCTAssertTrue(app.buttons["scanAgain"].exists, "Scan again beside it")
+        shot("scan-unknown-bottom")
     }
 
     /// Owner: the last weigh-in has its own card, then the 5 before it; Show all opens the rest.
@@ -1686,7 +1796,7 @@ final class SmokeUITests: XCTestCase {
         app.buttons["lookUpBarcode"].tap()
         XCTAssertTrue(app.buttons["quickAdd-Banana"].waitForExistence(timeout: 5))
         app.buttons["quickAdd-Banana"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["loggedToast"].waitForExistence(timeout: 5), "logged from the list")
+        XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5), "logged from the list")
         XCTAssertTrue(app.textFields["barcodeField"].exists, "back to the camera for the next one")
     }
 }

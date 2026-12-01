@@ -104,13 +104,14 @@ struct EstimateItemsView: View {
                 Task {
                     let meal = isMeal ? model.mealName.trimmingCharacters(in: .whitespacesAndNewlines) : nil
                     let names = model.items.indices.filter { model.selected[$0] }.map { model.items[$0].food.name }
+                    let addedTo = model.meal
                     if await model.logSelected() {
-                        Haptics.logged()
+                        Haptics.added(meal: addedTo, count: isMeal ? 1 : names.count)
                         onLogged(meal ?? (names.count == 1 ? names[0] : "\(names.count) foods"))
                     }
                 }
             } label: {
-                HStack { Spacer(); Text(isMeal ? "Log \(model.mealName.trimmingCharacters(in: .whitespacesAndNewlines))" : "Log selected").bold(); Spacer() }
+                HStack { Spacer(); Text(AddedNotice.buttonTitle(meal: model.meal, count: isMeal ? 1 : model.selected.filter { $0 }.count)).bold(); Spacer() }
             }
             .disabled(!model.canLog)
             .accessibilityIdentifier("logSelected")
@@ -170,6 +171,7 @@ private struct ItemAmountScreen: View {
                 .accessibilityIdentifier("removeItem")
             }
         }
+        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle("Amount")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

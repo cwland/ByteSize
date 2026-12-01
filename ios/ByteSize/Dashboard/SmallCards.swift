@@ -100,6 +100,7 @@ struct WeightSheet: View {
                 }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
             }
+            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .navigationTitle("Log weight")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -329,6 +330,7 @@ private struct ShotFormView: View {
                     .accessibilityIdentifier("shotNote")
             }
         }
+        .keyboardDone() // a way to put the keyboard away (2026-12-01)
     }
 
     private var dayBinding: Binding<Date> {

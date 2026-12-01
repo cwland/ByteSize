@@ -127,6 +127,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         /// R2: My Foods as edited and deleted in this run.
         private var myFoods = StubData.seedFoods
         private var nextFoodId = 500
+        /// Barcodes given to a food saved in the app (Create custom food): code → the food's JSON.
+        private var customBarcodes: [String: String] = [:]
         /// The quick meal's items: (name, icon, calories per serving, quantity).
         static let breakfastItems: [(name: String, icon: String, calories: Double, quantity: Double)] = [("Eggs", "🥚", 72, 2), ("Toast", "🍞", 80, 1), ("Coffee", "☕️", 5, 1)]
 
@@ -175,6 +177,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             ]
         }
 
+        static let myProteinBar = #"{"kind":"user_food","id":777,"name":"My protein bar","brand":"Acme","icon":"🍫","barcode":"0099900000001","servings":[{"label":"1 bar","grams":60}],"nutrients":{"calories":190},"aiFields":[],"imageUrl":null,"override":false,"source":"mine","foodKind":"custom"}"#
         static let banana = #"{"kind":"cache","id":41,"name":"Banana","brand":null,"icon":"🍌","barcode":"0012345678905","servings":[{"label":"1 medium","grams":118},{"label":"100 g","grams":100}],"nutrients":{"calories":105,"protein_g":1.3,"carbs_g":27,"fiber_g":3.1},"aiFields":[],"imageUrl":null,"override":false,"source":"usda","foodKind":"custom"}"#
         static let cappuccino = #"{"kind":"cache","id":901,"name":"Cappuccino mix","brand":"Hills Bros.","icon":"☕️","barcode":"0018400312944","servings":[{"label":"3 tbsp","grams":18}],"nutrients":{"calories":78},"aiFields":[],"imageUrl":null,"override":false,"source":"usda","foodKind":"custom"}"#
         static let hillsBros = #"{"kind":"cache","id":902,"name":"Hills bros","brand":"Hills Bros.","icon":"☕️","barcode":"0018400312944","servings":[{"label":"100 g","grams":100}],"nutrients":{"calories":417},"aiFields":[],"imageUrl":null,"override":false,"source":"off","foodKind":"custom"}"#
@@ -291,6 +294,9 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                 return (200, #"{"items":[\#(Self.egg),\#(Self.toast)],"assumed":false}"#)
             case ("POST", "/api/photos/analyze") where raw.contains(PhotoButtons.testBarcodePhoto):
                 return (200, #"{"photoIds":["stub-photo"],"barcode":"0012345678905","food":\#(Self.banana),"errors":[],"labelReading":true}"#)
+            case ("POST", "/api/photos/analyze") where raw.contains("name=\"mode\"\r\n\r\nlabel"):
+                // Create custom food's label photo (2026-12-01): what the AI read off the label
+                return (200, #"{"photoIds":["stub-photo"],"draft":{"name":"Protein bar","brand":"Acme","icon":"🍫","category":"bars","barcode":null,"servings":[{"label":"1 bar","grams":60}],"nutrients":{"calories":190,"protein_g":21},"aiFields":["calories","protein_g"],"source":"ai","photoId":"stub-photo"},"errors":[],"labelReading":true}"#)
             case ("POST", "/api/photos/analyze"):
                 return (200, #"{"photoIds":["stub-photo"],"plate":{"items":[\#(Self.egg),\#(Self.toast)]},"errors":[],"labelReading":true}"#)
             case ("POST", "/api/log/estimates") where body["combine"] != nil:
@@ -362,6 +368,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                 let calories = (body["nutrients"] as? [String: Any])?["calories"] as? Double ?? 0
                 let f = (id: nextFoodId, name: body["name"] as? String ?? "Food", icon: "🍽️", kind: kind, calories: calories, serving: serving)
                 myFoods.insert(f, at: 0)
+                // A food saved with a barcode (Create custom food) comes first the next time that barcode is scanned
+                if let code = body["barcode"] as? String, !code.isEmpty { customBarcodes[code] = Self.myFoodJSON(f) }
                 return (200, #"{"food":\#(Self.myFoodJSON(f))}"#)
             case ("PATCH", _) where path.hasPrefix("/api/my-foods/") && parts.count == 3,
                  ("PUT", _) where path.hasPrefix("/api/my-foods/recipes/") || path.hasPrefix("/api/my-foods/meals/"):
@@ -444,6 +452,13 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                 return (200, #"{"code":"0018400312944","food":\#(Self.cappuccino),"errors":[],"choices":[\#(Self.cappuccino),\#(Self.hillsBros)]}"#)
             }
             if method == "POST", parts.count == 5, parts[1] == "foods", parts[2] == "barcode", parts[4] == "pick" { return (204, "") }
+            // 0099900000001: the person's own food for it, with what the sources found under it (2026-12-01)
+            if method == "GET", parts.count == 4, parts[1] == "foods", parts[2] == "barcode", parts[3] == "0099900000001" {
+                return (200, #"{"code":"0099900000001","from":"mine","food":\#(Self.myProteinBar),"errors":[],"choices":[],"alsoFound":[\#(Self.banana)]}"#)
+            }
+            if method == "GET", parts.count == 4, parts[1] == "foods", parts[2] == "barcode", let mine = customBarcodes[parts[3]] {
+                return (200, #"{"code":"\#(parts[3])","from":"mine","food":\#(mine),"errors":[],"choices":[],"alsoFound":[]}"#)
+            }
             if method == "GET", parts.count == 4, parts[1] == "foods", parts[2] == "barcode" {
                 let food = parts[3] == "0012345678905" ? Self.banana : "null"
                 return (200, #"{"code":"\#(parts[3])","food":\#(food),"errors":[]}"#)

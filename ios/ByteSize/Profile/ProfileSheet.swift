@@ -159,6 +159,7 @@ struct ProfileSheet: View {
                     Button("Sign out", role: .destructive) { confirmSignOut = true }
                 }
             }
+            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .scrollContentBackground(.hidden)
             .background(palette.color("page"))
             .navigationTitle("Profile")

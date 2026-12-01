@@ -29,6 +29,7 @@ struct ByteSizeApp: App {
             RootView(session: session, profile: profile)
                 .byteSizeTheme(id: profile.effectiveTheme, mode: profile.effectiveMode)
                 .task { await session.restore() }
+                .onAppear { AddedToastWindow.install() } // "Added to …" above every sheet (2026-12-01)
         }
     }
 }

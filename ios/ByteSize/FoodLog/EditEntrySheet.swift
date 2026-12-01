@@ -66,6 +66,7 @@ struct EditEntrySheet: View {
                     NutritionSection(portion: portion)
                 }
             }
+            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .navigationTitle("Logged food")
             .navigationBarTitleDisplayMode(.inline)
             .alert(BigAmount.question(calories: portion.previewCalories ?? 0, name: entry.name), isPresented: $askingBig) {
@@ -135,6 +136,7 @@ struct MoveCopySheet: View {
                         .environment(\.timeZone, TimeZone(identifier: "UTC")!)
                 }
             }
+            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .navigationTitle(copy ? "Copy to…" : "Move to…")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

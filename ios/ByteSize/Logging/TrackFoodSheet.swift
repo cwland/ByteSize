@@ -27,11 +27,6 @@ struct TrackFoodSheet: View {
     var body: some View {
         List {
             sourcesRow
-            if let logged = model.lastLogged {
-                Label("Logged \(logged)", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(palette.color("success"))
-                    .accessibilityIdentifier("loggedToast")
-            }
             if model.query.trimmingCharacters(in: .whitespaces).count < 2 {
                 if let message = model.message {
                     Text(message).foregroundStyle(palette.color("error")).accessibilityIdentifier("trackMessage")
@@ -53,7 +48,7 @@ struct TrackFoodSheet: View {
                         Label(error.message, systemImage: "exclamationmark.triangle").foregroundStyle(palette.color("subtle")).accessibilityIdentifier("sourceError")
                     }
                     if let hint = view.hint { hintRow(hint) }
-                    ForEach(view.groups) { group in foodSection(group.label, group.foods) }
+                    ForEach(view.groups) { group in foodSection(group.label, group.foods, quick: true) } // + on every result (2026-12-01)
                 }
             }
         }
@@ -302,10 +297,10 @@ struct TrackFoodSheet: View {
                 HStack {
                     Text("Same as yesterday")
                     Spacer()
-                    Button("Log all") { Task { if await model.logAllYesterday() { Haptics.logged() } } }
+                    Button("Add all") { Task { let n = model.yesterday.count; if await model.logAllYesterday() { Haptics.added(meal: model.meal, count: n) } } }
                         .font(.subheadline.bold())
                         .textCase(nil)
-                        .accessibilityLabel("Log all of yesterday's \(model.meal.title)")
+                        .accessibilityLabel("Add all of yesterday's \(model.meal.title)")
                         .accessibilityIdentifier("logAllYesterday")
                 }
             }
@@ -321,16 +316,13 @@ struct TrackFoodSheet: View {
         Task { picked = await model.openRecipe(food) }
     }
 
-    /// The + on a quick row: logs it now (at its last amount, or yesterday's entry as it was).
+    /// The + on a row: logs it now (at its last amount, or yesterday's entry as it was), then "Added to …".
     private func quickAdd(_ name: String, _ log: @escaping () async -> Bool) -> some View {
-        Button {
-            Task { if await log() { Haptics.logged() } }
-        } label: {
-            Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(palette.color("primary"))
+        QuickAddButton(name: name) {
+            guard await log() else { return false }
+            Haptics.added(meal: model.meal)
+            return true
         }
-        .buttonStyle(.borderless)
-        .accessibilityLabel("Log \(name)")
-        .accessibilityIdentifier("quickAdd-\(name)")
     }
 
     @ViewBuilder

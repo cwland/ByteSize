@@ -6,6 +6,9 @@ import SwiftUI
 struct LabelReview: View {
     let draft: AiDraft
     var saveTitle = "Save food"
+    /// Scan's Create custom food (2026-12-01): "Add to <Meal>" saves and adds; the save button becomes Save only.
+    var addTitle: String? = nil
+    var onAdd: ((AiDraft) async -> Void)? = nil
     let onSave: (AiDraft) async -> Void
     @State private var name: String
     @State private var brand: String
@@ -18,8 +21,10 @@ struct LabelReview: View {
         ("calories", "Calories"), ("protein_g", "Protein (g)"), ("fiber_g", "Fiber (g)"), ("carbs_g", "Carbs (g)"), ("fat_g", "Fat (g)"),
     ]
 
-    init(draft: AiDraft, saveTitle: String = "Save food", onSave: @escaping (AiDraft) async -> Void) {
+    init(draft: AiDraft, addTitle: String? = nil, onAdd: ((AiDraft) async -> Void)? = nil, saveTitle: String = "Save food", onSave: @escaping (AiDraft) async -> Void) {
         self.draft = draft
+        self.addTitle = addTitle
+        self.onAdd = onAdd
         self.saveTitle = saveTitle
         self.onSave = onSave
         _name = State(initialValue: draft.name)
@@ -52,6 +57,19 @@ struct LabelReview: View {
                 }
             }
             Section {
+                if let addTitle, let onAdd {
+                    Button {
+                        saving = true
+                        Task {
+                            await onAdd(edited)
+                            saving = false
+                        }
+                    } label: {
+                        HStack { Spacer(); if saving { ProgressView() } else { Text(addTitle).bold() }; Spacer() }
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
+                    .accessibilityIdentifier("saveAndAdd")
+                }
                 Button {
                     saving = true
                     Task {
@@ -62,7 +80,7 @@ struct LabelReview: View {
                     HStack { Spacer(); if saving { ProgressView() } else { Text(saveTitle).bold() }; Spacer() }
                 }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
-                .accessibilityIdentifier("saveFood")
+                .accessibilityIdentifier(onAdd == nil ? "saveFood" : "saveOnly")
             }
         }
     }

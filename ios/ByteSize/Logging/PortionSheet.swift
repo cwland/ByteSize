@@ -40,7 +40,7 @@ struct PortionSheet: View {
         Button {
             if portion.isBig { askingBig = true } else { log() }
         } label: {
-            Text("Log to \(portion.meal.title)").bold().frame(maxWidth: .infinity)
+            Text(AddedNotice.buttonTitle(meal: portion.meal)).bold().frame(maxWidth: .infinity)
         }
         .disabled(!portion.canLog || logging)
         .accessibilityIdentifier("logButton")
@@ -52,7 +52,7 @@ struct PortionSheet: View {
             let ok = await onLog()
             logging = false
             if ok {
-                Haptics.logged()
+                Haptics.added(meal: portion.meal)
                 dismiss() // a sheet closes; pushed (Track Food), it goes back to the search
             }
         }
@@ -115,6 +115,7 @@ struct PortionSheet: View {
                     Section { Text(message).foregroundStyle(palette.color("error")) }
                 }
             }
+            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .alert(BigAmount.question(calories: portion.previewCalories ?? 0, name: portion.name), isPresented: $askingBig) {
                 Button("Change", role: .cancel) {}
                 Button("Log it") { log() }
@@ -211,6 +212,11 @@ struct MealPicker: View {
 
 enum Haptics {
     static func logged() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    /// Every add (2026-12-01): the success buzz and "Added to <Meal>" above every screen.
+    @MainActor static func added(meal: Meal, count: Int = 1) {
+        logged()
+        AddedNotice.shared.show(meal: meal, count: count)
+    }
     static func scanned() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
 }
 
