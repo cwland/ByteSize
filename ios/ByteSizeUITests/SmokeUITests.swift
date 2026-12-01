@@ -1538,6 +1538,8 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Custom food"].exists)
         XCTAssertTrue(app.buttons["quickAdd-Banana"].exists, "what else was found has a + too")
         XCTAssertTrue(app.buttons["scanAgain"].exists)
+        // One food per barcode: with yours already there, Create custom food would only fail at the end
+        XCTAssertFalse(app.buttons["createCustomFood"].exists)
         shot("scan-custom-first")
     }
 

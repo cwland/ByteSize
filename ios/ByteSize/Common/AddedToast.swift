@@ -17,10 +17,14 @@ enum AddedToastWindow {
         host.view.backgroundColor = .clear
         let w = PassThroughWindow(windowScene: scene)
         w.windowLevel = .alert + 1
+        w.isUserInteractionEnabled = false
         w.rootViewController = host
-        w.isHidden = false
+        w.isHidden = true // shown only while there's something to say, so it never stands over the app otherwise
         window = w
     }
+
+    /// The window shows while the pill does (and through its fade).
+    static func setShowing(_ on: Bool) { window?.isHidden = !on }
 }
 
 /// A window that never takes a touch: everything under it keeps working.
@@ -37,6 +41,7 @@ struct AddedToastView: View {
             if let text = notice.text {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark").font(.subheadline.bold()).foregroundStyle(Color(red: 0.49, green: 0.84, blue: 0.53))
+                        .accessibilityHidden(true)
                     Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                 }
                 .padding(.horizontal, 18)
@@ -54,7 +59,16 @@ struct AddedToastView: View {
         .animation(.easeInOut(duration: 0.2), value: notice.text)
         .allowsHitTesting(false)
         .onChange(of: notice.serial) {
+            AddedToastWindow.setShowing(true)
             if let text = notice.text { UIAccessibility.post(notification: .announcement, argument: text) }
+        }
+        .onChange(of: notice.text) { _, text in
+            guard text == nil else { return }
+            let serial = notice.serial
+            Task { // after the fade, unless another add came meanwhile
+                try? await Task.sleep(for: .milliseconds(300))
+                if notice.serial == serial, notice.text == nil { AddedToastWindow.setShowing(false) }
+            }
         }
     }
 }

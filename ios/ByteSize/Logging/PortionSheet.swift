@@ -215,6 +215,7 @@ enum Haptics {
     /// Every add (2026-12-01): the success buzz and "Added to <Meal>" above every screen.
     @MainActor static func added(meal: Meal, count: Int = 1) {
         logged()
+        AddedToastWindow.setShowing(true) // its window is hidden between adds
         AddedNotice.shared.show(meal: meal, count: count)
     }
     static func scanned() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }

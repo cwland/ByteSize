@@ -48,16 +48,19 @@ struct ScanSheet: View {
                         Task { await model.readLabel(jpeg: jpeg) }
                     }
                 }
-            } else if let createFirst {
+            } else if let bar = resultBar {
                 // 2026-12-01: real buttons at the bottom, not links under the results
                 BottomButtons {
                     VStack(spacing: 10) {
-                        if createFirst {
+                        switch bar {
+                        case .createFirst:
                             createButton(prominent: true)
                             scanAgainButton(prominent: false)
-                        } else {
+                        case .scanFirst:
                             scanAgainButton(prominent: true)
                             createButton(prominent: false)
+                        case .scanOnly:
+                            scanAgainButton(prominent: true)
                         }
                     }
                 }
@@ -180,10 +183,15 @@ struct ScanSheet: View {
     }
 
     /// Which buttons sit at the bottom of a result (nil: none). Nothing found: Create custom food comes first.
-    private var createFirst: Bool? {
+    private enum ResultBar { case createFirst, scanFirst, scanOnly }
+
+    /// The buttons under a result. The server keeps one food of yours per barcode, so with yours already there
+    /// (your custom food, or one just saved) there's no Create custom food: it could only fail at the end.
+    private var resultBar: ResultBar? {
         switch model.step {
-        case .found, .saved, .choose, .custom: return false
-        case .notFound: return true
+        case .found, .choose: return .scanFirst
+        case .custom, .saved: return .scanOnly
+        case .notFound: return .createFirst
         default: return nil
         }
     }
