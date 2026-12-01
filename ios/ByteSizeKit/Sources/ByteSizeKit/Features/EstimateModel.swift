@@ -119,6 +119,9 @@ public final class EstimateModel {
     }
 
     /// Retake photo: the list goes, ready for the next photo.
+    /// A label photo that couldn't be read again.
+    public static let noLabel = "Couldn't read the label that time. Try again, or check the values yourself."
+
     public func clearItems() {
         show([])
         message = nil
@@ -171,7 +174,9 @@ public final class EstimateModel {
         message = nil
         assumedNote = nil
         lastPhoto = jpeg
+        // The note is for this photo only (2026-12-01): the next one starts without it
         let note = photoNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        photoNote = ""
         sentNote = note.isEmpty ? nil : note
         do {
             let first = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .auto, note: note))
@@ -201,11 +206,31 @@ public final class EstimateModel {
     }
 
     /// Try again: the same photo, read with the note typed under the results; the list starts over.
+    /// Straight to the plate reading (the photo is already known not to be a barcode or label); on a failure the
+    /// list, the note it was read with and the typed note all stay, to try again.
     public func retryWithNote() async -> PhotoOutcome {
         guard let jpeg = lastPhoto, canRetry else { return .nothing }
-        photoNote = retryNote
-        retryNote = ""
-        return await photo(jpeg: jpeg)
+        let note = retryNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        busy = true
+        defer { busy = false }
+        message = nil
+        do {
+            let plate = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .plate, note: note))
+            let found = plate.plate?.items ?? []
+            guard !found.isEmpty else {
+                message = plate.errors.first?.message ?? Self.noFood
+                return .nothing
+            }
+            show(found)
+            sentNote = note
+            retryNote = ""
+            let toCheck = found.filter { $0.checkAmount == true }.map(\.food.name)
+            assumedNote = toCheck.isEmpty ? nil : "Check the amount: " + toCheck.joined(separator: ", ")
+            return .items
+        } catch {
+            message = Self.text(error)
+            return .nothing
+        }
     }
 
     /// Read the label again: the same photo, as a label, with the person's note (nil: it couldn't be read).
@@ -216,7 +241,7 @@ public final class EstimateModel {
         message = nil
         do {
             let out = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .label, note: note))
-            if out.draft == nil { message = out.errors.first?.message ?? Self.noFood }
+            if out.draft == nil { message = out.errors.first?.message ?? Self.noLabel }
             return out.draft
         } catch {
             message = Self.text(error)

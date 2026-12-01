@@ -29,9 +29,8 @@ struct ScanSheet: View {
                     }, saveTitle: "Save only") { edited in await model.save(edited) }
                     // 2026-12-01: the AI read it wrong — the same label photo again, with a note
                     RetryNoteSection(note: $labelNote, title: "Read the label again", busy: false) {
-                        let note = labelNote
-                        labelNote = ""
-                        await model.readLabelAgain(note: note)
+                        await model.readLabelAgain(note: labelNote)
+                        if model.message == nil { labelNote = "" } // kept to try again when it didn't work
                     }
                 }
                 .keyboardDone()

@@ -54,6 +54,7 @@ struct PhotoSheet: View {
                 Section {
                     // R1: the AI got it wrong — the photo choices again
                     Button("Retake photo", systemImage: "camera.rotate") { model.clearItems() }
+                        .disabled(model.busy) // not while Try again is reading
                         .accessibilityIdentifier("retakePhoto")
                 }
             } else {

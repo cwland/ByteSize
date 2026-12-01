@@ -107,9 +107,15 @@ public final class ScanModel {
     /// Not right? The same label photo read again with the person's note.
     public func readLabelAgain(note: String) async {
         guard let jpeg = lastLabelPhoto else { return }
+        let before = step
         labelNote = note
         defer { labelNote = nil }
         await readLabel(jpeg: jpeg)
+        // A re-read that fails goes back to the review it had (and its edits), saying why
+        if case .failed(let why) = step, case .review = before {
+            step = before
+            message = why
+        }
     }
 
     /// Saves the (checked, maybe edited) label as the person's food with the barcode.

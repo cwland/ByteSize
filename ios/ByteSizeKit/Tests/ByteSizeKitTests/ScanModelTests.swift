@@ -373,4 +373,25 @@ final class ScanModelTests: XCTestCase {
         XCTAssertNotNil(body.range(of: Data([9, 9, 9])), "the same photo")
         XCTAssertTrue(lastUpload().contains("Use the per 1 bar column"))
     }
+
+    func testReadTheLabelAgainThatFailsKeepsTheReview() async {
+        let reads = Counter()
+        serve(label: .json(200, #"{"photoIds":["p1"],"draft":\#(FoodFixtures.draft),"errors":[],"labelReading":true}"#))
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        await m.readLabel(jpeg: Data([1]))
+        guard case .review(let first, _) = m.step else { return XCTFail("\(m.step)") }
+        let handler = HTTPStub.handler
+        HTTPStub.handler = { req in
+            if req.url?.path() == "/api/photos/analyze" { reads.n += 1; return .fail(.notConnectedToInternet) }
+            return handler(req)
+        }
+        await m.readLabelAgain(note: "per bar")
+        XCTAssertEqual(reads.n, 1)
+        XCTAssertEqual(m.step, .review(first, barcode: "0099999999999"), "back on the review it had")
+        XCTAssertNotNil(m.message)
+    }
 }
+
+/// A count the stub's handler (on URLSession's threads) can bump.
+final class Counter: @unchecked Sendable { var n = 0 }

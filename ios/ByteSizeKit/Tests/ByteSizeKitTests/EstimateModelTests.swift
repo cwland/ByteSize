@@ -332,6 +332,46 @@ final class EstimateModelTests: XCTestCase {
         XCTAssertEqual(m.items.count, 2, "the list starts over")
     }
 
+    func testTheNoteIsForOnePhotoOnly() async {
+        serve(photo: Self.plateServer)
+        let (m, _) = model()
+        m.photoNote = "Chicken bowl"
+        _ = await m.photo(jpeg: Data([1]))
+        XCTAssertEqual(m.photoNote, "", "the next photo starts without it")
+        XCTAssertEqual(m.sentNote, "Chicken bowl")
+    }
+
+    func testTryAgainReadsThePlateOnly() async {
+        serve(photo: Self.plateServer)
+        let (m, _) = model()
+        _ = await m.photo(jpeg: Data([1]))
+        let before = requests("POST", "/api/photos/analyze").count
+        m.retryNote = "fajita veggies"
+        _ = await m.retryWithNote()
+        let sent = bodies().dropFirst(before)
+        XCTAssertEqual(sent.count, 1, "straight to the plate reading")
+        XCTAssertTrue(sent.first?.contains("name=\"mode\"\r\n\r\nplate\r\n") == true)
+        XCTAssertEqual(m.photoNote, "", "the note doesn't carry to the next photo")
+    }
+
+    func testATryAgainThatFailsKeepsTheListTheNoteAndWhatItWasReadWith() async {
+        let calls = Counter()
+        serve(photo: { mode in
+            calls.n += 1
+            return calls.n >= 3 ? .json(500, #"{"error":"The photo AI isn't answering"}"#) : Self.plateServer(mode)
+        })
+        let (m, _) = model()
+        m.photoNote = "Chicken bowl"
+        _ = await m.photo(jpeg: Data([1]))
+        m.retryNote = "fajita veggies"
+        let outcome = await m.retryWithNote()
+        XCTAssertEqual(outcome, .nothing)
+        XCTAssertEqual(m.items.count, 2, "the list stays")
+        XCTAssertEqual(m.sentNote, "Chicken bowl", "still the note the list was read with")
+        XCTAssertEqual(m.retryNote, "fajita veggies", "the note stays to try again")
+        XCTAssertNotNil(m.message)
+    }
+
     func testReadTheLabelAgainWithANote() async {
         serve(photo: { _ in .json(200, #"{"photoIds":["p1"],"draft":\#(FoodFixtures.draft),"errors":[],"labelReading":true}"#) })
         let (m, _) = model()
