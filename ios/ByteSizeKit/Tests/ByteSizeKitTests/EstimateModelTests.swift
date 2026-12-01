@@ -291,7 +291,7 @@ final class EstimateModelTests: XCTestCase {
     private func bodies() -> [String] {
         requests("POST", "/api/photos/analyze").map { String(decoding: $0.body ?? Data(), as: UTF8.self) }
     }
-    private static let plateServer: @Sendable (String) -> HTTPStub.Reply = { mode in
+    private nonisolated static let plateServer: @Sendable (String) -> HTTPStub.Reply = { mode in
         mode == "plate"
             ? .json(200, #"{"photoIds":["p2"],"plate":{"items":[\#(FoodFixtures.egg),\#(FoodFixtures.toast)]},"errors":[],"labelReading":true}"#)
             : .json(200, #"{"photoIds":["p1"],"errors":[],"labelReading":true}"#)
@@ -356,9 +356,10 @@ final class EstimateModelTests: XCTestCase {
 
     func testATryAgainThatFailsKeepsTheListTheNoteAndWhatItWasReadWith() async {
         let calls = Counter()
+        let plate = Self.plateServer
         serve(photo: { mode in
             calls.n += 1
-            return calls.n >= 3 ? .json(500, #"{"error":"The photo AI isn't answering"}"#) : Self.plateServer(mode)
+            return calls.n >= 3 ? .json(500, #"{"error":"The photo AI isn't answering"}"#) : plate(mode)
         })
         let (m, _) = model()
         m.photoNote = "Chicken bowl"
