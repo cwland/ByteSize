@@ -106,6 +106,7 @@ type View =
       photos?: File[];
       barcodeFill?: string;
       from?: "restaurants";
+      reads?: number; // Read it again: each new reading starts the form afresh
     }
   | { k: "detail"; food: FoodResult; initial: Portion; from?: "restaurants" }
   | { k: "restaurants" }
@@ -816,11 +817,18 @@ export default function AddFoodSheet({
         {view.photos && view.draft.photoId && (
           <ReadLabelAgain
             files={view.photos}
-            onDraft={(d) => setView({ ...view, draft: photoDraft(d) })}
+            // The new reading, keeping what the first one found: its barcode and the food's photo
+            onDraft={(d) =>
+              setView({
+                ...view,
+                draft: { ...photoDraft(d), barcode: d.barcode ?? view.draft.barcode, photoId: view.draft.photoId, imageUrl: view.draft.imageUrl },
+                reads: (view.reads ?? 0) + 1,
+              })
+            }
           />
         )}
         <FoodForm
-          key={view.draft.photoId ?? "form"}
+          key={view.reads ?? 0}
           mode={view.mode}
           draft={view.draft}
           fillRef={view.fillRef}

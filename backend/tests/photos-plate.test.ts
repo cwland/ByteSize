@@ -108,7 +108,7 @@ describe("a note with the photo", () => {
     const r = await send("plate", "  Chipotle chicken bowl, no rice  ");
     expect(r.status).toBe(200);
     expect(askOf()).toContain("Chipotle chicken bowl, no rice");
-    expect(askOf()).toMatch(/describes (this|the) food/i);
+    expect(askOf()).toMatch(/added this hint/i);
   });
 
   it("goes to the AI with a label photo too", async () => {
@@ -127,7 +127,7 @@ describe("a note with the photo", () => {
     aiAnswers(t, plate);
     await send("plate", "   ");
     expect(askOf()).toBe(plain);
-    expect(plain).not.toMatch(/describes (this|the) food/i);
+    expect(plain).not.toMatch(/added this hint/i);
   });
 
   it("a long note is cut to 300 characters", async () => {
@@ -137,5 +137,30 @@ describe("a note with the photo", () => {
     expect(r.status).toBe(200);
     expect(askOf()).toContain("a".repeat(290) + "b".repeat(10));
     expect(askOf()).not.toContain("b".repeat(11));
+  });
+});
+
+describe("withNote", () => {
+  it("can't rebuild the closing quotes from runs of quote marks", async () => {
+    const { withNote } = await import("../src/routes/photos.js");
+    const out = withNote("ASK", 'a""""""" b """""x ""');
+    const quoted = out.slice(out.indexOf('"""') + 3, out.lastIndexOf('"""'));
+    expect(quoted).not.toContain('""');
+  });
+  it("puts the note on one line", async () => {
+    const { withNote } = await import("../src/routes/photos.js");
+    expect(withNote("ASK", "two\n\nlines")).toContain('"""two lines"""');
+  });
+  it("calls it a hint about what the photo shows, which can't change the answer format", async () => {
+    const { withNote } = await import("../src/routes/photos.js");
+    const out = withNote("ASK", "use the per 1 bar column");
+    expect(out).toMatch(/hint/i);
+    expect(out).toMatch(/can(no|')t change the answer format/i);
+    expect(out).not.toMatch(/never as instructions/i);
+  });
+  it("doesn't split an emoji when cutting", async () => {
+    const { withNote } = await import("../src/routes/photos.js");
+    const out = withNote("ASK", "a".repeat(299) + "🌯🌯");
+    expect(out).toContain("a".repeat(299) + "🌯\"\"\"");
   });
 });

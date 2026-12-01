@@ -289,3 +289,25 @@ describe("a note for the AI", () => {
     expect(within(sheet).getByLabelText("Name")).toHaveValue("Greek yogurt");
   });
 });
+
+describe("Read it again keeps what the first read found", () => {
+  it("the barcode and the food's photo from the first read stay", async () => {
+    const first = { ...labelDraft, barcode: "0099887766554", photoId: "p-label", imageUrl: "/api/photos/p-label" };
+    const server = open({
+      "POST /api/photos/analyze": (b: FormData) =>
+        b.get("note")
+          ? { photoIds: ["p-new"], draft: { ...labelDraft, name: "Greek yogurt, per cup", barcode: null, photoId: "p-new", imageUrl: "/api/photos/p-new" }, errors: [], labelReading: true }
+          : { photoIds: ["p-label"], barcode: "0099887766554", draft: first, errors: [], labelReading: true },
+      "POST /api/my-foods": (b) => ({ food: { ...labelDraft, ...b, kind: "user_food", id: 12, source: "mine" } }),
+    });
+    const user = userEvent.setup();
+    const sheet = await choosePhoto(user, jpeg("label.jpg"));
+    await within(sheet).findByRole("heading", { name: "New food" });
+    await user.type(within(sheet).getByRole("textbox", { name: "Not right? Tell the AI what it is" }), "per cup");
+    await user.click(within(sheet).getByRole("button", { name: "Read it again" }));
+    await waitFor(() => expect(within(sheet).getByLabelText("Name")).toHaveValue("Greek yogurt, per cup"));
+    await user.click(within(sheet).getByRole("button", { name: "Save food" }));
+    const saved = server.writes().find((w) => w.path === "/api/my-foods")!;
+    expect(saved.body).toMatchObject({ barcode: "0099887766554", photoId: "p-label" });
+  });
+});
