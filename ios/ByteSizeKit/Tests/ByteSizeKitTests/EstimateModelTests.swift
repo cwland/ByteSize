@@ -355,7 +355,7 @@ final class EstimateModelTests: XCTestCase {
     }
 
     func testATryAgainThatFailsKeepsTheListTheNoteAndWhatItWasReadWith() async {
-        let calls = Counter()
+        let calls = StubCount()
         let plate = Self.plateServer
         serve(photo: { mode in
             calls.n += 1

@@ -375,7 +375,7 @@ final class ScanModelTests: XCTestCase {
     }
 
     func testReadTheLabelAgainThatFailsKeepsTheReview() async {
-        let reads = Counter()
+        let reads = StubCount()
         serve(label: .json(200, #"{"photoIds":["p1"],"draft":\#(FoodFixtures.draft),"errors":[],"labelReading":true}"#))
         let m = ScanModel(api: api)
         await m.scanned("0099999999999")
@@ -394,4 +394,4 @@ final class ScanModelTests: XCTestCase {
 }
 
 /// A count the stub's handler (on URLSession's threads) can bump.
-final class Counter: @unchecked Sendable { var n = 0 }
+final class StubCount: @unchecked Sendable { var n = 0 }
