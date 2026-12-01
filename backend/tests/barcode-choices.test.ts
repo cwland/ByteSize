@@ -104,7 +104,7 @@ describe("a barcode asks every source", () => {
     ]);
   });
 
-  it("my own food with the barcode still wins outright, without asking anyone", async () => {
+  it("my own food with the barcode still wins (the sources are asked too, for Also found)", async () => {
     await t.api("POST", "/api/my-foods", {
       name: "My cappuccino",
       barcode: CODE,
@@ -118,7 +118,7 @@ describe("a barcode asks every source", () => {
       name: "My cappuccino",
     });
     expect(r.body.choices).toEqual([]);
-    expect(t.foodWeb.calls).toHaveLength(0);
+    expect(r.body.from).toBe("mine");
   });
 });
 
@@ -169,5 +169,55 @@ describe("picking one", () => {
         })
       ).status,
     ).toBe(400);
+  });
+});
+
+// 2026-12-01: a barcode bound to the person's own (custom) food still opens it first, and the other sources are
+// asked too, so the scan list can show what else is out there under "Also found".
+describe("a barcode with the person's own food", () => {
+  const myBar = () =>
+    t.api("POST", "/api/my-foods", {
+      name: "Protein bar, chocolate brownie",
+      barcode: CODE,
+      servings: [{ label: "1 bar", grams: 60 }],
+      nutrients: { calories: 190 },
+    });
+
+  it("own food comes first and the sources' products are in alsoFound", async () => {
+    sources(offVague, usdaReal);
+    await myBar();
+    const r = await barcode();
+    expect(r.body.from).toBe("mine");
+    expect(r.body.food).toMatchObject({ kind: "user_food", name: "Protein bar, chocolate brownie" });
+    expect(r.body.choices).toEqual([]);
+    expect(r.body.alsoFound.map((f: any) => f.name).sort()).toEqual(
+      ["HILLS BROS, CAPPUCCINO, FRENCH VANILLA", "Hills bros"].sort(),
+    );
+  });
+
+  it("alsoFound is empty when the person has no food with the barcode", async () => {
+    sources(null, usdaReal);
+    const r = await barcode();
+    expect(r.body.alsoFound).toEqual([]);
+    expect(r.body.food).toMatchObject({ source: "usda" });
+  });
+
+  it("own food is still returned when every source fails", async () => {
+    t.foodWeb.respond = () => ({ status: 500, json: {} });
+    await myBar();
+    const r = await barcode();
+    expect(r.status).toBe(200);
+    expect(r.body.food).toMatchObject({ kind: "user_food" });
+    expect(r.body.alsoFound).toEqual([]);
+  });
+
+  it("another person's food with the barcode is never returned", async () => {
+    sources(null, usdaReal);
+    await myBar();
+    const b = await t.createUser("bea");
+    const r = await t.api("GET", `/api/foods/barcode/${CODE}`, undefined, { authorization: `Bearer ${b.token}` });
+    expect(r.body.from).not.toBe("mine");
+    expect(r.body.food).toMatchObject({ source: "usda" });
+    expect(r.body.alsoFound).toEqual([]);
   });
 });

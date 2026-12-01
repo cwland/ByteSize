@@ -375,6 +375,8 @@ export type BarcodeHit = {
   errors: SearchResult["errors"];
   /** The sources disagree on what this barcode is: one entry per different product, the most complete first. Empty otherwise. */
   choices: FoodResult[];
+  /** With the person's own food for the barcode: what the other sources found for it (2026-12-01). Empty otherwise. */
+  alsoFound: FoodResult[];
 };
 
 /**
@@ -394,15 +396,6 @@ export async function lookupBarcode(
   if (!code) throw badRequest(NOT_A_BARCODE);
   const { db } = app;
   countUsage(app, userId, "barcodes_scanned");
-  const errors: SearchResult["errors"] = []; // sources that couldn't be checked: "not found" isn't certain then
-  const none = (): BarcodeHit => ({
-    code,
-    food: null,
-    from: null,
-    errors,
-    choices: [],
-  });
-
   const [mine] = await db
     .select()
     .from(userFoods)
@@ -414,8 +407,37 @@ export async function lookupBarcode(
       ),
     )
     .limit(1);
-  if (mine)
-    return { ...none(), food: toResult(mine, "user_food"), from: "mine" };
+  const hit = await lookupSources(app, userId, code);
+  if (!mine) return { ...hit, alsoFound: [] };
+  // The person's own food wins; the sources' answers are listed after it (not the product an override corrects)
+  const seen = new Set<string>();
+  const alsoFound: FoodResult[] = [];
+  for (const f of [hit.food, ...hit.choices]) {
+    if (!f) continue;
+    if (f.kind === "cache" && mine.baseCacheId && f.id === mine.baseCacheId) continue;
+    const key = `${f.kind}:${f.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    alsoFound.push(f);
+  }
+  return { code, food: toResult(mine, "user_food"), from: "mine", errors: hit.errors, choices: [], alsoFound };
+}
+
+/** A barcode answered by the kept food picked for it before, else by every source at once (see lookupBarcode). */
+async function lookupSources(
+  app: FastifyInstance,
+  userId: number,
+  code: string,
+): Promise<Omit<BarcodeHit, "alsoFound">> {
+  const { db } = app;
+  const errors: SearchResult["errors"] = []; // sources that couldn't be checked: "not found" isn't certain then
+  const none = (): Omit<BarcodeHit, "alsoFound"> => ({
+    code,
+    food: null,
+    from: null,
+    errors,
+    choices: [],
+  });
 
   const now = app.now();
   const [picked] = await db

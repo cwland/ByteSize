@@ -32,12 +32,13 @@ export default async function foodRoutes(app: FastifyInstance) {
   // A barcode: the food (the most complete answer), and choices when the sources disagree on what it is
   app.get("/api/foods/barcode/:code", async (req) => {
     const userId = requireUser(req);
-    const { code, food, errors, choices } = await lookupBarcode(
+    const { code, food, from, errors, choices, alsoFound } = await lookupBarcode(
       app,
       userId,
       String((req.params as { code: string }).code),
     );
-    return { code, food, errors, choices };
+    // from "mine": the person's own food, with what the other sources found in alsoFound (2026-12-01)
+    return { code, food, from: from === "mine" ? "mine" : null, errors, choices, alsoFound };
   });
 
   // The kept food picked from the choices: that barcode opens it straight away next time (for this person)
