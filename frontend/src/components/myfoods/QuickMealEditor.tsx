@@ -82,7 +82,7 @@ export default function QuickMealEditor({ id, onDone, onBack }: { id?: number; o
 }
 
 // Add Food › a quick meal: its foods to adjust (or leave out) before Track; only this log changes
-export function TrackMeal({ id, onTrack }: { id: number; onTrack: (items: Item[]) => Promise<void> }) {
+export function TrackMeal({ id, onTrack, label = () => "Track" }: { id: number; onTrack: (items: Item[]) => Promise<void>; label?: (count: number) => string }) {
   const { items, setItems, change, remove } = useItems();
   const [name, setName] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
@@ -124,7 +124,7 @@ export function TrackMeal({ id, onTrack }: { id: number; onTrack: (items: Item[]
       <Notice msg={msg} />
       {name !== null && (
         <button type="button" disabled={busy || !items.length} onClick={track} className={`${primaryButton} w-full py-3.5 text-lg`}>
-          Track
+          {label(items.length)}
         </button>
       )}
     </div>

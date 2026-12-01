@@ -52,7 +52,7 @@ describe("Treat", () => {
     expect(treat).not.toBeChecked();
     expect(within(sheet).getByText("Paid from your workout bank (400 this week)")).toBeInTheDocument();
     await user.click(treat);
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(server.writes().find((w) => w.path === "/api/log")!.body).toMatchObject({ food: { kind: "cache", id: 42 }, treat: true });
   });
 
@@ -61,7 +61,7 @@ describe("Treat", () => {
     const user = userEvent.setup();
     const sheet = await trackBar(user);
     expect(within(sheet).queryByRole("checkbox", { name: /Treat/ })).not.toBeInTheDocument();
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(server.writes().find((w) => w.path === "/api/log")!.body).not.toHaveProperty("treat");
   });
 

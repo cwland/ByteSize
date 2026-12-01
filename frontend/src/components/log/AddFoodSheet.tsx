@@ -52,6 +52,7 @@ import {
 } from "./SourcePills";
 import MealPlanView from "./MealPlanView";
 import CuluryTrack from "./CuluryTrack";
+import { addLabel, notifyAdded } from "../../added";
 import RestaurantsView, { newRestaurantsMemo } from "./RestaurantsView";
 import PhotoPicker, {
   MAX_PHOTOS,
@@ -557,17 +558,21 @@ export default function AddFoodSheet({
     }
   };
 
+  // "Added to <Meal>" (2026-12-01), unless the server grew an entry already there: its note says so, with Undo
+  const added = (out: { combined?: Combined | Combined[] } | null | undefined, count: number) => {
+    if (!out?.combined || (Array.isArray(out.combined) && !out.combined.length)) notifyAdded(meal, count);
+  };
   // A quick meal logs one entry per food (its items as saved, or as adjusted)
   const logMeal = async (food: FoodResult, items?: Item[]) => {
-    announceCombined(
-      await api<{ combined?: Combined[] }>("POST", "/api/log/meal", {
-        day,
-        meal,
-        foodId: food.id,
-        ...(items ? { items } : {}),
-      }),
-    );
+    const out = await api<{ combined?: Combined[] }>("POST", "/api/log/meal", {
+      day,
+      meal,
+      foodId: food.id,
+      ...(items ? { items } : {}),
+    });
+    announceCombined(out);
     notifyDayChanged();
+    added(out, items ? items.length : 1);
   };
   // estimate: per-serving AI nutrients for a RecipeHub recipe that has none
   const log = async (
@@ -577,8 +582,7 @@ export default function AddFoodSheet({
     treat = false,
   ) => {
     if (food.foodKind === "quick_meal") return logMeal(food);
-    announceCombined(
-      await api<{ combined?: Combined }>("POST", "/api/log", {
+    const out = await api<{ combined?: Combined }>("POST", "/api/log", {
         day,
         meal,
         food: { kind: food.kind, id: food.id },
@@ -588,20 +592,21 @@ export default function AddFoodSheet({
         fraction: p.fraction,
         ...(estimate ? { nutrients: estimate } : {}),
         ...(treat ? { treat: true } : {}),
-      }),
-    );
+      });
+    announceCombined(out);
     notifyDayChanged();
+    added(out, 1);
   };
   const copyYesterday = async (entries: LogEntry[]) => {
-    announceCombined(
-      await api<{ combined?: Combined[] }>("POST", "/api/log/move", {
-        ids: entries.map((e) => e.id),
-        day,
-        meal,
-        copy: true,
-      }),
-    );
+    const out = await api<{ combined?: Combined[] }>("POST", "/api/log/move", {
+      ids: entries.map((e) => e.id),
+      day,
+      meal,
+      copy: true,
+    });
+    announceCombined(out);
     notifyDayChanged();
+    added(out, entries.length);
   };
 
   // A kept copy checked for changes: the search results show it as it is now
@@ -643,7 +648,7 @@ export default function AddFoodSheet({
         <FoodDetail
           food={view.food}
           initial={view.initial}
-          submitLabel="Track"
+          submitLabel={addLabel(meal)}
           note={
             <SavedCopyNote
               food={view.food}
@@ -701,6 +706,7 @@ export default function AddFoodSheet({
           recipe={view.recipe}
           initial={view.initial}
           stale={view.stale}
+          submitLabel={addLabel(meal)}
           onTrack={async (p, estimate) => {
             await log(view.recipe.food, p, estimate);
             onClose();
@@ -719,6 +725,7 @@ export default function AddFoodSheet({
         memo={restaurantsMemo.current}
         onDescribe={() => setView({ k: "describe", from: "restaurants" })}
         onPick={(food) => pick(food, undefined, "restaurants")}
+        onAdd={(food) => log(food, startPortion(food))}
       />
     );
   }
@@ -733,6 +740,7 @@ export default function AddFoodSheet({
       >
         <TrackMeal
           id={view.food.id}
+          label={(n) => addLabel(meal, n)}
           onTrack={async (items) => {
             await logMeal(view.food, items);
             onClose();

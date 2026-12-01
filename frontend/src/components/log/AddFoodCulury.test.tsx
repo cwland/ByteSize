@@ -87,7 +87,7 @@ describe("Add food with RecipeHub", () => {
     await user.click(within(sheet).getByRole("button", { name: /^Serving/ }));
     const units = within(within(sheet).getByRole("combobox", { name: "Unit" })).getAllByRole("option").map((o) => o.textContent);
     expect(units).toContain("g");
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(logged(server)).toEqual({ day: "2026-11-16", meal: "dinner", food: { kind: "culury", id: 812 }, servingIndex: 0, unit: "serving", quantity: 1, fraction: 1 });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -124,7 +124,7 @@ describe("Add food with RecipeHub", () => {
     const summary = within(sheet).getByRole("region", { name: "Summary" });
     expect(within(summary).getByText("Calories").parentElement).toHaveTextContent("310");
     expect(within(sheet).queryByRole("button", { name: "Estimate with AI" })).toBeNull();
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(logged(server)).toEqual({
       day: "2026-11-16",
       meal: "dinner",
@@ -168,7 +168,7 @@ describe("Add food with RecipeHub", () => {
     await user.click(await within(sheet).findByRole("button", { name: "Estimate with AI" }));
     expect(server.writes().find((w) => w.path === "/api/ai/estimate")!.body).toEqual({ text: "1 serving of Lentil curry (200 g)" });
     await within(sheet).findByText("AI estimate");
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(logged(server).nutrients).toEqual({ calories: 200, protein_g: 10 });
   });
 
@@ -180,7 +180,7 @@ describe("Add food with RecipeHub", () => {
     await user.click(await within(sheet).findByRole("button", { name: /Taco soup/ }));
     await within(sheet).findByText(/RecipeHub has no nutrition for this recipe/);
     expect(within(within(sheet).getByRole("region", { name: "Summary" }).querySelector("p")!).getByText("0")).toBeInTheDocument(); // §31: shown as 0
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(logged(server)).not.toHaveProperty("nutrients");
   });
 
@@ -230,7 +230,7 @@ describe("Add food with RecipeHub", () => {
     await user.type(within(sheet).getByRole("searchbox", { name: "Search foods" }), "peanut");
     expect(await within(sheet).findByText("Couldn't reach RecipeHub")).toBeInTheDocument();
     await user.click(within(sheet).getByRole("button", { name: /^Peanut butter bar/ }));
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(logged(server)).toMatchObject({ food: { kind: "cache", id: 42 } });
   });
 
@@ -255,7 +255,7 @@ describe("Add food with RecipeHub", () => {
     expect(await within(sheet).findByRole("heading", { name: "Track food" })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: /^Serving/ })).toHaveTextContent("2 servings");
     expect(within(sheet).queryByText(/RecipeHub is unavailable/)).toBeNull();
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(logged(server)).toMatchObject({ food: { kind: "culury", id: 812 }, quantity: 2 });
   });
 
@@ -271,7 +271,7 @@ describe("Add food with RecipeHub", () => {
     expect(within(sheet).getByRole("heading", { name: "Track food" })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: /^Serving/ })).toHaveTextContent("2 servings");
     expect(within(sheet).queryByRole("button", { name: "Estimate with AI" })).toBeNull();
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(logged(server)).toEqual({ day: "2026-11-16", meal: "dinner", food: { kind: "culury", id: 812 }, servingIndex: 0, unit: "serving", quantity: 2, fraction: 1 });
   });
 

@@ -3,6 +3,7 @@ import Navigation from "./Navigation";
 import Rail from "./Rail";
 import TopBar from "./TopBar";
 import AddFoodSheet from "./log/AddFoodSheet";
+import AddedToast from "./ui/AddedToast";
 import { mealFor } from "../meals";
 import { useSettingsMe } from "../day";
 import Dashboard from "./dashboard/Dashboard";
@@ -106,6 +107,7 @@ export default function AppShell() {
         {/* After the page, as on phones (tab and screen-reader order); the rail moves itself first (order-first) */}
         <LogButton page={page} wide={wide} />
         <CombinedNote />
+        <AddedToast />
         {news && <WhatsNew since={since} all={news === "all"} onClose={closeNews} />}
       </div>
     </SelectedDayProvider>

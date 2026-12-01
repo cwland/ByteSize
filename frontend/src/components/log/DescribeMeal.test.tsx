@@ -70,7 +70,7 @@ describe("Describe it: one meal or separate items", () => {
     for (const n of ["Egg, fried", "English muffin, light", "Mayonnaise, light"]) expect(within(sheet).getByText(n)).toBeInTheDocument();
     expect(within(sheet).getByRole("checkbox", { name: "Save to My foods" })).not.toBeChecked();
 
-    await user.click(within(sheet).getByRole("button", { name: "Log Breakfast sandwich" }));
+    await user.click(within(sheet).getByRole("button", { name: "Add to Snacks" }));
     await waitFor(() => expect(logged(server)).toHaveLength(1));
     const body = logged(server)[0];
     expect(body).toMatchObject({ meal: "snacks", combine: { name: "Breakfast sandwich", save: false } });
@@ -86,7 +86,7 @@ describe("Describe it: one meal or separate items", () => {
     expect(within(sheet).queryByRole("textbox", { name: "Meal name" })).not.toBeInTheDocument();
     await user.click(within(sheet).getByRole("checkbox", { name: "Include Mayonnaise, light" }));
     expect(within(sheet).getByTestId("describe-total")).toHaveTextContent("280");
-    await user.click(within(sheet).getByRole("button", { name: "Log 2 items" }));
+    await user.click(within(sheet).getByRole("button", { name: "Add 2 to Snacks" }));
     await waitFor(() => expect(logged(server)).toHaveLength(1));
     expect(logged(server)[0].combine).toBeUndefined();
     expect(logged(server)[0].items.map((i: any) => i.name)).toEqual(["Egg, fried", "English muffin, light"]);
@@ -118,7 +118,7 @@ describe("Describe it: one meal or separate items", () => {
     await user.clear(name);
     await user.type(name, "My egg muffin");
     await user.click(within(sheet).getByRole("checkbox", { name: "Save to My foods" }));
-    await user.click(within(sheet).getByRole("button", { name: "Log My egg muffin" }));
+    await user.click(within(sheet).getByRole("button", { name: "Add to Snacks" }));
     await waitFor(() => expect(logged(server)).toHaveLength(1));
     expect(logged(server)[0].combine).toEqual({ name: "My egg muffin", save: true });
   });
@@ -141,6 +141,6 @@ describe("Describe it: one meal or separate items", () => {
     const sheet = await describeIt(user, "3 fried eggs");
     expect(await within(sheet).findByRole("spinbutton", { name: "Amount of Egg, fried" })).toHaveValue(3);
     expect(within(sheet).queryByRole("radio", { name: "One meal" })).not.toBeInTheDocument();
-    expect(within(sheet).getByRole("button", { name: "Log 1 item" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Add to Snacks" })).toBeInTheDocument();
   });
 });
