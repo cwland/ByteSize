@@ -1510,6 +1510,8 @@ final class SmokeUITests: XCTestCase {
         let shown = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "0099999999999", "0099999999999"))
         XCTAssertGreaterThan(shown.count, 0, "the barcode is filled in")
         name.tap()
+        // The keyboard's arrival (with its Done bar) can take the first tap's focus in the simulator: tap again
+        if app.keyboards.firstMatch.waitForExistence(timeout: 3) { name.tap() }
         name.typeText("Kirkland protein bar")
         XCTAssertTrue(app.buttons["enterManuallyOption"].exists, "or type it in")
         reveal(app.buttons["testPhoto"]).tap()
