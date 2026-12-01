@@ -1636,6 +1636,8 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Serving"].waitForExistence(timeout: 5), "the name box is labelled")
         XCTAssertTrue(app.staticTexts["Weight (g)"].exists)
         XCTAssertTrue(app.staticTexts["Volume (ml)"].exists)
+        // The keyboard (and its Done bar) up first, as when naming the food: its arrival shifts the form under a tap
+        type("foodName", "Peanut butter")
         type("servingLabel", "2½ tbsp", clear: true)
         type("servingGrams", "15")
         shot("food-editor-servings")

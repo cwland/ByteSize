@@ -2,11 +2,16 @@ import ByteSizeKit
 import SwiftUI
 import UIKit
 
-/// "✓ Added to Breakfast" (2026-12-01), drawn in its own see-through window above the app, so it shows over Track
-/// Food, Scan and every other sheet. Touches go straight through it. It shows what `AddedNotice.shared` says.
+/// "✓ Added to Breakfast" (2026-12-01), drawn in its own small see-through window above the app, so it shows over
+/// Track Food, Scan and every other sheet. The window is only the pill's strip (above the tab bar, or above the
+/// keyboard when it's up), never takes a touch, and is hidden between adds. It shows what `AddedNotice.shared` says.
 @MainActor
 enum AddedToastWindow {
     private static var window: UIWindow?
+    private static var keyboardTop: CGFloat?
+    private static let height: CGFloat = 64
+    /// Room left under the pill for the tab bar and bottom buttons.
+    private static let clearance: CGFloat = 96
 
     /// Once, when the app's window scene is up.
     static func install() {
@@ -18,13 +23,39 @@ enum AddedToastWindow {
         let w = PassThroughWindow(windowScene: scene)
         w.windowLevel = .alert + 1
         w.isUserInteractionEnabled = false
+        w.backgroundColor = .clear
         w.rootViewController = host
-        w.isHidden = true // shown only while there's something to say, so it never stands over the app otherwise
+        w.isHidden = true
         window = w
+        place()
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { note in
+            let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
+            MainActor.assumeIsolated {
+                keyboardTop = end.minY >= (window?.windowScene?.screen.bounds.height ?? .infinity) ? nil : end.minY
+                place()
+            }
+        }
+        center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                keyboardTop = nil
+                place()
+            }
+        }
+    }
+
+    /// The strip the pill sits in: above the keyboard when it's up, else above the tab bar.
+    private static func place() {
+        guard let window, let screen = window.windowScene?.screen.bounds else { return }
+        let bottom = keyboardTop.map { $0 - 8 } ?? (screen.height - clearance)
+        window.frame = CGRect(x: 0, y: bottom - height, width: screen.width, height: height)
     }
 
     /// The window shows while the pill does (and through its fade).
-    static func setShowing(_ on: Bool) { window?.isHidden = !on }
+    static func setShowing(_ on: Bool) {
+        place()
+        window?.isHidden = !on
+    }
 }
 
 /// A window that never takes a touch: everything under it keeps working.
@@ -34,12 +65,9 @@ private final class PassThroughWindow: UIWindow {
 
 struct AddedToastView: View {
     let notice: AddedNotice
-    /// The keyboard's height when it's up (Track Food brings it back after an add): the pill sits above it.
-    @State private var keyboard: CGFloat = 0
 
     var body: some View {
-        VStack {
-            Spacer()
+        ZStack {
             if let text = notice.text {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark").font(.subheadline.bold()).foregroundStyle(Color(red: 0.49, green: 0.84, blue: 0.53))
@@ -50,7 +78,6 @@ struct AddedToastView: View {
                 .padding(.vertical, 10)
                 .background(Capsule().fill(Color(red: 0.11, green: 0.11, blue: 0.12)))
                 .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
-                .padding(.bottom, max(96, keyboard + 16))
                 .transition(.opacity)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("addedToast")
@@ -58,13 +85,7 @@ struct AddedToastView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea(.keyboard)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
-            guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            let screen = UIScreen.main.bounds.height
-            keyboard = end.minY >= screen ? 0 : screen - end.minY
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = 0 }
+        .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.2), value: notice.text)
         .allowsHitTesting(false)
         .onChange(of: notice.serial) {
