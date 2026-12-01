@@ -157,6 +157,10 @@ public struct BarcodeResult: Codable, Equatable, Sendable {
     public let food: Food?
     /// The sources disagree on what this barcode is: the different products, the likeliest first (absent or empty otherwise).
     public let choices: [Food]?
+    /// "mine": `food` is the person's own (custom) food for this barcode (2026-12-01).
+    public var from: String? = nil
+    /// With the person's own food: what the food sources found for the barcode, listed under it.
+    public var alsoFound: [Food]? = nil
 }
 
 public struct FoodList: Codable, Equatable, Sendable { public let foods: [Food] }

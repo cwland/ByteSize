@@ -166,7 +166,7 @@ describe("Add food", () => {
     ).toHaveTextContent("½ bar");
     expect(row(sheet, "Summary", "Calories")).toHaveTextContent("90");
     expect(row(sheet, "Summary", "Protein")).toHaveTextContent("4 g");
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     const logged = server.writes().find((w) => w.path === "/api/log")!;
     expect(logged.body).toEqual({
       day: "2026-11-16",
@@ -263,7 +263,7 @@ describe("Add food", () => {
     await user.click(
       await within(sheet).findByRole("button", { name: /^Peanut butter bar/ }),
     );
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(await within(sheet).findByRole("alert")).toHaveTextContent(
       "Can't measure this food in ml",
     );
@@ -361,7 +361,7 @@ describe("Add food", () => {
         ).toEqual({ id: 902 }),
       );
       expect(
-        await within(sheet).findByRole("button", { name: "Track" }),
+        await within(sheet).findByRole("button", { name: /^Add (\d+ )?to / }),
       ).toBeInTheDocument();
     });
 
@@ -503,7 +503,7 @@ describe("Add food", () => {
     });
     // then straight on to tracking the corrected food
     expect(
-      await within(sheet).findByRole("button", { name: "Track" }),
+      await within(sheet).findByRole("button", { name: /^Add (\d+ )?to / }),
     ).toBeInTheDocument();
   });
 
@@ -837,7 +837,7 @@ describe("Add food, other trackers style", () => {
       within(sheet).getByRole("button", { name: /^Serving/ }),
     ).toHaveTextContent("≈ 1½ cups");
     expect(row(sheet, "Summary", "Calories")).toHaveTextContent("177");
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(server.writes().find((w) => w.path === "/api/log")!.body).toEqual({
       day: "2026-11-16",
       meal: "snacks",
@@ -955,7 +955,7 @@ describe("Add food: recipes, quick meals and My Foods", () => {
     expect(
       within(sheet).queryByRole("button", { name: "Edit food" }),
     ).toBeNull();
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(
       server.writes().find((w) => w.path === "/api/log")!.body,
     ).toMatchObject({
@@ -1019,7 +1019,7 @@ describe("Add food: recipes, quick meals and My Foods", () => {
     expect(
       within(sheet).getByRole("region", { name: "Total" }),
     ).toHaveTextContent("435"); // 330 + 105
-    await user.click(within(sheet).getByRole("button", { name: "Track" }));
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );

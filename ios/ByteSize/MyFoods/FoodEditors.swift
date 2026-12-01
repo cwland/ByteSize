@@ -21,6 +21,8 @@ enum MyFoodsRoute: Hashable {
 struct FoodEditorView: View {
     @State var model: FoodEditorModel
     let onSaved: () -> Void
+    /// The food as saved (Scan's "Enter it myself" shows it to add).
+    var onSavedFood: ((Food) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
 
@@ -84,14 +86,16 @@ struct FoodEditorView: View {
                 }
             }
         }
+        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle(model.isNew ? "New food" : "Edit food")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     Task {
-                        if await model.save() != nil {
+                        if let food = await model.save() {
                             onSaved()
+                            onSavedFood?(food)
                             dismiss()
                         }
                     }
@@ -212,6 +216,7 @@ struct RecipeEditorView: View {
                 Section { Button("Try again") { Task { await model.load() } } }
             }
         }
+        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle(model.id == nil ? "New recipe" : "Edit recipe")
         .navigationBarTitleDisplayMode(.inline)
         .task { if !model.loaded { await model.load() } }
@@ -261,6 +266,7 @@ struct QuickMealEditorView: View {
                 Section { Button("Try again") { Task { await model.load() } } }
             }
         }
+        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle(model.id == nil ? "New quick meal" : "Edit quick meal")
         .navigationBarTitleDisplayMode(.inline)
         .task { if !model.loaded { await model.load() } }
@@ -326,6 +332,7 @@ private struct EditItemAmountView: View {
             }
             Section("Amount") { AmountInput(portion: portion) }
         }
+        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle("Amount")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -393,6 +400,7 @@ private struct PickAmountView: View {
             Section { FoodRow(food: food) }
             Section("Amount") { AmountInput(portion: portion) }
         }
+        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle("Choose an amount")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

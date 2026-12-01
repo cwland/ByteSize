@@ -10,6 +10,8 @@ struct ScanSheet: View {
     @State private var typed = ""
     @State private var portionFood: Food?
     @State private var cameraFailed = false
+    /// "Enter it myself": the food editor, with the barcode and what was typed filled in.
+    @State private var manual: FoodEditorModel?
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -19,8 +21,14 @@ struct ScanSheet: View {
                     if let message = model.message {
                         Section { Text(message).foregroundStyle(palette.color("error")) }
                     }
-                    LabelReview(draft: draft) { edited in await model.save(edited) }
+                    // Save & add, or Save only (2026-12-01); a retake is a new label photo
+                    LabelReview(draft: draft, addTitle: AddedNotice.buttonTitle(meal: track.meal), onAdd: { edited in
+                        if await model.saveAndAdd(edited, add: { await track.quickLog($0) }) { Haptics.added(meal: track.meal) }
+                    }, saveTitle: "Save only") { edited in await model.save(edited) }
                 }
+                .keyboardDone()
+            } else if case .creating(let code) = model.step {
+                CreateCustomFoodView(model: model, code: code) { manual = model.foodEditor() }
             } else {
                 ScrollView {
                     VStack(spacing: 16) {
@@ -29,6 +37,7 @@ struct ScanSheet: View {
                     }
                     .padding()
                 }
+                .keyboardDone() // a way to put the keyboard away (2026-12-01)
             }
         }
         // Owner: the label's photo buttons at the bottom, not inside the card at the top
@@ -39,6 +48,29 @@ struct ScanSheet: View {
                         Task { await model.readLabel(jpeg: jpeg) }
                     }
                 }
+            } else if let bar = resultBar {
+                // 2026-12-01: real buttons at the bottom, not links under the results
+                BottomButtons {
+                    VStack(spacing: 10) {
+                        switch bar {
+                        case .createFirst:
+                            createButton(prominent: true)
+                            scanAgainButton(prominent: false)
+                        case .scanFirst:
+                            scanAgainButton(prominent: true)
+                            createButton(prominent: false)
+                        case .scanOnly:
+                            scanAgainButton(prominent: true)
+                        }
+                    }
+                }
+            }
+        }
+        // Back to the camera (after a log, or Scan again): the typed barcode box starts empty for the next one
+        .onChange(of: model.step) { _, step in if step == .scanning { typed = "" } }
+        .navigationDestination(isPresented: Binding(get: { manual != nil }, set: { if !$0 { manual = nil } })) {
+            if let manual {
+                FoodEditorView(model: manual, onSaved: {}, onSavedFood: { model.savedManually($0) })
             }
         }
         // Pushed, not a sheet (R1). Logged or Scan again: the camera for the next barcode (SPEC-16); Back: the list
@@ -56,11 +88,6 @@ struct ScanSheet: View {
     private var stepView: some View {
         switch model.step {
         case .scanning:
-            if let logged = model.lastLogged {
-                Label("Logged \(logged)", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(palette.color("success"))
-                    .accessibilityIdentifier("loggedToast")
-            }
             if BarcodeScanner.isAvailable && !cameraFailed {
                 BarcodeScanner(onCode: { code in
                     Haptics.scanned()
@@ -81,7 +108,22 @@ struct ScanSheet: View {
             // Owner: always a list first (even of one): tap the food for its amount, or + to log it now
             Card(title: model.code.map { "Barcode \($0)" }) {
                 scannedRow(food, id: "scanned-\(food.name)") { openPortion(food) } quick: { await quickLog(food) }
-                Button("Scan another") { model.restart() }
+            }
+        case .custom(let food, let also):
+            // The person's own food for this barcode first, then what the food sources found (2026-12-01)
+            Card(title: "Your custom food") {
+                scannedRow(food, id: "scanned-\(food.name)", custom: true) { openPortion(food) } quick: { await quickLog(food) }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("customFoodSection")
+            if !also.isEmpty {
+                Card(title: "Also found") {
+                    ForEach(also, id: \.ref) { other in
+                        scannedRow(other, id: "also-\(other.name)") { openPortion(other) } quick: { await quickLog(other) }
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("alsoFoundSection")
             }
         case .choose(let foods, let code):
             Card(title: "Which one is it?") {
@@ -97,21 +139,17 @@ struct ScanSheet: View {
                         return await quickLog(food)
                     }
                 }
-                Button("None of these — scan its label") { model.noneOfThese() }
-                    .accessibilityIdentifier("noneOfThese")
-                Button("Scan something else") { model.restart() }
             }
         case .notFound(let code):
             Card(title: "Barcode \(code)") {
                 Text("We don't know this barcode yet").font(.headline).accessibilityIdentifier("unknownBarcode")
-                Text("Photograph its Nutrition Facts label: the AI reads it and saves it as your food, so the next scan finds it.")
+                Text("We checked My foods, Open Food Facts, FatSecret and USDA. Make it a custom food and it comes up first the next time you scan it.")
                     .font(.subheadline)
                     .foregroundStyle(palette.color("subtle"))
-                Button("Scan something else") { model.restart() }
             }
         case .readingLabel:
             Card { HStack { ProgressView(); Text("Reading the label…") } }
-        case .review:
+        case .review, .creating:
             EmptyView() // shown full-size above
         case .saving:
             Card { HStack { ProgressView(); Text("Saving…") } }
@@ -126,7 +164,6 @@ struct ScanSheet: View {
     /// When the label can be photographed (an unknown barcode, or a label that didn't read): the camera button's title.
     private var labelPhotoTitle: String? {
         switch model.step {
-        case .notFound: return "Scan the label"
         case .failed(let message) where model.code != nil && message == ScanModel.unreadable: return "Try the label again"
         default: return nil
         }
@@ -147,22 +184,49 @@ struct ScanSheet: View {
         }
     }
 
+    /// Which buttons sit at the bottom of a result (nil: none). Nothing found: Create custom food comes first.
+    private enum ResultBar { case createFirst, scanFirst, scanOnly }
+
+    /// The buttons under a result. The server keeps one food of yours per barcode, so with yours already there
+    /// (your custom food, or one just saved) there's no Create custom food: it could only fail at the end.
+    private var resultBar: ResultBar? {
+        switch model.step {
+        case .found, .choose: return .scanFirst
+        case .custom, .saved: return .scanOnly
+        case .notFound: return .createFirst
+        default: return nil
+        }
+    }
+
+    private func scanAgainButton(prominent: Bool) -> some View {
+        BarButton(title: "Scan again", systemImage: "barcode.viewfinder", prominent: prominent) { model.restart() }
+            .accessibilityIdentifier("scanAgain")
+    }
+
+    private func createButton(prominent: Bool) -> some View {
+        BarButton(title: prominent ? "Create custom food" : "Not right? Create custom food", systemImage: prominent ? "plus" : nil, prominent: prominent) { model.startCustom() }
+            .accessibilityIdentifier("createCustomFood")
+    }
+
     /// A found food's row: tap it for the amount; + logs it now (its last amount, or one serving).
-    private func scannedRow(_ food: Food, id: String, open: @escaping () -> Void, quick: @escaping () async -> Bool) -> some View {
+    private func scannedRow(_ food: Food, id: String, custom: Bool = false, open: @escaping () -> Void, quick: @escaping () async -> Bool) -> some View {
         HStack {
-            Button(action: open) { FoodRow(food: food).contentShape(Rectangle()) }
-                .buttonStyle(.plain)
-                .disabled(!food.isLoggable)
-                .accessibilityIdentifier(id)
-            if food.isLoggable {
-                Button {
-                    Task { if await quick() { Haptics.logged() } }
-                } label: {
-                    Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(palette.color("primary"))
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 4) {
+                    FoodRow(food: food)
+                    if custom { CustomFoodTag() }
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Log \(food.name)")
-                .accessibilityIdentifier("quickAdd-\(food.name)")
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!food.isLoggable)
+            .accessibilityIdentifier(id)
+            if food.isLoggable {
+                QuickAddButton(name: food.name) {
+                    guard await quick() else { return false }
+                    Haptics.added(meal: track.meal)
+                    return true
+                }
             }
         }
     }

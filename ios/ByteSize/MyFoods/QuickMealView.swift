@@ -45,9 +45,12 @@ struct QuickMealView: View {
                     Text("\(model.totalCalories) cal").monospacedDigit().contentTransition(.numericText())
                 }
                 Button {
-                    Task { if await model.logAll() { Haptics.logged(); dismiss() } }
+                    Task {
+                        let meal = model.meal, count = model.rows.filter(\.included).count
+                        if await model.logAll() { Haptics.added(meal: meal, count: count); dismiss() }
+                    }
                 } label: {
-                    HStack { Spacer(); Text("Log all").bold(); Spacer() }
+                    HStack { Spacer(); Text(AddedNotice.buttonTitle(meal: model.meal, count: model.rows.filter(\.included).count)).bold(); Spacer() }
                 }
                 .disabled(!model.canLog)
                 .accessibilityIdentifier("logMeal")
@@ -56,6 +59,7 @@ struct QuickMealView: View {
                 Section { Text(message).foregroundStyle(palette.color("error")) }
             }
         }
+        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle(model.food.name)
         .navigationBarTitleDisplayMode(.inline)
         .task { if !model.loaded { await model.load() } }

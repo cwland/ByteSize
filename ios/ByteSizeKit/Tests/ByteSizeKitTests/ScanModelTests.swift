@@ -223,4 +223,124 @@ final class ScanModelTests: XCTestCase {
         await m.scanned("0012345678905")
         guard case .found = m.step else { return XCTFail("\(m.step)") }
     }
+
+    // MARK: - 2026-12-01: Create custom food, and your food first on later scans
+
+    private nonisolated static let mine = #"{"code":"0012345678905","from":"mine","food":\#(ScanModelTests.saved),"errors":[],"choices":[],"alsoFound":[\#(FoodFixtures.banana)]}"#
+
+    func testYourOwnFoodComesFirstWithWhatElseWasFound() async {
+        serve(lookup: .json(200, ScanModelTests.mine))
+        let m = ScanModel(api: api)
+        await m.scanned("0012345678905")
+        guard case .custom(let food, let also) = m.step else { return XCTFail("\(m.step)") }
+        XCTAssertEqual(food.ref, "user_food:9")
+        XCTAssertEqual(also.map(\.name), ["Banana"])
+    }
+
+    func testYourOwnFoodWithNothingElseFound() async {
+        serve(lookup: .json(200, #"{"code":"0012345678905","from":"mine","food":\#(ScanModelTests.saved),"errors":[],"choices":[]}"#))
+        let m = ScanModel(api: api)
+        await m.scanned("0012345678905")
+        guard case .custom(_, let also) = m.step else { return XCTFail("\(m.step)") }
+        XCTAssertEqual(also, [])
+    }
+
+    func testCreateCustomFoodFromNothingFound() async {
+        serve()
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        m.customName = "left over"
+        m.startCustom()
+        XCTAssertEqual(m.step, .creating(code: "0099999999999"))
+        XCTAssertEqual(m.customName, "", "a fresh form")
+    }
+
+    func testCreateCustomFoodFromAWrongMatchKeepsTheBarcode() async {
+        serve()
+        let m = ScanModel(api: api)
+        await m.scanned("0012345678905")
+        m.startCustom()
+        XCTAssertEqual(m.step, .creating(code: "0012345678905"))
+        XCTAssertEqual(m.code, "0012345678905")
+    }
+
+    func testTheNameYouTypedBeatsTheNameOnTheLabel() async {
+        serve()
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        m.startCustom()
+        m.customName = "  Protein bar, brownie "
+        m.customBrand = "Kirkland"
+        await m.readLabel(jpeg: Data([1]))
+        guard case .review(let draft, let code) = m.step else { return XCTFail("\(m.step)") }
+        XCTAssertEqual(draft.name, "Protein bar, brownie")
+        XCTAssertEqual(draft.brand, "Kirkland")
+        XCTAssertEqual(code, "0099999999999")
+    }
+
+    func testABlankTypedNameKeepsTheLabelsName() async {
+        serve()
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        m.startCustom()
+        m.customName = "   "
+        await m.readLabel(jpeg: Data([1]))
+        guard case .review(let draft, _) = m.step else { return XCTFail("\(m.step)") }
+        XCTAssertEqual(draft.name, "Wheat crackers")
+        XCTAssertEqual(draft.brand, "Acme")
+    }
+
+    func testSaveAndAddAddsTheSavedFoodThenBackToTheCamera() async {
+        serve()
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        m.startCustom()
+        await m.readLabel(jpeg: Data([1]))
+        guard case .review(let draft, _) = m.step else { return XCTFail("\(m.step)") }
+        var added: [String] = []
+        let ok = await m.saveAndAdd(draft) { food in added.append(food.ref); return true }
+        XCTAssertTrue(ok)
+        XCTAssertEqual(added, ["user_food:9"])
+        XCTAssertEqual(m.step, .scanning)
+        XCTAssertEqual(m.lastLogged, "Wheat crackers")
+    }
+
+    func testSaveAndAddThatCantSaveStaysOnTheForm() async {
+        serve(save: .json(400, #"{"error":"Give the food a name"}"#))
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        m.startCustom()
+        await m.readLabel(jpeg: Data([1]))
+        guard case .review(let draft, _) = m.step else { return XCTFail("\(m.step)") }
+        var added = 0
+        let ok = await m.saveAndAdd(draft) { _ in added += 1; return true }
+        XCTAssertFalse(ok)
+        XCTAssertEqual(added, 0)
+        XCTAssertEqual(m.step, .review(draft, barcode: "0099999999999"))
+        XCTAssertEqual(m.message, "Give the food a name")
+    }
+
+    func testAFoodTypedInByHandIsSaved() async throws {
+        serve()
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        m.startCustom()
+        let food = try JSONDecoder().decode(Food.self, from: Data(ScanModelTests.saved.utf8))
+        m.savedManually(food)
+        XCTAssertEqual(m.step, .saved(food))
+    }
+
+    func testEnterItMyselfStartsWithTheBarcodeAndWhatWasTyped() async {
+        serve()
+        let m = ScanModel(api: api)
+        await m.scanned("0099999999999")
+        m.startCustom()
+        m.customName = "Protein bar "
+        m.customBrand = "Kirkland"
+        let editor = m.foodEditor()
+        XCTAssertEqual(editor.barcode, "0099999999999")
+        XCTAssertEqual(editor.name, "Protein bar")
+        XCTAssertEqual(editor.brand, "Kirkland")
+        XCTAssertTrue(editor.isNew)
+    }
 }

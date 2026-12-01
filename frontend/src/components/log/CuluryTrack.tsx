@@ -29,11 +29,13 @@ export default function CuluryTrack({
   recipe,
   initial = ONE_SERVING,
   stale = false,
+  submitLabel = "Track",
   onTrack,
 }: {
   recipe: CuluryRecipe;
   initial?: Portion;
   stale?: boolean;
+  submitLabel?: string;
   onTrack: (p: Portion, estimate?: Nutrients) => Promise<void>;
 }) {
   const [estimate, setEstimate] = useState<Nutrients | null>(null);
@@ -72,7 +74,7 @@ export default function CuluryTrack({
             <Notice msg={msg} />
           </div>
         ))}
-      <FoodDetail key={estimate ? "estimate" : "culury"} food={{ ...food, nutrients: estimate ?? food.nutrients }} initial={initial} submitLabel="Track" onSubmit={(p) => onTrack(p, estimate ?? undefined)} />
+      <FoodDetail key={estimate ? "estimate" : "culury"} food={{ ...food, nutrients: estimate ?? food.nutrients }} initial={initial} submitLabel={submitLabel} onSubmit={(p) => onTrack(p, estimate ?? undefined)} />
     </div>
   );
 }

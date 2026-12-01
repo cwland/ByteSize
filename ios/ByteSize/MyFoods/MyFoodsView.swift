@@ -10,6 +10,9 @@ struct MyFoodsView: View {
     @State private var deleting: Food?
     /// The editor open (New or Edit); buttons, since a NavigationLink in a menu or swipe action doesn't push.
     @State private var editing: MyFoodsRoute?
+    /// The food whose amount screen (or quick meal) is open. A button, not a NavigationLink, so the + beside it adds
+    /// instead of opening the row (2026-12-01).
+    @State private var opened: Food?
 
     var body: some View {
         List {
@@ -50,8 +53,25 @@ struct MyFoodsView: View {
                     Text(empty).foregroundStyle(palette.color("subtle"))
                 }
                 ForEach(model.foods) { food in
-                    NavigationLink(value: food) { row(food) }
+                    HStack {
+                        Button { opened = food } label: {
+                            HStack {
+                                row(food)
+                                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(palette.color("subtle"))
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         .accessibilityIdentifier("myFood-\(food.id)")
+                        // 2026-12-01: + adds its usual amount to the meal of the moment; tapping the row still opens it
+                        if food.isLoggable {
+                            QuickAddButton(name: food.name) {
+                                guard await model.quickLog(food) else { return false }
+                                Haptics.added(meal: model.meal)
+                                return true
+                            }
+                        }
+                    }
                         // R2: tapping still logs; swipe for Delete
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) { deleting = food } label: { Label("Delete", systemImage: "trash") }
@@ -101,7 +121,7 @@ struct MyFoodsView: View {
             case .meal(let id): QuickMealEditorView(model: model.mealEditor(id: id), picker: model.picker) { _ = saved() }
             }
         }
-        .navigationDestination(for: Food.self) { food in
+        .navigationDestination(item: $opened) { food in
             if food.foodKind == "quick_meal" {
                 QuickMealView(model: model.quickMeal(food))
             } else {

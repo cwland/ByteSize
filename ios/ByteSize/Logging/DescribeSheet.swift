@@ -48,6 +48,7 @@ struct DescribeSheet: View {
                 EstimateItemsView(model: model, editing: $editing, allowAdd: true, onLogged: onLogged)
             }
         }
+        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .estimateAmount($editing, model: model)
         .onAppear { typing = true }
     }

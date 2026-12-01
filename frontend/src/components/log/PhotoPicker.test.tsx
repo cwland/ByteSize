@@ -75,7 +75,7 @@ describe("Photo in Add Food", () => {
     const sheet = await choosePhoto(user, jpeg("bar.jpg"));
     expect(await within(sheet).findByRole("heading", { name: "Track food" })).toBeInTheDocument();
     expect(within(sheet).getByText("Peanut butter bar")).toBeInTheDocument();
-    expect(within(sheet).getByRole("button", { name: "Track" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / })).toBeInTheDocument();
   });
 
   it("a label draft opens New food prefilled and AI-estimated, with the photo; Save sends photoId", async () => {
@@ -95,7 +95,7 @@ describe("Photo in Add Food", () => {
     const saved = server.writes().find((w) => w.path === "/api/my-foods")!;
     expect(saved.body).toMatchObject({ name: "Greek yogurt", photoId: "p-label", barcode: null, category: "yogurt", nutrients: { calories: 150, protein_g: 20, fiber_g: 0 } });
     expect([...saved.body.aiFields].sort()).toEqual(["calories", "fiber_g", "protein_g"]);
-    expect(await within(sheet).findByRole("button", { name: "Track" })).toBeInTheDocument();
+    expect(await within(sheet).findByRole("button", { name: /^Add (\d+ )?to / })).toBeInTheDocument();
   });
 
   it("a barcode with no food plus a label: the draft carries the barcode and Save sends it", async () => {

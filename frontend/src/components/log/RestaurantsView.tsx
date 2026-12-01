@@ -3,6 +3,7 @@ import { Sparkles, Star } from "lucide-react";
 import { api } from "../../api";
 import type { FoodResult, MenuHit, MenuSearch, RestaurantFavourites, RestaurantSource, RestaurantStatus } from "../../types";
 import FoodPic from "./FoodPic";
+import { QuickAddButton, useQuickAdd } from "./FoodRow";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
 import { Sheet } from "../ui/Sheet";
 import { field, noAutofill, secondaryButton } from "../ui/styles";
@@ -31,9 +32,10 @@ function byChain(items: MenuHit[]) {
 
 const sectionTitle = "px-1 text-xs font-bold tracking-wide text-muted uppercase";
 
-function MenuRow({ name, calories, sourceLabel, imageUrl, starred, onOpen, onStar }: { name: string; calories: number | null | undefined; sourceLabel?: string; imageUrl: string | null; starred: boolean; onOpen: () => void; onStar: () => void }) {
+function MenuRow({ name, calories, sourceLabel, imageUrl, starred, onOpen, onStar, onAdd }: { name: string; calories: number | null | undefined; sourceLabel?: string; imageUrl: string | null; starred: boolean; onOpen: () => void; onStar: () => void; onAdd?: () => Promise<void> }) {
+  const quick = useQuickAdd(onAdd ?? (async () => {}));
   return (
-    <li className="flex items-center gap-2 rounded-2xl bg-pressed p-2">
+    <li className="flex flex-wrap items-center gap-2 rounded-2xl bg-pressed p-2">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 text-left">
         <FoodPic icon="🍽️" imageUrl={imageUrl} />
         <span className="min-w-0 flex-1">
@@ -52,6 +54,12 @@ function MenuRow({ name, calories, sourceLabel, imageUrl, starred, onOpen, onSta
       >
         <Star aria-hidden="true" className="size-5" fill={starred ? "currentColor" : "none"} />
       </IconButton>
+      {onAdd && <QuickAddButton label={`Quick add ${name}`} added={quick.added} onClick={quick.run} />}
+      {quick.error && (
+        <p role="alert" className="basis-full rounded-xl bg-error-subtle px-3 py-1.5 text-sm text-error">
+          {quick.error}
+        </p>
+      )}
     </li>
   );
 }
@@ -66,6 +74,7 @@ export default function RestaurantsView({
   status,
   memo,
   onPick,
+  onAdd,
   onDescribe,
 }: {
   label: string;
@@ -74,6 +83,8 @@ export default function RestaurantsView({
   status: RestaurantStatus;
   memo: RestaurantsMemo;
   onPick: (food: FoodResult) => void;
+  /** The + on an item: one of it added to the meal (2026-12-01) */
+  onAdd?: (food: FoodResult) => Promise<void>;
   onDescribe: () => void;
 }) {
   const [q, setQ] = useState(memo.q);
@@ -243,6 +254,7 @@ export default function RestaurantsView({
                       starred={starred}
                       onOpen={() => void run(async () => onPick(await foodOf(h)))}
                       onStar={() => toggle(keyOf(h), async () => setStar(starred ? id! : (id ?? (await foodOf(h)).id), !starred))}
+                      onAdd={onAdd && (async () => onAdd(await foodOf(h)))}
                     />
                   );
                 })}
@@ -296,6 +308,7 @@ export default function RestaurantsView({
                         starred
                         onOpen={() => onPick(f)}
                         onStar={() => toggle(`cache:${f.id}`, () => setStar(f.id, false))}
+                        onAdd={onAdd && (() => onAdd(f))}
                       />
                     ))}
                   </ul>

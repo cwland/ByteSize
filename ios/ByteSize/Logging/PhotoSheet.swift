@@ -48,6 +48,7 @@ struct PhotoSheet: View {
                 Section { Text(message).foregroundStyle(palette.color("error")).accessibilityIdentifier("photoMessage") }
             }
         }
+        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         // Owner: Take photo / Choose photo at the bottom, not at the top of the list
         .safeAreaInset(edge: .bottom) {
             if draft == nil && model.items.isEmpty && !reading {

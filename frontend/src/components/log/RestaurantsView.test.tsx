@@ -155,7 +155,7 @@ describe("Restaurants tab", () => {
     expect(await screen.findByRole("heading", { name: "Track food" })).toBeInTheDocument();
     expect(items(server)).toHaveLength(1);
     expect(searches(server)).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: "Track" }));
+    await user.click(screen.getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(server.sent.find((s) => s.path === "/api/log")?.body).toMatchObject({ day: "2026-11-16", meal: "lunch", food: { kind: "cache", id: 900 } });
     expect(onClose).toHaveBeenCalled();
   });
@@ -172,7 +172,7 @@ describe("Restaurants tab", () => {
     await user.click(await within(sheet).findByRole("button", { name: /^Chicken Burrito Bowl/ }));
     expect(await screen.findByRole("heading", { name: "Track food" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Serving/ })).toHaveTextContent("1 shake");
-    await user.click(screen.getByRole("button", { name: "Track" }));
+    await user.click(screen.getByRole("button", { name: /^Add (\d+ )?to / }));
     expect(server.sent.find((s) => s.path === "/api/log")?.body).toMatchObject({ servingIndex: 0, unit: "serving", quantity: 1, fraction: 1 });
   });
 

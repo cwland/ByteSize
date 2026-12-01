@@ -19,7 +19,7 @@ const openWindow = () => {
   const all = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]');
   return all.length ? all[all.length - 1] : null;
 };
-function useWindowHost(active: boolean) {
+export function useWindowHost(active: boolean) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!active) return;

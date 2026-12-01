@@ -15,6 +15,20 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.21.0",
+    date: "2026-12-01",
+    title: "Added, everywhere you add food",
+    added: [
+      "Every way of adding food now shows a short “✓ Added to Breakfast” message that fades away, on the website and the iPhone.",
+      "A + on every food you can add: search results, recent foods, restaurant menus, scan results and My foods on the iPhone. One tap adds a serving to the meal shown at the top.",
+      "iPhone Scan Food: Scan again and Create custom food are now buttons at the bottom. A custom food is linked to the barcode you scanned, and you can fill it in by photographing the label (AI reads it) or by typing it. The next time you scan that barcode, your food is listed first, with what the food databases found under it.",
+      "iPhone: a Done button above the keyboard on every form, so a number pad can always be put away.",
+    ],
+    changed: [
+      "The add buttons all read the same: “Add to Breakfast” (or “Add 3 to Lunch” for several foods) instead of Track, Log it, Log all or Log selected.",
+    ],
+  },
+  {
     version: "0.20.0",
     date: "2026-11-30",
     title: "Type your amounts, and keep repeat foods on their own lines",

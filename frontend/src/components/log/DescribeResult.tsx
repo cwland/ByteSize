@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { api } from "../../api";
 import { notifyDayChanged } from "../../day";
+import { addLabel, notifyAdded } from "../../added";
 import { amountFactor, scaleNutrients } from "../../nutrition";
 import type { Meal, Nutrients } from "../../types";
 import {
@@ -91,10 +92,7 @@ export default function DescribeResult({
     counted.length > 0 &&
     counted.every(valid) &&
     (mode === "items" || !!name.trim());
-  const logLabel =
-    mode === "meal"
-      ? `Log ${name.trim() || "meal"}`
-      : `Log ${counted.length} item${counted.length === 1 ? "" : "s"}`;
+  const logLabel = mode === "meal" ? addLabel(meal) : addLabel(meal, counted.length);
 
   const addFood = async () => {
     setMsg(null);
@@ -128,6 +126,7 @@ export default function DescribeResult({
         ...(mode === "meal" ? { combine: { name: name.trim(), save } } : {}),
       });
       notifyDayChanged();
+      notifyAdded(meal, mode === "meal" ? 1 : counted.length);
       onLogged(
         mode === "meal"
           ? name.trim()

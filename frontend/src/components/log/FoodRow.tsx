@@ -64,7 +64,7 @@ export function QuickAddButton({ label, added, onClick }: { label: string; added
     <IconButton
       label={label}
       onClick={onClick}
-      className={`flex size-10 shrink-0 items-center justify-center rounded-full ${added ? "bg-success text-on-primary" : "bg-primary text-on-primary hover:bg-primary-pressed"}`}
+      className={`flex size-11 shrink-0 items-center justify-center rounded-full ${added ? "bg-success text-on-primary" : "bg-primary text-on-primary hover:bg-primary-pressed"}`}
     >
       {added ? (
         <span role="img" aria-label="Added">

@@ -12,6 +12,10 @@ public final class ScanModel {
         case found(Food)
         /// The sources disagree on what the barcode is: pick one (remembered for it), or none of them.
         case choose([Food], code: String)
+        /// The person's own food for the barcode, first, with what the sources found under it (2026-12-01).
+        case custom(Food, also: [Food])
+        /// Create custom food: name, brand and the barcode, then the label photo or typing it in.
+        case creating(code: String)
         case notFound(String)
         case readingLabel
         case review(AiDraft, barcode: String)
@@ -27,6 +31,9 @@ public final class ScanModel {
     public private(set) var message: String?
     /// The food just logged; the camera is back for the next barcode (SPEC-16).
     public private(set) var lastLogged: String?
+    /// Create custom food's name and brand; typed ones win over what the AI reads off the label.
+    public var customName = ""
+    public var customBrand = ""
 
     @ObservationIgnored private let api: APIClient
     @ObservationIgnored private var lastRead: AiDraft?
@@ -55,7 +62,9 @@ public final class ScanModel {
         step = .looking(digits)
         do {
             let hit = try await api.send(FoodAPI.barcode(digits))
-            if let choices = hit.choices, choices.count > 1 {
+            if hit.from == "mine", let food = hit.food {
+                step = .custom(food, also: hit.alsoFound ?? [])
+            } else if let choices = hit.choices, choices.count > 1 {
                 code = hit.code
                 step = .choose(choices, code: hit.code)
             } else {
@@ -72,8 +81,12 @@ public final class ScanModel {
         step = .readingLabel
         do {
             let result = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .label))
-            if let draft = result.draft {
+            if var draft = result.draft {
                 lastRead = draft
+                let name = customName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let brand = customBrand.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty { draft.name = name }
+                if !brand.isEmpty { draft.brand = brand }
                 step = .review(draft, barcode: code)
             } else {
                 step = .failed(result.labelReading ? Self.unreadable : Self.needsPhotoAI)
@@ -100,6 +113,38 @@ public final class ScanModel {
             message = Self.text(error)
             step = .review(draft, barcode: code)
         }
+    }
+
+    /// Save the checked label and add it to the meal (`add`, the log): back to the camera once both worked.
+    public func saveAndAdd(_ draft: AiDraft, add: (Food) async -> Bool) async -> Bool {
+        await save(draft)
+        guard case .saved(let food) = step else { return false }
+        guard await add(food) else { return false }
+        logged(food.name)
+        return true
+    }
+
+    /// Create custom food, from a barcode nobody knows or a match that isn't the right product.
+    public func startCustom() {
+        guard let code else { return }
+        customName = ""
+        customBrand = ""
+        message = nil
+        step = .creating(code: code)
+    }
+
+    /// "Enter it myself": a new food with the barcode and the typed name and brand filled in.
+    public func foodEditor() -> FoodEditorModel {
+        let editor = FoodEditorModel(api: api, food: nil)
+        editor.barcode = code ?? ""
+        editor.name = customName.trimmingCharacters(in: .whitespacesAndNewlines)
+        editor.brand = customBrand.trimmingCharacters(in: .whitespacesAndNewlines)
+        return editor
+    }
+
+    /// Typed in by hand (the food editor, with the barcode): saved like a label would be.
+    public func savedManually(_ food: Food) {
+        step = .saved(food)
     }
 
     /// A scanned food was logged: back to the camera for the next one.

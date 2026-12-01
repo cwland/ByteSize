@@ -132,6 +132,21 @@ final class MyFoodsModelTests: XCTestCase {
         XCTAssertEqual(post?.json?["day"] as? String, "2026-11-17")
         XCTAssertEqual(post?.json?["meal"] as? String, "lunch")
     }
+
+    /// 2026-12-01: the + on a My foods row adds its starting amount to the meal of the moment, on the day shown.
+    func testQuickLogSendsTheStartingAmount() async throws {
+        serve { _ in .json(200, MyFoodFixtures.list()) }
+        let (m, days) = model()
+        await days.select("2026-11-17")
+        let food = try JSONDecoder().decode(Food.self, from: Data(MyFoodFixtures.food(1, "Oat bars").utf8))
+        let ok = await m.quickLog(food)
+        XCTAssertTrue(ok)
+        let post = try XCTUnwrap(HTTPStub.requests.first { $0.request.httpMethod == "POST" && $0.request.url?.path() == "/api/log" }?.json)
+        XCTAssertEqual(post["day"] as? String, "2026-11-17")
+        XCTAssertEqual(post["meal"] as? String, m.meal.rawValue)
+        XCTAssertEqual(post["quantity"] as? Double, 1)
+        XCTAssertEqual(post["unit"] as? String, "serving")
+    }
 }
 
 @MainActor
