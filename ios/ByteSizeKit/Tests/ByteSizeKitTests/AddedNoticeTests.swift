@@ -7,7 +7,8 @@ final class AddedNoticeTests: XCTestCase {
     /// A sleep the test finishes by hand, so the pill's time is under the test's control.
     private final class Sleeps: @unchecked Sendable {
         var waiting: [CheckedContinuation<Void, Never>] = []
-        func sleep(_: Duration) async { await withCheckedContinuation { waiting.append($0) } }
+        var asked: [Duration] = []
+        func sleep(_ d: Duration) async { asked.append(d); await withCheckedContinuation { waiting.append($0) } }
         func finish(_ i: Int) { waiting[i].resume() }
     }
 
@@ -26,8 +27,18 @@ final class AddedNoticeTests: XCTestCase {
         XCTAssertEqual(AddedNotice.buttonTitle(meal: .snacks, count: 2), "Add 2 to Snacks")
     }
 
-    func testItShowsForOneAndAHalfSeconds() {
+    func testItShowsForOneAndAHalfSeconds() async {
         XCTAssertEqual(AddedNotice.visible, .milliseconds(1500))
+        let sleeps = Sleeps()
+        let notice = AddedNotice(sleep: sleeps.sleep)
+        notice.show(meal: .lunch)
+        await settle()
+        XCTAssertEqual(sleeps.asked, [.milliseconds(1500)])
+        notice.holdFor = .seconds(5) // the UI tests' setting
+        notice.show(meal: .lunch)
+        await settle()
+        XCTAssertEqual(sleeps.asked.last, .seconds(5))
+        sleeps.finish(0); sleeps.finish(1)
     }
 
     func testShowSetsTheTextAndItClearsWhenItsTimeIsUp() async {

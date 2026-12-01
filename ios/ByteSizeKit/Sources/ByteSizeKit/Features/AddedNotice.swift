@@ -13,6 +13,8 @@ public final class AddedNotice {
     public private(set) var text: String?
     /// Goes up with every add, so only the latest add's time clears the text.
     public private(set) var serial = 0
+    /// How long each add shows (UI tests hold it longer, so a check after a screen change still sees it).
+    public var holdFor: Duration = AddedNotice.visible
     @ObservationIgnored private let sleep: @Sendable (Duration) async -> Void
 
     public init(sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
@@ -31,9 +33,9 @@ public final class AddedNotice {
         serial += 1
         let mine = serial
         text = Self.text(meal: meal, count: count)
-        let sleep = self.sleep
+        let sleep = self.sleep, hold = holdFor
         Task { [weak self] in
-            await sleep(Self.visible)
+            await sleep(hold)
             guard let self, self.serial == mine else { return }
             self.text = nil
         }

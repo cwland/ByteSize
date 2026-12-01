@@ -16,6 +16,7 @@ struct ByteSizeApp: App {
             session = SessionStore(tokens: InMemoryTokenStore(), defaults: defaults, session: StubServer.session)
             _session = State(initialValue: session)
             _profile = State(initialValue: ProfileModel(session: session, defaults: defaults))
+            AddedNotice.shared.holdFor = .seconds(5) // long enough to check after a screen change and the keyboard
             return
         }
         #endif
