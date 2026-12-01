@@ -34,6 +34,8 @@ private final class PassThroughWindow: UIWindow {
 
 struct AddedToastView: View {
     let notice: AddedNotice
+    /// The keyboard's height when it's up (Track Food brings it back after an add): the pill sits above it.
+    @State private var keyboard: CGFloat = 0
 
     var body: some View {
         VStack {
@@ -48,7 +50,7 @@ struct AddedToastView: View {
                 .padding(.vertical, 10)
                 .background(Capsule().fill(Color(red: 0.11, green: 0.11, blue: 0.12)))
                 .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
-                .padding(.bottom, 96)
+                .padding(.bottom, max(96, keyboard + 16))
                 .transition(.opacity)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("addedToast")
@@ -56,6 +58,13 @@ struct AddedToastView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.keyboard)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let screen = UIScreen.main.bounds.height
+            keyboard = end.minY >= screen ? 0 : screen - end.minY
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = 0 }
         .animation(.easeInOut(duration: 0.2), value: notice.text)
         .allowsHitTesting(false)
         .onChange(of: notice.serial) {
