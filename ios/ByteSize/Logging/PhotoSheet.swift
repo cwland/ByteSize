@@ -31,7 +31,7 @@ struct PhotoSheet: View {
                 // 2026-12-01: the AI read it wrong — the same photo again, with a note
                 RetryNoteSection(note: $labelNote, title: "Read the label again", busy: model.busy) {
                     if let again = await model.readLabelAgain(note: labelNote) {
-                        draft = again
+                        self.draft = again // not the unwrapped copy above
                         read = again
                         labelNote = ""
                         labelReads += 1
