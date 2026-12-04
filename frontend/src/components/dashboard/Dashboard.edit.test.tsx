@@ -127,7 +127,7 @@ describe("Dashboard widgets", () => {
     await user.click(screen.getByRole("button", { name: "Add widget" }));
     const list = screen.getByRole("dialog", { name: "Add widget" });
     expect(within(list).getByText("Add a glass of water in one tap")).toBeInTheDocument();
-    expect(within(list).getAllByRole("button", { name: /^Add / }).map((b) => b.getAttribute("aria-label"))).toEqual(["Add Budget", "Add Water", "Add Goal date", "Add Goals", "Add Activity", "Add Calories vs last week"]);
+    expect(within(list).getAllByRole("button", { name: /^Add / }).map((b) => b.getAttribute("aria-label"))).toEqual(["Add Budget", "Add Water", "Add Goal date", "Add Goals", "Add Activity", "Add Calories vs last week", "Add Calories by meal"]);
     // 2026-12-04: grouped widgets come last, under their heading
     expect(within(within(list).getByRole("region", { name: "Calories" })).getByRole("button", { name: "Add Calories vs last week" })).toBeInTheDocument();
     await user.click(within(list).getByRole("button", { name: "Add Water" }));
@@ -145,7 +145,7 @@ describe("Dashboard widgets", () => {
     await user.click(screen.getByRole("button", { name: "Add widget" }));
     await user.click(within(screen.getByRole("dialog", { name: "Add widget" })).getByRole("button", { name: "Add Goals" }));
     expect(screen.getByRole("group", { name: "Goals" })).toBeInTheDocument();
-    for (const name of ["Calories vs last week"]) {
+    for (const name of ["Calories vs last week", "Calories by meal"]) {
       await user.click(screen.getByRole("button", { name: "Add widget" }));
       await user.click(within(screen.getByRole("dialog", { name: "Add widget" })).getByRole("button", { name: `Add ${name}` }));
       expect(screen.getByRole("group", { name })).toBeInTheDocument();

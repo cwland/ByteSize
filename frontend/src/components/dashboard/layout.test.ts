@@ -117,6 +117,7 @@ describe("the weekly calorie widgets are opt-in (2026-12-04)", () => {
     const reg = registryFor("dashboard");
     expect(reg.some((w) => w.id === "calories-week-compare")).toBe(true);
     expect(defaultLayout(reg).flat()).not.toContain("calories-week-compare");
+    expect(defaultLayout(reg).flat()).not.toContain("calories-week-by-meal");
     expect(fromSaved({ version: 1, columns: [["food"], [], []] }, reg).flat()).toEqual(["food"]);
   });
 });
