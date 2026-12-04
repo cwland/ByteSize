@@ -110,3 +110,13 @@ describe("Add widget list groups (2026-12-04)", () => {
     expect(byGroup([])).toEqual([]);
   });
 });
+
+describe("the weekly calorie widgets are opt-in (2026-12-04)", () => {
+  it("not in the Dashboard's default, and a saved layout without them stays without them", async () => {
+    const { registryFor } = await import("./widgets");
+    const reg = registryFor("dashboard");
+    expect(reg.some((w) => w.id === "calories-week-compare")).toBe(true);
+    expect(defaultLayout(reg).flat()).not.toContain("calories-week-compare");
+    expect(fromSaved({ version: 1, columns: [["food"], [], []] }, reg).flat()).toEqual(["food"]);
+  });
+});

@@ -8,7 +8,7 @@ export const NATIVE_PAGES = ["ios"] as const;
 export const ALL_LAYOUT_PAGES = [...LAYOUT_PAGES, ...NATIVE_PAGES] as const;
 export type LayoutPage = (typeof ALL_LAYOUT_PAGES)[number];
 export const PAGE_WIDGETS: Record<LayoutPage, readonly string[]> = {
-  dashboard: ["food", "budget", "water", "activity", "day-totals", "insights", "weight", "next-shot", "streak", "goal-date", "goals"],
+  dashboard: ["food", "budget", "water", "activity", "day-totals", "insights", "weight", "next-shot", "streak", "goal-date", "goals", "calories-week-compare"],
   goals: ["your-plan", "goal-date", "weight-chart", "weekly-trends", "badges", "activity", "goals", "past-goals", "insights"],
   ios: ["calendar", "overview", "water", "weight", "streak", "badges", "shots"],
 };

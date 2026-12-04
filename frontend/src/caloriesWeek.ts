@@ -8,7 +8,6 @@ import { fmt } from "./units";
 // The server works out every figure; this only fetches and words them.
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const parts = (day: string) => day.split("-").map(Number) as [number, number, number];
 export const weekdayOf = (day: string) => {
   const [y, m, d] = parts(day);
@@ -22,13 +21,6 @@ export function compareText(w: CaloriesWeek): string {
   if (diff === null) return "Nothing logged last week to compare";
   if (diff === 0) return `Same as last week ${by}`;
   return `${fmt(Math.abs(diff))} ${diff < 0 ? "less" : "more"} than last week ${by}`;
-}
-
-/** "Nov 30 – Dec 6", "Dec 7 – 13" */
-export function weekRangeText(w: Pick<CaloriesWeek, "weekStart" | "weekEnd">): string {
-  const [, m1, d1] = parts(w.weekStart);
-  const [, m2, d2] = parts(w.weekEnd);
-  return m1 === m2 ? `${MONTHS[m1 - 1]} ${d1} – ${d2}` : `${MONTHS[m1 - 1]} ${d1} – ${MONTHS[m2 - 1]} ${d2}`;
 }
 
 /**

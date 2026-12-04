@@ -25,6 +25,7 @@ import { kindName } from "../goals/goalCopy";
 import type { Goal } from "../../types";
 import { planPickerHref } from "../../plans";
 import InsightsWidget from "../insights/InsightsWidget";
+import CaloriesWeekCompare from "./CaloriesWeekCompare";
 
 // The widget registry (§28, §40a): the one list every widget page (Dashboard, Goals), the Add widget list and the
 // layout read. Adding a widget later means adding one entry here (and its id, per page, to backend/src/lib/widgets.ts,
@@ -205,6 +206,8 @@ export const WIDGETS: WidgetDef[] = [
   { id: "weight", pages: { dashboard: 2 }, fits: "narrow", title: "Weight", description: "Your latest weigh-in and how it's trending", Component: ({ wide }) => <WeightCard trend={wide} /> },
   { id: "next-shot", pages: { dashboard: 2 }, fits: "narrow", title: "Next shot", description: "When your next GLP-1 shot is due", onlyWhen: "Shows when GLP-1 is on", Component: () => <Glp1Card /> },
   { id: "streak", pages: { dashboard: 2 }, fits: "narrow", title: "Streak", description: "Days in a row you've logged food", Component: Streak },
+  // 2026-12-04: weekly calories, offered in Add widget only (under "Calories")
+  { id: "calories-week-compare", pages: { dashboard: null }, group: "Calories", fits: "narrow", title: "Calories vs last week", description: "Each day against last week, coloured by your range", Component: (p) => <CaloriesWeekCompare {...p} /> },
   // Goals (§40a)
   { id: "your-plan", pages: { goals: 0 }, fits: "narrow", title: "Your plan", description: "Today's plan and targets: change plan, edit targets, edit my details", Component: () => <YourPlan /> },
   { id: "goal-date", pages: { goals: 0, dashboard: null }, fits: "narrow", title: "Goal date", description: "When you'll reach your goal weight at your current pace", Component: () => <GoalDateWidget /> },
