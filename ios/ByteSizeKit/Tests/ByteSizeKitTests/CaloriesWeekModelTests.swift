@@ -41,6 +41,7 @@ final class CaloriesWeekModelTests: XCTestCase {
         let w = try await api.send(CaloriesWeekAPI.week(day: "2026-12-04"))
         XCTAssertEqual(w.summary.total, 8120)
         XCTAssertEqual(w.summary.avgPerLoggedDay, 1624)
+        XCTAssertEqual(w.thisWeek[2].status, .within)
         XCTAssertEqual(w.thisWeek[3].status, .above)
         XCTAssertNil(w.thisWeek[5].status)
         XCTAssertEqual(w.thisWeek[1].byMeal.dinner, 820)

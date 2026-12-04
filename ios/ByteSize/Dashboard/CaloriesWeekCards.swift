@@ -129,24 +129,24 @@ struct CaloriesByMealCard: View {
     private func table(_ w: CaloriesWeek) -> some View {
         let biggest = w.summary.biggestMeal
         return Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+            // (modifiers go on the cells: a modified GridRow stops being a row)
             GridRow {
-                Text("Meal")
-                Text("Avg/day").gridColumnAlignment(.trailing)
-                Text("Share").gridColumnAlignment(.trailing)
+                Text("Meal").font(.caption).foregroundStyle(palette.color("muted"))
+                Text("Avg/day").font(.caption).foregroundStyle(palette.color("muted")).gridColumnAlignment(.trailing)
+                Text("Share").font(.caption).foregroundStyle(palette.color("muted")).gridColumnAlignment(.trailing)
             }
-            .font(.caption)
-            .foregroundStyle(palette.color("muted"))
             ForEach(w.summary.meals) { m in
+                let weight: Font.Weight = m.meal == biggest ? .semibold : .regular
                 Divider().gridCellUnsizedAxes(.horizontal)
                 GridRow {
                     HStack(spacing: 8) {
                         RoundedRectangle(cornerRadius: 3).fill(Color(hex: Theme.mealColors[m.meal] ?? "#888888")).frame(width: 12, height: 12)
-                        Text(WeekBarsView.mealName(m.meal))
+                        Text(WeekBarsView.mealName(m.meal)).fontWeight(weight)
                     }
-                    Text(caloriesText(m.avgPerLoggedDay ?? 0)).monospacedDigit()
-                    Text(m.share.map { "\($0)%" } ?? "—").monospacedDigit().foregroundStyle(palette.color(m.meal == biggest ? "ink" : "subtle"))
+                    Text(caloriesText(m.avgPerLoggedDay ?? 0)).fontWeight(weight).monospacedDigit()
+                    Text(m.share.map { "\($0)%" } ?? "—").fontWeight(weight).monospacedDigit()
+                        .foregroundStyle(palette.color(m.meal == biggest ? "ink" : "subtle"))
                 }
-                .fontWeight(m.meal == biggest ? .semibold : .regular)
             }
         }
         .font(.subheadline)
@@ -277,7 +277,7 @@ struct WeekBarsView: View {
         guard week.range != nil, let status = d.status else { return palette.color("brand") }
         switch status {
         case .below: return palette.color("success").opacity(0.45)
-        case .in: return palette.color("success")
+        case .within: return palette.color("success")
         case .above: return palette.color("error")
         }
     }

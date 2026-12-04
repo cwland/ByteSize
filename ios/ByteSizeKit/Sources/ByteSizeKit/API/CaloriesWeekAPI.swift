@@ -3,7 +3,7 @@ import Foundation
 /// GET /api/stats/calories-week: the week holding a day and the week before, for the weekly calorie widgets
 /// ("Calories vs last week", "Calories by meal"; 2026-12-04). The server works out every figure.
 public struct CaloriesWeek: Codable, Equatable, Sendable {
-    public enum Status: String, Codable, Sendable { case below, `in`, above }
+    public enum Status: String, Codable, Sendable { case below, within = "in", above }
 
     public struct Meals: Codable, Equatable, Sendable {
         public let breakfast: Int
