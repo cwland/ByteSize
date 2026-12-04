@@ -34,6 +34,7 @@ import glp1Routes from "./routes/glp1.js";
 import activityRoutes from "./routes/activity.js";
 import goalRoutes from "./routes/goals.js";
 import trendRoutes from "./routes/trends.js";
+import caloriesWeekRoutes from "./routes/calories-week.js";
 import culuryRoutes from "./routes/culury.js";
 import restaurantRoutes from "./routes/restaurants.js";
 import restaurantBrandRoutes from "./routes/restaurant-brands.js";
@@ -234,6 +235,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   app.register(activityRoutes); // steps, workouts, workout calories in the plan (§40b)
   app.register(goalRoutes); // goals with a start and end (§40c)
   app.register(trendRoutes); // weekly trends, badges, vacations
+  app.register(caloriesWeekRoutes); // the weekly calorie widgets
   app.register(culuryRoutes); // the person's RecipeHub link: meal plan and recipes
   app.register(restaurantRoutes); // restaurant menus (Spoonacular, FatSecret)
   app.register(restaurantBrandRoutes); // "Treat <brand> as a restaurant" / "Not a restaurant"
