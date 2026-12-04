@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GOAL_WIDGET_PREFIX, addWidget, defaultLayout, dropIndex, goalIdOf, goalWidgetId, placeGoals, fromSaved, moveSideways, moveTo, moveVertical, readingOrder, removeWidget, type LayoutWidget } from "./layout";
+import { GOAL_WIDGET_PREFIX, addWidget, byGroup, defaultLayout, dropIndex, goalIdOf, goalWidgetId, placeGoals, fromSaved, moveSideways, moveTo, moveVertical, readingOrder, removeWidget, type LayoutWidget } from "./layout";
 
 // A small registry, as the real one is shaped: id and default column (newDefault: the layout version it joined everyone's dashboard in)
 const reg: LayoutWidget[] = [
@@ -95,5 +95,18 @@ describe("dashboard layout", () => {
     expect(dropIndex(cards, 51)).toBe(1);
     expect(dropIndex(cards, 200)).toBe(2);
     expect(dropIndex([], 10)).toBe(0);
+  });
+});
+
+describe("Add widget list groups (2026-12-04)", () => {
+  it("ungrouped widgets first, then each group in the order it first appears", () => {
+    const ws = [{ id: "a" }, { id: "c1", group: "Calories" }, { id: "b" }, { id: "c2", group: "Calories" }];
+    expect(byGroup(ws)).toEqual([
+      { group: null, items: [{ id: "a" }, { id: "b" }] },
+      { group: "Calories", items: [{ id: "c1", group: "Calories" }, { id: "c2", group: "Calories" }] },
+    ]);
+  });
+  it("no widgets, no groups", () => {
+    expect(byGroup([])).toEqual([]);
   });
 });

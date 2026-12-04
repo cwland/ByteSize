@@ -18,3 +18,10 @@ describe("color mode", () => {
     expect(document.documentElement.dataset.mode).toBe("dark");
   });
 });
+
+describe("meal colours (2026-12-04)", () => {
+  it("one colour per meal, the same in every theme", async () => {
+    const { MEAL_COLORS } = await import("./themes");
+    expect(MEAL_COLORS).toEqual({ breakfast: "#f2c14e", lunch: "#4aa8ff", dinner: "#f0956a", snacks: "#a77be0" });
+  });
+});

@@ -4,7 +4,7 @@
 // frontend/src/ios-theme.test.ts fails when the Swift file is out of date.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_MODE, DEFAULT_THEME, THEMES, darkColors } from "../frontend/src/themes";
+import { DEFAULT_MODE, DEFAULT_THEME, MEAL_COLORS, THEMES, darkColors } from "../frontend/src/themes";
 
 const OUT = "../ios/ByteSizeKit/Sources/ByteSizeKit/Theme/ThemeTokens.swift";
 
@@ -32,6 +32,7 @@ export function renderSwiftTokens(): string {
     `    static let defaultTheme = "${DEFAULT_THEME}"\n` +
     `    static let defaultMode = "${DEFAULT_MODE}"\n` +
     `    static let order = [${THEMES.map((t) => `"${t.id}"`).join(", ")}]\n` +
+    `    static let mealColors: [String: String] = ${dict(MEAL_COLORS, "    ")}\n` +
     "    static let all: [String: ThemeTokenSet] = [\n" +
     themes +
     "\n    ]\n}\n"

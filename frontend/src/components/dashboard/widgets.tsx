@@ -44,6 +44,7 @@ export type WidgetDef = {
   description: string; // one line, for the Add widget list
   fits: "narrow" | "wide";
   onlyWhen?: string; // e.g. "Shows when GLP-1 is on" (the widget hides itself otherwise)
+  group?: string; // a heading the Add widget list puts it under (e.g. "Calories"); none: listed first
   Component: (p: WidgetProps) => JSX.Element | null;
   /** §40c: a goal's own widget ("goal:<id>"); the page draws it from its loaded goals */
   goalId?: number;
