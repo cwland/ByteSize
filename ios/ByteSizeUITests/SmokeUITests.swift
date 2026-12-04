@@ -282,6 +282,33 @@ final class SmokeUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Badges"].exists, "the Badges card is gone")
     }
 
+    /// 2026-12-04: the weekly calorie widgets are opt-in, under "Calories" in Add widget, and show the server's week
+    func testAddCaloriesWidgets() {
+        signedIn()
+        XCTAssertTrue(app.staticTexts["362 to go"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Calories vs last week"].exists, "not on a new Dashboard")
+        app.buttons["Edit"].tap()
+        let add = app.buttons["Add widget"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 3))
+        add.tap()
+        XCTAssertTrue(app.staticTexts["CALORIES"].waitForExistence(timeout: 3) || app.staticTexts["Calories"].exists, "the Calories section")
+        app.buttons["Calories vs last week"].tap()
+        app.buttons["Calories by meal"].firstMatch.tap()
+        // the drawer closes by itself once nothing is left to add; otherwise close it
+        let drawer = app.navigationBars["Add widget"]
+        if drawer.waitForExistence(timeout: 1) { drawer.buttons["Done"].tap() }
+        XCTAssertTrue(waitUntil(timeout: 3) { !drawer.exists })
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["1,110 less than last week by Friday"].waitForExistence(timeout: 5))
+        shot("40-calories-vs-last-week")
+        app.swipeUp()
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["Calories by meal"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["44%"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Dinner"].exists)
+        shot("41-calories-by-meal")
+    }
+
     // MARK: - Round 3: logging food (the stub knows "Banana", barcode 0012345678905, and estimates "2 eggs and toast")
 
     private func openAction(_ title: String) {

@@ -57,6 +57,18 @@ final class CaloriesWeekModelTests: XCTestCase {
         XCTAssertEqual(compareText(w.with(diff: nil)), "Nothing logged last week to compare")
     }
 
+    func testChartTopLeavesRoomAboveTheRangeAndEveryBar() {
+        XCTAssertEqual(weekScaleTop([1160, 2130, 2310], range: TargetRange(min: 1500, max: 2000)), 2500)
+        XCTAssertEqual(weekScaleTop([0, 0], range: nil), 1500) // at least 1,000 with room
+        XCTAssertEqual(weekScaleTop([3100], range: TargetRange(min: 1500, max: 2000)), 3500)
+    }
+
+    func testWeekDates() throws {
+        let w = try JSONDecoder().decode(CaloriesWeek.self, from: Data(Self.week.utf8))
+        XCTAssertEqual(weekRangeText(w), "Nov 30 – Dec 6")
+        XCTAssertEqual(weekRangeText(start: "2026-12-07", end: "2026-12-13"), "Dec 7 – 13")
+    }
+
     func testTheBiggestMeal() throws {
         let w = try JSONDecoder().decode(CaloriesWeek.self, from: Data(Self.week.utf8))
         XCTAssertEqual(w.summary.biggestMeal, "dinner")

@@ -155,6 +155,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             return #"{"active":[{"id":1,"type":"protein_days","name":"Protein most days","target":5,"period":"week","measure":null,"start":"\#(offset(-20))","end":"\#(offset(15))","progress":{"state":"active","current":\#(week),"hit":2,"done":2,"of":5,"needed":4,"startKg":null}},{"id":2,"type":"weight_by_date","name":"Down to 165","target":75,"period":"stretch","measure":null,"start":"\#(offset(-60))","end":"\#(offset(40))","progress":{"state":"active","current":null,"hit":0,"done":0,"of":1,"needed":1,"startKg":88.3}}],"past":[]}"#
         }
 
+        static let caloriesWeek = #"{"weekStart":"2026-11-30","weekEnd":"2026-12-06","today":"2026-12-04","compareThrough":"2026-12-04", "range":{"min":1500,"max":2000}, "thisWeek":[ {"day":"2026-11-30","logged":true,"total":1160,"status":"below","byMeal":{"breakfast":320,"lunch":180,"dinner":520,"snacks":140},"rangeMin":1500,"rangeMax":2000}, {"day":"2026-12-01","logged":true,"total":1410,"status":"below","byMeal":{"breakfast":290,"lunch":210,"dinner":820,"snacks":90},"rangeMin":1500,"rangeMax":2000}, {"day":"2026-12-02","logged":true,"total":1740,"status":"in","byMeal":{"breakfast":340,"lunch":460,"dinner":560,"snacks":380},"rangeMin":1500,"rangeMax":2000}, {"day":"2026-12-03","logged":true,"total":2130,"status":"above","byMeal":{"breakfast":300,"lunch":520,"dinner":1060,"snacks":250},"rangeMin":1500,"rangeMax":2000}, {"day":"2026-12-04","logged":true,"total":1680,"status":"in","byMeal":{"breakfast":310,"lunch":640,"dinner":610,"snacks":120},"rangeMin":1500,"rangeMax":2000}, {"day":"2026-12-05","logged":false,"total":0,"status":null,"byMeal":{"breakfast":0,"lunch":0,"dinner":0,"snacks":0},"rangeMin":null,"rangeMax":null}, {"day":"2026-12-06","logged":false,"total":0,"status":null,"byMeal":{"breakfast":0,"lunch":0,"dinner":0,"snacks":0},"rangeMin":null,"rangeMax":null}], "lastWeek":[{"day":"2026-11-23","logged":true,"total":1620},{"day":"2026-11-24","logged":true,"total":1880},{"day":"2026-11-25","logged":true,"total":1950},{"day":"2026-11-26","logged":true,"total":1540},{"day":"2026-11-27","logged":true,"total":2240},{"day":"2026-11-28","logged":true,"total":1720},{"day":"2026-11-29","logged":true,"total":2310}], "summary":{"total":8120,"avgPerLoggedDay":1624,"loggedDays":5,"thisWeekToDate":8120,"lastWeekToDate":9230,"diff":-1110, "daysUnder":2,"daysInRange":2,"daysOver":1,"lastWeekAvg":1846, "meals":[{"meal":"breakfast","total":1560,"avgPerLoggedDay":312,"share":19},{"meal":"lunch","total":2010,"avgPerLoggedDay":402,"share":25}, {"meal":"dinner","total":3570,"avgPerLoggedDay":714,"share":44},{"meal":"snacks","total":980,"avgPerLoggedDay":196,"share":12}]}}"#
         static var today: String { day(Date()) }
         static var yesterday: String { day(Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date()) }
 
@@ -228,6 +229,9 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             case ("PUT", "/api/layouts/ios"):
                 layout = (body["columns"] as? [[String]])?.first ?? []
                 return (200, json(["layout": ["version": 1, "columns": [layout ?? []]]]))
+            case ("GET", "/api/stats/calories-week"):
+                // The 2026-12-04 mockup week (Mon Nov 30 – Sun Dec 6, "today" Friday Dec 4), whatever day is asked
+                return (200, Self.caloriesWeek)
             case ("GET", "/api/weight"):
                 return (200, weightJSON())
             case ("PUT", _) where path.hasPrefix("/api/steps/"):

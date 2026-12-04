@@ -11,6 +11,8 @@ extension DashboardWidget {
         case .streak: "Streak"
         case .badges: "Badges"
         case .shots: "Shot tracking"
+        case .caloriesWeekCompare: "Calories vs last week"
+        case .caloriesWeekByMeal: "Calories by meal"
         }
     }
 
@@ -23,6 +25,8 @@ extension DashboardWidget {
         case .streak: "flame"
         case .badges: "rosette"
         case .shots: "syringe"
+        case .caloriesWeekCompare: "chart.bar.xaxis"
+        case .caloriesWeekByMeal: "chart.bar.doc.horizontal"
         }
     }
 }
@@ -97,6 +101,8 @@ struct DashboardView: View {
         case .streak: StreakCard(days: days)
         case .badges: BadgesCard(dashboard: dashboard, units: units)
         case .shots: ShotCard(dashboard: dashboard, days: days)
+        case .caloriesWeekCompare: CaloriesCompareCard(model: dashboard.caloriesWeek, days: days)
+        case .caloriesWeekByMeal: CaloriesByMealCard(model: dashboard.caloriesWeek, days: days)
         }
     }
 
@@ -132,18 +138,33 @@ struct WidgetDrawer: View {
 
     var body: some View {
         NavigationStack {
-            List(dashboard.hidden) { widget in
-                Button {
-                    dashboard.add(widget)
-                    if dashboard.hidden.isEmpty { dismiss() }
-                } label: {
-                    Label(widget.title, systemImage: widget.systemImage)
+            List {
+                // Widgets with no section first, then each section under its heading (2026-12-04: "Calories")
+                let plain = dashboard.hidden.filter { $0.section == nil }
+                if !plain.isEmpty {
+                    Section { ForEach(plain) { row($0) } }
+                }
+                ForEach(sections, id: \.self) { name in
+                    Section(name) { ForEach(dashboard.hidden.filter { $0.section == name }) { row($0) } }
                 }
             }
             .navigationTitle("Add widget")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+    }
+
+    private var sections: [String] {
+        dashboard.hidden.compactMap(\.section).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    private func row(_ widget: DashboardWidget) -> some View {
+        Button {
+            dashboard.add(widget)
+            if dashboard.hidden.isEmpty { dismiss() }
+        } label: {
+            Label(widget.title, systemImage: widget.systemImage)
+        }
     }
 }

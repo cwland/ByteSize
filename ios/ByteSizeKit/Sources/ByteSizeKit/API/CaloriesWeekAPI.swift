@@ -11,7 +11,15 @@ public struct CaloriesWeek: Codable, Equatable, Sendable {
         public let dinner: Int
         public let snacks: Int
         /// Bottom to top, as the chart stacks them.
-        public var ordered: [(meal: String, calories: Int)] { [("breakfast", breakfast), ("lunch", lunch), ("dinner", dinner), ("snacks", snacks)] }
+        public var ordered: [Part] {
+            [Part(meal: "breakfast", calories: breakfast), Part(meal: "lunch", calories: lunch), Part(meal: "dinner", calories: dinner), Part(meal: "snacks", calories: snacks)]
+        }
+
+        public struct Part: Equatable, Identifiable, Sendable {
+            public let meal: String
+            public let calories: Int
+            public var id: String { meal }
+        }
     }
 
     public struct Day: Codable, Equatable, Identifiable, Sendable {

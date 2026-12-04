@@ -14,6 +14,8 @@ public final class CaloriesWeekModel {
 
     private let api: APIClient
     private var latest = 0
+    /// The day a load is running for (a second card asking for the same week waits for it instead)
+    private var loadingDay: String?
 
     public init(api: APIClient) { self.api = api }
 
@@ -23,8 +25,11 @@ public final class CaloriesWeekModel {
             let shown = w.thisWeek.first { $0.day == day }?.total
             if dayTotal == nil || shown == nil || Int(dayTotal!.rounded()) == shown! { return }
         }
+        if loadingDay == day { return }
         latest += 1
         let mine = latest
+        loadingDay = day
+        defer { if mine == latest { loadingDay = nil } }
         if week == nil { state = .loading }
         do {
             let w = try await api.send(CaloriesWeekAPI.week(day: day))
@@ -58,4 +63,24 @@ public func caloriesText(_ n: Int) -> String {
     f.numberStyle = .decimal
     f.locale = Locale(identifier: "en_US")
     return f.string(from: NSNumber(value: n)) ?? "\(n)"
+}
+
+/// The chart's top (as the web's WeekBars): at least the range and every bar, with a little room, rounded up to 500.
+public func weekScaleTop(_ values: [Int], range: TargetRange?) -> Int {
+    let most = max(1000, Int((range?.max ?? 0).rounded()), values.max() ?? 0)
+    return Int((Double(most) * 1.08 / 500).rounded(.up)) * 500
+}
+
+/// "Nov 30 – Dec 6", "Dec 7 – 13"
+public func weekRangeText(_ w: CaloriesWeek) -> String { weekRangeText(start: w.weekStart, end: w.weekEnd) }
+
+public func weekRangeText(start: String, end: String) -> String {
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    func parts(_ d: String) -> (Int, Int) {
+        let p = d.split(separator: "-").compactMap { Int($0) }
+        return p.count == 3 ? (p[1], p[2]) : (1, 1)
+    }
+    let (m1, d1) = parts(start)
+    let (m2, d2) = parts(end)
+    return m1 == m2 ? "\(months[m1 - 1]) \(d1) – \(d2)" : "\(months[m1 - 1]) \(d1) – \(months[m2 - 1]) \(d2)"
 }

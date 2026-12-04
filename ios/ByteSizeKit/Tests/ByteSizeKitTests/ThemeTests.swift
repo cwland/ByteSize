@@ -2,6 +2,10 @@ import XCTest
 @testable import ByteSizeKit
 
 final class ThemeTests: XCTestCase {
+    func testMealColorsAreTheWebs() {
+        XCTAssertEqual(Theme.mealColors, ["breakfast": "#f2c14e", "lunch": "#4aa8ff", "dinner": "#f0956a", "snacks": "#a77be0"])
+    }
+
     func testSixThemes() {
         XCTAssertEqual(ThemeID.allCases.count, 6)
         XCTAssertEqual(ThemeID.allCases.map(\.rawValue), ["avocado", "fresh", "harbor", "terracotta-sage", "slate-rose", "midnight-coral"])
