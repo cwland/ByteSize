@@ -1,0 +1,35 @@
+// The weekly calorie widgets' sums (pure): "Calories vs last week" and "Calories by meal" (2026-12-04 design).
+
+export const WEEK_MEALS = ["breakfast", "lunch", "dinner", "snacks"] as const;
+export type WeekMeal = (typeof WEEK_MEALS)[number];
+
+/** Supplements (and any other meal) count as snacks ("Snacks/Other"). */
+export const weekMealOf = (meal: string): WeekMeal => ((WEEK_MEALS as readonly string[]).includes(meal) ? (meal as WeekMeal) : "snacks");
+
+/** Whole percents of the week per meal that add to exactly 100 (largest remainder; ties in meal order); null when nothing was eaten. */
+export function shares(totals: Record<WeekMeal, number>): Record<WeekMeal, number> | null {
+  const sum = WEEK_MEALS.reduce((a, m) => a + totals[m], 0);
+  if (sum <= 0) return null;
+  const exact = WEEK_MEALS.map((m) => (totals[m] / sum) * 100);
+  const out = exact.map(Math.floor);
+  const order = WEEK_MEALS.map((_, i) => i).sort((a, b) => exact[b] - out[b] - (exact[a] - out[a]) || a - b);
+  for (let k = 0, left = 100 - out.reduce((a, b) => a + b, 0); k < left; k++) out[order[k]]++;
+  return Object.fromEntries(WEEK_MEALS.map((m, i) => [m, out[i]])) as Record<WeekMeal, number>;
+}
+
+export type DayIn = { day: string; logged: boolean; total: number; status: "below" | "in" | "above" | null };
+
+/** Average over logged days only (rounded); null with none. */
+export function avgPerLogged(days: readonly DayIn[]): number | null {
+  const logged = days.filter((d) => d.logged);
+  return logged.length ? Math.round(logged.reduce((a, d) => a + d.total, 0) / logged.length) : null;
+}
+
+/** This week against last week over the same days (index 0..throughIndex); no difference when last week logged none of them. */
+export function compare(thisWeek: readonly DayIn[], lastWeek: readonly DayIn[], throughIndex: number) {
+  const span = (w: readonly DayIn[]) => w.slice(0, throughIndex + 1);
+  const sum = (w: readonly DayIn[]) => span(w).reduce((a, d) => a + (d.logged ? d.total : 0), 0);
+  const thisWeekToDate = sum(thisWeek);
+  const lastWeekToDate = sum(lastWeek);
+  return { thisWeekToDate, lastWeekToDate, diff: span(lastWeek).some((d) => d.logged) ? thisWeekToDate - lastWeekToDate : null };
+}
