@@ -42,7 +42,9 @@ final class DashboardModelTests: XCTestCase {
         serve()
         let (m, _) = model()
         await m.load()
-        XCTAssertEqual(m.widgets, DashboardWidget.allCases)
+        XCTAssertEqual(m.widgets, DashboardWidget.defaults)
+        XCTAssertFalse(m.widgets.contains(.caloriesWeekCompare), "the weekly calorie widgets are opt-in")
+        XCTAssertEqual(m.hidden, [.caloriesWeekCompare, .caloriesWeekByMeal])
         XCTAssertEqual(m.waterButtonsMl, [237, 473])
         XCTAssertEqual(m.weight?.latest?.weightKg, 82.28)
         XCTAssertEqual(m.glp1?.suggestedSite, "abdomen_right")
@@ -53,7 +55,7 @@ final class DashboardModelTests: XCTestCase {
         let (m, _) = model()
         await m.load()
         XCTAssertFalse(m.widgets.contains(.shots))
-        XCTAssertEqual(m.hidden, [.shots])
+        XCTAssertEqual(m.hidden, [.shots, .caloriesWeekCompare, .caloriesWeekByMeal])
         XCTAssertNil(m.glp1)
     }
 
@@ -62,7 +64,7 @@ final class DashboardModelTests: XCTestCase {
         let (m, _) = model()
         await m.load()
         XCTAssertEqual(m.widgets, [.water, .overview])
-        XCTAssertEqual(m.hidden, [.calendar, .weight, .streak, .badges, .shots])
+        XCTAssertEqual(m.hidden, [.calendar, .weight, .streak, .badges, .shots, .caloriesWeekCompare, .caloriesWeekByMeal])
     }
 
     func testEditAndSave() async throws {
@@ -89,7 +91,7 @@ final class DashboardModelTests: XCTestCase {
         m.startEditing()
         m.remove(.water)
         m.cancelEditing()
-        XCTAssertEqual(m.widgets, DashboardWidget.allCases)
+        XCTAssertEqual(m.widgets, DashboardWidget.defaults)
         XCTAssertTrue(requests("PUT", "/api/layouts/ios").isEmpty)
     }
 
