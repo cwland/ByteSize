@@ -108,3 +108,12 @@ export function addWidget(cols: Columns, id: string): Columns {
 
 // Where a dragged widget lands in a column: after every card whose middle is above the pointer
 export const dropIndex = (cards: { top: number; height: number }[], y: number) => cards.filter((c) => c.top + c.height / 2 < y).length;
+
+// The Add widget list (2026-12-04): widgets with no group first, then each group (headed by its name) in the order
+// it first appears in the registry
+export function byGroup<T extends { group?: string }>(widgets: readonly T[]): { group: string | null; items: T[] }[] {
+  const groups = new Map<string | null, T[]>();
+  for (const w of widgets.filter((x) => !x.group)) groups.set(null, [...(groups.get(null) ?? []), w]);
+  for (const w of widgets.filter((x) => x.group)) groups.set(w.group!, [...(groups.get(w.group!) ?? []), w]);
+  return [...groups].map(([group, items]) => ({ group, items }));
+}

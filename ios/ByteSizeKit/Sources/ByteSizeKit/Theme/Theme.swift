@@ -34,6 +34,9 @@ public enum Theme {
     }
 
     public static func name(_ id: ThemeID) -> String { ThemeTokens.all[id.rawValue]?.name ?? id.rawValue }
+
+    /// The "Calories by meal" colours (breakfast, lunch, dinner, snacks), the same in every theme and mode.
+    public static var mealColors: [String: String] { ThemeTokens.mealColors }
 }
 
 /// "#rgb", "#rrggbb" or "#rrggbbaa" → components from 0 to 1; anything else → nil.

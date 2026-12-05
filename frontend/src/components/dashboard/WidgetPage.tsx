@@ -4,7 +4,7 @@ import { api } from "../../api";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
 import { Sheet } from "../ui/Sheet";
 import { primaryButton, secondaryButton } from "../ui/styles";
-import { LAYOUT_VERSION, addWidget, defaultLayout, dropIndex, fromSaved, goalIdOf, moveSideways, moveTo, moveVertical, placeGoals, readingOrder, removeWidget, type Columns, type LayoutPage, type LayoutWidget, type SavedLayout } from "./layout";
+import { LAYOUT_VERSION, addWidget, byGroup, defaultLayout, dropIndex, fromSaved, goalIdOf, moveSideways, moveTo, moveVertical, placeGoals, readingOrder, removeWidget, type Columns, type LayoutPage, type LayoutWidget, type SavedLayout } from "./layout";
 import { registryFor, type WidgetDef, type WidgetProps } from "./widgets";
 import { onDayChanged } from "../../day";
 import { GoalsDataContext, NO_GOALS, onGoalsChanged } from "../../goals";
@@ -319,27 +319,34 @@ export function EditLayout({
       {adding && (
         <Sheet label="Add widget" onClose={() => setAdding(false)}>
           {missing.length ? (
-            <ul className="flex flex-col gap-2">
-              {missing.map((w) => (
-                <li key={w.id} className="flex items-center gap-3 rounded-2xl bg-pressed/40 p-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-bold">{w.title}</p>
-                    <p className="text-sm text-subtle">{w.description}</p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Add ${w.title}`}
-                    onClick={() => {
-                      onChange(addWidget(cols, w.id));
-                      setAdding(false);
-                    }}
-                    className={`${primaryButton} px-4 py-1.5 text-sm`}
-                  >
-                    Add
-                  </button>
-                </li>
+            <div className="flex flex-col gap-4">
+              {byGroup(missing).map(({ group, items }) => (
+                <section key={group ?? ""} aria-label={group ?? undefined} className="flex flex-col gap-2">
+                  {group && <h3 className="text-sm font-semibold uppercase tracking-wide text-subtle">{group}</h3>}
+                  <ul className="flex flex-col gap-2">
+                    {items.map((w) => (
+                      <li key={w.id} className="flex items-center gap-3 rounded-2xl bg-pressed/40 p-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold">{w.title}</p>
+                          <p className="text-sm text-subtle">{w.description}</p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Add ${w.title}`}
+                          onClick={() => {
+                            onChange(addWidget(cols, w.id));
+                            setAdding(false);
+                          }}
+                          className={`${primaryButton} px-4 py-1.5 text-sm`}
+                        >
+                          Add
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           ) : (
             <p className="text-subtle">{PAGE_COPY[page].allPlaced}</p>
           )}

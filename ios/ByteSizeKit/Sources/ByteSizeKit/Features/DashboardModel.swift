@@ -6,7 +6,7 @@ import Observation
 @MainActor
 @Observable
 public final class DashboardModel {
-    public private(set) var widgets: [DashboardWidget] = DashboardWidget.allCases
+    public private(set) var widgets: [DashboardWidget] = DashboardWidget.defaults
     public private(set) var editing = false
     public private(set) var waterButtonsMl: [Int] = [237, 473]
     public private(set) var weight: WeightView?
@@ -15,6 +15,8 @@ public final class DashboardModel {
     public private(set) var badges: [BadgeItem] = []
     public private(set) var message: String?
     public let units: Units
+    /// The week the weekly calorie widgets show (2026-12-04)
+    public let caloriesWeek: CaloriesWeekModel
 
     private let api: APIClient
     private let dayStore: DayStore
@@ -28,6 +30,7 @@ public final class DashboardModel {
         self.api = api
         self.dayStore = dayStore
         self.units = units
+        self.caloriesWeek = CaloriesWeekModel(api: api)
     }
 
     /// Widgets not on the Dashboard (the "Add widget" drawer).
@@ -48,7 +51,7 @@ public final class DashboardModel {
         if let columns = saved?.layout?.columns {
             widgets = columns.first.map { $0.compactMap(DashboardWidget.init(rawValue:)) } ?? []
         } else {
-            widgets = DashboardWidget.allCases.filter { $0 != .shots || glp1On }
+            widgets = DashboardWidget.defaults.filter { $0 != .shots || glp1On }
         }
         badges = Self.recentBadges(earned?.badges ?? [])
         await loadWeight()

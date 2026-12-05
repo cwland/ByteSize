@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { WeekMeal } from "./types";
 
 // Color themes and light/dark mode (Settings › Profile › Appearance). A theme sets the color
 // tokens from index.css (--color-*); dark mode swaps the neutrals (page, cards, lines, text) for
@@ -56,6 +57,9 @@ export const THEMES: Theme[] = [
     colors: { page: "#f5f6fa", container: "#ffffff", line: "#e6e8f0", strong: "#d3d7e3", brand: "#ff6b57", "brand-subtle": "#ffeae6", success: "#1a9e5c", "success-subtle": "#dcf6e7", error: "#d23c3c", "error-subtle": "#fde1e1", warning: "#f5a524", pressed: "#eef0fb", active: "#dfe3fb", primary: "#1e1b4b", "primary-pressed": "#13113a", "on-primary": "#ffffff", action: "#4338ca", link: "#4f46e5", ink: "#1c1d29", subtle: "#4a4d61", muted: "#6b6f85", inactive: "#9295a8" },
   },
 ];
+
+// The weekly "Calories by meal" widget's colours (2026-12-04): the same in every theme and mode, web and iPhone
+export const MEAL_COLORS: Record<WeekMeal, string> = { breakfast: "#f2c14e", lunch: "#4aa8ff", dinner: "#f0956a", snacks: "#a77be0" };
 
 export const DEFAULT_THEME: ThemeId = "avocado";
 export const themeById = (id: string | null | undefined) => THEMES.find((t) => t.id === id) ?? THEMES[0];

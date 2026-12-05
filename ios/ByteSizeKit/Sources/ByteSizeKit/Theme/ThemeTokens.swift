@@ -10,6 +10,12 @@ enum ThemeTokens {
     static let defaultTheme = "avocado"
     static let defaultMode = "dark"
     static let order = ["avocado", "fresh", "harbor", "terracotta-sage", "slate-rose", "midnight-coral"]
+    static let mealColors: [String: String] = [
+        "breakfast": "#f2c14e",
+        "dinner": "#f0956a",
+        "lunch": "#4aa8ff",
+        "snacks": "#a77be0",
+    ]
     static let all: [String: ThemeTokenSet] = [
         "avocado": ThemeTokenSet(
             name: "Avocado",

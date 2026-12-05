@@ -13,11 +13,12 @@ beforeEach(async () => {
 });
 afterAll(async () => t.close());
 
-// Swift cases look like `case calendar, overview, water, …` in the DashboardWidget enum
+// Swift cases look like `case calendar, overview, water, …` or `case caloriesWeekCompare = "calories-week-compare"`
+// (the raw value is the id) in the DashboardWidget enum
 function swiftWidgetIds(): string[] {
   const swift = readFileSync(fileURLToPath(new URL("../../ios/ByteSizeKit/Sources/ByteSizeKit/Features/DashboardWidget.swift", import.meta.url)), "utf8");
   const body = /enum DashboardWidget[^{]*\{([\s\S]*?)\n\}/.exec(swift)?.[1] ?? "";
-  return [...body.matchAll(/^\s*case ([a-z, ]+)$/gm)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
+  return [...body.matchAll(/^\s*case (?:([a-z, ]+)|[A-Za-z]+ = "([a-z-]+)")$/gm)].flatMap((m) => (m[2] ? [m[2]] : m[1].split(",").map((s) => s.trim())));
 }
 
 describe("ios layout page", () => {
@@ -40,7 +41,7 @@ describe("ios layout page", () => {
   });
 
   it("offers the widgets the iPhone app knows, in its default order", () => {
-    expect(PAGE_WIDGETS.ios).toEqual(["calendar", "overview", "water", "weight", "streak", "badges", "shots"]);
+    expect(PAGE_WIDGETS.ios).toEqual(["calendar", "overview", "water", "weight", "streak", "badges", "shots", "calories-week-compare", "calories-week-by-meal"]);
     expect(swiftWidgetIds()).toEqual([...PAGE_WIDGETS.ios]);
   });
 });

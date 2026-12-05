@@ -338,3 +338,38 @@ export type Goal = {
   progress: GoalProgress;
 };
 export type GoalsList = { active: Goal[]; past: Goal[] };
+
+// GET /api/stats/calories-week: the weekly calorie widgets (2026-12-04). The server works out every figure.
+export type WeekMeal = "breakfast" | "lunch" | "dinner" | "snacks";
+export type DayStatus = "below" | "in" | "above" | null;
+export interface CaloriesWeekDay {
+  day: string;
+  logged: boolean;
+  total: number;
+  status: DayStatus;
+  byMeal: Record<WeekMeal, number>;
+  rangeMin: number | null;
+  rangeMax: number | null;
+}
+export interface CaloriesWeek {
+  weekStart: string;
+  weekEnd: string;
+  today: string;
+  compareThrough: string;
+  range: { min: number; max: number } | null;
+  thisWeek: CaloriesWeekDay[];
+  lastWeek: { day: string; logged: boolean; total: number }[];
+  summary: {
+    total: number;
+    avgPerLoggedDay: number | null;
+    loggedDays: number;
+    thisWeekToDate: number;
+    lastWeekToDate: number;
+    diff: number | null;
+    daysUnder: number;
+    daysInRange: number;
+    daysOver: number;
+    lastWeekAvg: number | null;
+    meals: { meal: WeekMeal; total: number; avgPerLoggedDay: number | null; share: number | null }[];
+  };
+}

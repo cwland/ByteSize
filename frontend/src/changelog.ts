@@ -15,6 +15,15 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.23.0",
+    date: "2026-12-04",
+    title: "Two new calorie widgets",
+    added: [
+      "Calories vs last week: each day against last week (shown as an outline), coloured by your range, with how far ahead or behind you are so far. Add it from Edit › Add widget › Calories (website and iPhone).",
+      "Calories by meal: each day stacked by meal, with every meal's daily average and its share of your week.",
+    ],
+  },
+  {
     version: "0.22.0",
     date: "2026-12-01",
     title: "Tell the AI what's in the photo",
