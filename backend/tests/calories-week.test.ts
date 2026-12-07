@@ -120,12 +120,13 @@ describe("GET /api/stats/calories-week", () => {
     expect(s.meals[0]).toEqual({ meal: "breakfast", total: 730, avgPerLoggedDay: 0, share: 0 });
   });
 
-  it("on the first day of the week the average is today so far, with nothing to compare yet", async () => {
+  it("on the first day of the week there is no average yet (it would only repeat the total), and nothing to compare; meals show today so far", async () => {
     await setWeekStart(5); // Friday = today
     await log("2026-11-27", "dinner", 1800);
     await log("2026-12-04", "breakfast", 700);
     const { summary: s } = await get();
-    expect(s.avgPerLoggedDay).toBe(700);
+    expect(s.total).toBe(700);
+    expect(s.avgPerLoggedDay).toBeNull();
     expect(s.meals[0]).toEqual({ meal: "breakfast", total: 700, avgPerLoggedDay: 700, share: 100 });
     expect(s.diff).toBeNull();
     expect(s.lastWeekAvg).toBe(1800);

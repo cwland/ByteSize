@@ -14,14 +14,15 @@ export const weekdayOf = (day: string) => {
   return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 };
 
-/** The comparison line shows with a difference, or to say last week is empty; not while there's no finished day logged in both weeks. */
-export const hasCompareLine = (w: CaloriesWeek) => w.summary.diff !== null || !w.lastWeek.some((d) => d.logged);
-
-/** "1,110 less than last week by Friday" (the same finished days); "Nothing logged last week to compare". */
+/** "1,110 less than last week by Friday" (the same finished days); with nothing to compare, why. The iPhone app says the same (compareText). */
 export function compareText(w: CaloriesWeek): string {
   const { diff } = w.summary;
   const by = `by ${weekdayOf(w.compareThrough)}`;
-  if (diff === null) return "Nothing logged last week to compare";
+  if (diff === null) {
+    if (!w.lastWeek.some((d) => d.logged)) return "No food logged last week to compare with";
+    if (w.today === w.weekStart && w.lastWeek[0].logged) return "First day of the week. Comparison starts tomorrow.";
+    return w.weekEnd < w.today ? "No matching days to compare" : "No matching days to compare yet";
+  }
   if (diff === 0) return `Same as last week ${by}`;
   return `${fmt(Math.abs(diff))} ${diff < 0 ? "less" : "more"} than last week ${by}`;
 }

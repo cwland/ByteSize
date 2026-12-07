@@ -80,7 +80,7 @@ struct CaloriesCompareCard: View {
     var body: some View {
         WeekCard(title: "Calories vs last week", model: model) { w in
             Headline(week: w, trailing: w.summary.avgPerLoggedDay.map { "\(caloriesText($0)) avg/day" }, trailingColor: "success")
-            if hasCompareLine(w) { comparison(w) }
+            comparison(w)
             WeekBarsView(week: w, mode: .compare)
             HStack(spacing: 12) {
                 if w.range != nil {

@@ -55,16 +55,18 @@ final class CaloriesWeekModelTests: XCTestCase {
         XCTAssertEqual(compareText(w), "1,110 less than last week by Friday")
         XCTAssertEqual(compareText(w.with(diff: 240)), "240 more than last week by Friday")
         XCTAssertEqual(compareText(w.with(diff: 0)), "Same as last week by Friday")
-        XCTAssertEqual(compareText(w.with(diff: nil)), "Nothing logged last week to compare")
     }
 
-    func testCompareLineHidesUntilThereIsAFinishedDayToCompare() throws {
-        let w = try JSONDecoder().decode(CaloriesWeek.self, from: Data(Self.week.utf8))
-        XCTAssertTrue(hasCompareLine(w))
-        XCTAssertFalse(hasCompareLine(w.with(diff: nil))) // last week is logged, just nothing to compare yet
-        let firstWeek = Self.week.replacingOccurrences(of: #""logged":true,"total":(1620|1880|1950|1540|2240|1720|2310)\}"#, with: #""logged":false,"total":0}"#, options: .regularExpression)
-        let empty = try JSONDecoder().decode(CaloriesWeek.self, from: Data(firstWeek.utf8))
-        XCTAssertTrue(hasCompareLine(empty.with(diff: nil))) // "Nothing logged last week to compare"
+    func testWithNothingToCompareItSaysWhy() throws {
+        func text(_ json: String) throws -> String { compareText(try JSONDecoder().decode(CaloriesWeek.self, from: Data(json.utf8)).with(diff: nil)) }
+        func on(_ today: String, _ json: String = CaloriesWeekModelTests.week) -> String { json.replacingOccurrences(of: #""today":"2026-12-04""#, with: "\"today\":\"\(today)\"") }
+        XCTAssertEqual(try text(on("2026-11-30")), "First day of the week. Comparison starts tomorrow.")
+        XCTAssertEqual(try text(Self.week), "No matching days to compare yet")
+        XCTAssertEqual(try text(on("2026-12-20")), "No matching days to compare") // a past week
+        let firstUnlogged = Self.week.replacingOccurrences(of: #""logged":true,"total":1620}"#, with: #""logged":false,"total":0}"#)
+        XCTAssertEqual(try text(on("2026-11-30", firstUnlogged)), "No matching days to compare yet")
+        let empty = Self.week.replacingOccurrences(of: #""logged":true,"total":(1620|1880|1950|1540|2240|1720|2310)\}"#, with: #""logged":false,"total":0}"#, options: .regularExpression)
+        XCTAssertEqual(try text(on("2026-11-30", empty)), "No food logged last week to compare with")
     }
 
     func testChartTopLeavesRoomAboveTheRangeAndEveryBar() {

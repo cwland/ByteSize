@@ -83,7 +83,8 @@ export default async function caloriesWeekRoutes(app: FastifyInstance) {
       lastWeek: lastWeek.map(({ day: d, logged, total }) => ({ day: d, logged, total })),
       summary: {
         total: thisWeek.reduce((a, d) => a + d.total, 0),
-        avgPerLoggedDay: avgPerLogged(averaged as DayIn[]),
+        // Null until a day is finished: today alone would only repeat the total
+        avgPerLoggedDay: avgPerLogged((thisWeek as DayIn[]).filter((d) => d.day < today)),
         loggedDays,
         ...cmp,
         // Today can still change from under or in range, but not from over

@@ -15,6 +15,15 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.23.3",
+    date: "2026-12-07",
+    title: "Clearer first day of the week",
+    changed: [
+      "Calories vs last week: when there's nothing to compare it says why, like “First day of the week. Comparison starts tomorrow.” (website and iPhone).",
+      "Calories vs last week: the daily average waits for your first finished day.",
+    ],
+  },
+  {
     version: "0.23.2",
     date: "2026-12-07",
     title: "Fairer weekly averages",

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { compareText, hasCompareLine, useCaloriesWeek } from "../../caloriesWeek";
+import { compareText, useCaloriesWeek } from "../../caloriesWeek";
 import { formatDayRange } from "../../dateFormat";
 import { useSettingsMe } from "../../day";
 import { fmt } from "../../units";
@@ -27,18 +27,16 @@ export default function CaloriesWeekCompare({ day }: WidgetProps) {
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-3xl font-bold tabular">{fmt(s.total)}</span>
               <span className="text-sm text-subtle">this week</span>
-              <span className="ml-auto font-semibold text-success">{fmt(s.avgPerLoggedDay ?? 0)} avg/day</span>
+              {s.avgPerLoggedDay !== null && <span className="ml-auto font-semibold text-success">{fmt(s.avgPerLoggedDay)} avg/day</span>}
             </div>
           ) : (
             <p className="text-subtle">Nothing logged this week yet</p>
           )}
-          {hasCompareLine(w) && (
-            <p className="flex items-center gap-1.5 text-sm">
-              {diff !== null && diff < 0 && <ArrowDown aria-hidden="true" className="size-4 text-success" />}
-              {diff !== null && diff > 0 && <ArrowUp aria-hidden="true" className="size-4 text-error" />}
-              <span className={diff === null || diff === 0 ? "text-subtle" : diff < 0 ? "font-semibold text-success" : "font-semibold text-error"}>{compareText(w)}</span>
-            </p>
-          )}
+          <p className="flex items-center gap-1.5 text-sm">
+            {diff !== null && diff < 0 && <ArrowDown aria-hidden="true" className="size-4 text-success" />}
+            {diff !== null && diff > 0 && <ArrowUp aria-hidden="true" className="size-4 text-error" />}
+            <span className={diff === null || diff === 0 ? "text-subtle" : diff < 0 ? "font-semibold text-success" : "font-semibold text-error"}>{compareText(w)}</span>
+          </p>
           <WeekBars days={w.thisWeek} range={w.range} today={w.today} mode="compare" ghost={w.lastWeek} label="This week against last week" />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3 text-sm text-subtle">
             {w.range && (
