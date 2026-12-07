@@ -17,6 +17,8 @@ final class TodayModels {
     let units: Units
     /// Profile › Settings: units, week start, date format, meal times
     let accountSettings: AccountSettingsModel
+    /// Profile › Recent changes
+    let recentChanges: RecentChangesModel
     let userId: Int
     /// The account these were made for: a changed one (units saved in Profile) makes fresh models.
     let user: User
@@ -40,6 +42,7 @@ final class TodayModels {
         health = HealthSync(api: api, dayStore: days, store: Self.healthStore, defaults: Self.appDefaults, account: account)
         sources = SourceFilter(defaults: Self.appDefaults, account: account)
         accountSettings = AccountSettingsModel(api: api, dayStore: days, session: session)
+        recentChanges = RecentChangesModel(api: api, appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")
     }
 
     private static var healthStore: HealthStore {

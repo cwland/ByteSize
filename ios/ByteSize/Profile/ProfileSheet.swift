@@ -5,6 +5,7 @@ import SwiftUI
 struct ProfileSheet: View {
     @Bindable var profile: ProfileModel
     let settings: AccountSettingsModel
+    let changes: RecentChangesModel
     let health: HealthSync
     /// After a Health sync from here (the Dashboard's weight may have changed).
     var synced: () async -> Void = {}
@@ -153,6 +154,15 @@ struct ProfileSheet: View {
                     Text("Goals are set up in the ByteSize web app.")
                         .font(.footnote)
                         .foregroundStyle(palette.color("subtle"))
+                }
+
+                Section {
+                    NavigationLink("Recent changes") { RecentChangesView(model: changes) }
+                        .accessibilityIdentifier("recentChanges")
+                } header: {
+                    Text("About")
+                } footer: {
+                    Text(changes.versions)
                 }
 
                 Section {

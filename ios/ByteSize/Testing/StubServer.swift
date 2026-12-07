@@ -207,6 +207,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             let parts = path.split(separator: "/").map(String.init) // ["api", …]
             switch (method, path) {
             case ("GET", "/api/health"): return (200, #"{"ok":true,"db":true,"version":"stub"}"#)
+            case ("GET", "/changelog.json"):
+                return (200, #"{"releases":[{"version":"0.24.0","date":"2026-12-07","title":"Favorites","added":["Star any food."],"changed":["One meal bar."]},{"version":"0.23.3","date":"2026-12-06","title":"Clearer first day","changed":["Clearer wording."]}]}"#)
             case ("GET", "/api/auth/status"): return (200, #"{"setupRequired":false,"passwords":true,"forgotPassword":true,"oauth":{"label":"Authentik"}}"#)
             case ("POST", "/api/auth/login"):
                 if body["username"] as? String == "alex", body["password"] as? String == "pw" {

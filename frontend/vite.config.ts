@@ -2,6 +2,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { changelogFile } from "./src/changelogFile";
 import { existsSync, readFileSync } from "node:fs";
 
 // The app version shown on the sign-in screen and in Settings (from package.json)
@@ -14,7 +15,7 @@ const apiPort = existsSync(backendEnv) ? readFileSync(backendEnv, "utf8").match(
 const apiTarget = process.env.API_PROXY_TARGET ?? `http://localhost:${apiPort ?? 4100}`;
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), changelogFile()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   // Screen tests run in a pretend browser (jsdom)
   test: { environment: "jsdom", setupFiles: ["./src/test/setup.ts"] },
