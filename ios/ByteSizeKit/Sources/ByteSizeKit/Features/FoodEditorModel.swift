@@ -49,6 +49,8 @@ public final class FoodEditorModel {
     }
 
     public var isNew: Bool { food == nil }
+    /// A database food: Save makes the person's own copy of it (its barcode stays as it is).
+    public var isDatabaseFood: Bool { food?.kind == "cache" }
 
     /// A typed value: checked by a person, so no longer marked as the AI's guess.
     public func setValue(_ key: String, _ text: String) {
@@ -72,7 +74,7 @@ public final class FoodEditorModel {
         busy = true
         defer { busy = false }
         do {
-            let out = try await api.send(MyFoodsAPI.fillGaps(id: food.id))
+            let out = try await api.send(MyFoodsAPI.fillGaps(FoodRef(kind: food.kind, id: food.id)))
             for (key, v) in out.nutrients.values where (values[key] ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
                 values[key] = Self.text(v)
                 if out.aiFields.contains(key) { aiFields.insert(key) }
@@ -110,7 +112,7 @@ public final class FoodEditorModel {
         busy = true
         defer { busy = false }
         do {
-            let out = try await api.send(food.map { MyFoodsAPI.updateFood(id: $0.id, body) } ?? MyFoodsAPI.createFood(body))
+            let out = try await api.send(food.map { $0.kind == "cache" ? MyFoodsAPI.overrideFood(cacheId: $0.id, body) : MyFoodsAPI.updateFood(id: $0.id, body) } ?? MyFoodsAPI.createFood(body))
             message = nil
             return out.food
         } catch {

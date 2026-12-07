@@ -2,7 +2,7 @@ import ByteSizeKit
 import SwiftUI
 
 /// The My Foods tab: the person's own foods, corrections, recipes and quick meals. Tap a food to pick an amount and
-/// log it to the day being looked at; tap a quick meal to choose which of its items to log.
+/// log it to the day being looked at; tap a quick meal to log or change it.
 struct MyFoodsView: View {
     @Bindable var model: MyFoodsModel
     @Environment(\.palette) private var palette

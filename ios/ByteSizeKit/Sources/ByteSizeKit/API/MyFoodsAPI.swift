@@ -9,7 +9,10 @@ public struct FoodRef: Codable, Hashable, Sendable {
 /// One item of a quick meal or recipe, as GET /api/my-foods/:id gives it (lib/recipes.ts ItemView).
 public struct MealItem: Codable, Equatable, Sendable {
     public let food: FoodRef
+    /// "custom", "override" or "recipe".
+    public var foodKind: String? = nil
     public let name: String
+    public var brand: String? = nil
     public let icon: String
     public let servingIndex: Int
     public let unit: String
@@ -56,6 +59,9 @@ public enum MyFoodsAPI {
 
     public static func detail(id: Int) -> Endpoint<MyFoodDetailResponse> { Endpoint("GET", "/api/my-foods/\(id)") }
 
+    /// One of the person's foods, whole (its brand, barcode and servings).
+    public static func food(id: Int) -> Endpoint<FoodResponse> { Endpoint("GET", "/api/my-foods/\(id)") }
+
     /// A food's fields as the food editor sends them (POST to create, PATCH to edit).
     public struct FoodBody: Encodable, Sendable {
         public let name: String
@@ -80,14 +86,32 @@ public enum MyFoodsAPI {
     public static func createFood(_ body: FoodBody) -> Endpoint<FoodResponse> { Endpoint("POST", "/api/my-foods", json: body) }
     public static func updateFood(id: Int, _ body: FoodBody) -> Endpoint<FoodResponse> { Endpoint("PATCH", "/api/my-foods/\(id)", json: body) }
 
+    struct OverrideBody: Encodable {
+        let cacheId: Int
+        let food: FoodBody
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(cacheId, forKey: .cacheId)
+            try c.encode(food.name, forKey: .name)
+            try c.encode(food.brand, forKey: .brand) // null clears it
+            try c.encode(food.servings, forKey: .servings)
+            try c.encode(food.nutrients, forKey: .nutrients)
+        }
+        enum CodingKeys: String, CodingKey { case cacheId, name, brand, servings, nutrients }
+    }
+    /// A database food edited: saved as the person's own copy ("My edit"), used from then on.
+    public static func overrideFood(cacheId: Int, _ body: FoodBody) -> Endpoint<FoodResponse> {
+        Endpoint("POST", "/api/my-foods/override", json: OverrideBody(cacheId: cacheId, food: body))
+    }
+
     struct FillBody: Encodable { let food: FoodRef }
     public struct Filled: Decodable, Sendable {
         public let nutrients: Nutrients
         public let aiFields: [String]
     }
     /// The AI's guesses for the nutrients a food doesn't say.
-    public static func fillGaps(id: Int) -> Endpoint<Filled> {
-        Endpoint("POST", "/api/ai/fill-gaps", json: FillBody(food: FoodRef(kind: "user_food", id: id)), timeout: FoodAPI.aiTimeout)
+    public static func fillGaps(_ food: FoodRef) -> Endpoint<Filled> {
+        Endpoint("POST", "/api/ai/fill-gaps", json: FillBody(food: food), timeout: FoodAPI.aiTimeout)
     }
 
     struct RecipeBody: Encodable {

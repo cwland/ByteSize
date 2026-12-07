@@ -1365,21 +1365,36 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(foodLogShows("Chili"))
     }
 
-    func testQuickMealLeavesOneOut() {
+    /// 2026-12-07: a quick meal's foods have no check marks: swipe or open one to delete it, add another, then log it all.
+    func testQuickMealChangesItsFoodsAndLogs() {
         signedIn()
         openMyFoods()
         app.buttons["filter-meals"].tap()
         let meal = app.buttons["myFood-204"]
         XCTAssertTrue(meal.waitForExistence(timeout: 5))
         meal.tap()
-        let toast = app.buttons["mealItem-1"]
+        let toast = app.buttons["editItem-Toast"], eggs = app.buttons["editItem-Eggs"]
         XCTAssertTrue(toast.waitForExistence(timeout: 5))
-        toast.tap()
+        XCTAssertTrue(app.buttons["mealPill-lunch"].exists, "the meal bar")
         shot("34-quick-meal")
+        toast.swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(waitUntil { !toast.exists })
+        app.buttons["addItem"].tap()
+        type("pickerSearch", "ban")
+        XCTAssertTrue(app.buttons["pick-Banana"].waitForExistence(timeout: 5))
+        app.buttons["pick-Banana"].tap()
+        XCTAssertTrue(app.buttons["addPicked"].waitForExistence(timeout: 5))
+        app.buttons["addPicked"].tap()
+        XCTAssertTrue(app.buttons["editItem-Banana"].waitForExistence(timeout: 5), "added to the quick meal")
+        eggs.tap()
+        XCTAssertTrue(app.buttons["editItemFood"].waitForExistence(timeout: 5))
+        shot("35-quick-meal-food")
+        app.buttons["deleteItem"].tap()
+        XCTAssertTrue(waitUntil { !eggs.exists && self.app.buttons["logMeal"].exists }, "deleted, back on the meal")
         app.buttons["logMeal"].tap()
         XCTAssertTrue(app.buttons["filter-all"].waitForExistence(timeout: 5), "back on the list after logging")
         XCTAssertTrue(foodLogShows("Coffee"))
-        XCTAssertTrue(label("Eggs").exists)
         XCTAssertFalse(label("Toast").exists)
     }
 

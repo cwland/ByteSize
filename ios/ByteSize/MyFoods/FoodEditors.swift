@@ -35,7 +35,9 @@ struct FoodEditorView: View {
             Section("Food") {
                 TextField("Name", text: $model.name).accessibilityIdentifier("foodName")
                 TextField("Brand (optional)", text: $model.brand)
-                TextField("Barcode (optional)", text: $model.barcode).keyboardType(.numberPad)
+                if !model.isDatabaseFood {
+                    TextField("Barcode (optional)", text: $model.barcode).keyboardType(.numberPad)
+                }
             }
             Section {
                 ForEach($model.servings) { $row in
@@ -111,6 +113,7 @@ struct FoodEditorView: View {
 struct ItemsSection: View {
     let title: String
     let addTitle: String
+    var removeTitle = "Remove"
     let items: [EditItem]
     let onAmount: (Int) -> Void
     let onRemove: (Int) -> Void
@@ -135,7 +138,7 @@ struct ItemsSection: View {
                 }
                 .accessibilityIdentifier("editItem-\(item.name)")
                 .swipeActions {
-                    Button(role: .destructive) { onRemove(i) } label: { Label("Remove", systemImage: "trash") }
+                    Button(role: .destructive) { onRemove(i) } label: { Label(removeTitle, systemImage: "trash") }
                 }
             }
             Button(addTitle, systemImage: "plus", action: onAdd).accessibilityIdentifier("addItem")

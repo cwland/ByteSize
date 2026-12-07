@@ -222,16 +222,6 @@ struct PillBar: View {
     }
 }
 
-struct MealPicker: View {
-    @Binding var meal: Meal
-
-    var body: some View {
-        Picker("Meal", selection: $meal) {
-            ForEach(Meal.allCases) { Text($0.title).tag($0) }
-        }
-    }
-}
-
 enum Haptics {
     static func logged() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     /// Every add (2026-12-01): the success buzz and "Added to <Meal>" above every screen.

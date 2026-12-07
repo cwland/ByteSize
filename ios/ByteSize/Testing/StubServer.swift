@@ -126,6 +126,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         ]
         /// R2: My Foods as edited and deleted in this run.
         private var myFoods = StubData.seedFoods
+        /// Usual breakfast's foods (indexes into breakfastItems): a saved change drops the deleted ones.
+        private var breakfastLeft = [0, 1, 2]
         private var nextFoodId = 500
         /// Barcodes given to a food saved in the app (Create custom food): code → the food's JSON.
         private var customBarcodes: [String: String] = [:]
@@ -343,14 +345,16 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                 myFoods.removeAll { $0.id == id }
                 return (200, json(["archived": id == 204])) // the quick meal has been logged: hidden
             case ("GET", "/api/my-foods/204"):
-                let items = Self.breakfastItems.enumerated().map { i, it in
+                let items = breakfastLeft.map { i in
+                    let it = Self.breakfastItems[i]
+                    return
                     #"{"food":{"kind":"cache","id":\#(300 + i)},"foodKind":"custom","name":"\#(it.name)","brand":null,"icon":"\#(it.icon)","imageUrl":null,"servingIndex":0,"unit":"serving","quantity":\#(it.quantity),"fraction":1,"servings":[{"label":"1 serving","grams":50}],"perServing":{"calories":\#(it.calories)},"nutrients":{"calories":\#(it.calories * it.quantity)},"available":true}"#
                 }
                 let base = String(Self.myFoodJSON(StubData.seedFoods[3]).dropLast())
                 return (200, #"{"food":\#(base),"notes":null,"items":[\#(items.joined(separator: ","))],"recipeServings":null,"servingGrams":null}}"#)
             case ("POST", "/api/log/meal"):
                 // no items sent: the whole meal as saved
-                let sent = body["items"] as? [[String: Any]] ?? Self.breakfastItems.enumerated().map { ["food": ["id": 300 + $0.offset], "quantity": $0.element.quantity] }
+                let sent = body["items"] as? [[String: Any]] ?? breakfastLeft.map { ["food": ["id": 300 + $0], "quantity": Self.breakfastItems[$0].quantity] }
                 var out: [[String: Any]] = []
                 for item in sent {
                     let id = ((item["food"] as? [String: Any])?["id"] as? Int ?? 300) - 300
@@ -385,6 +389,9 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                 let id = Int(parts.last ?? "") ?? 0
                 guard let i = myFoods.firstIndex(where: { $0.id == id }) else { return (404, #"{"error":"Food not found"}"#) }
                 if let name = body["name"] as? String { myFoods[i].name = name }
+                if id == 204, let items = body["items"] as? [[String: Any]] {
+                    breakfastLeft = items.compactMap { ($0["food"] as? [String: Any])?["id"] as? Int }.map { $0 - 300 }.filter(Self.breakfastItems.indices.contains)
+                }
                 return (200, #"{"food":\#(Self.myFoodJSON(myFoods[i]))}"#)
             case ("GET", "/api/my-foods/203"):
                 let item = #"{"food":{"kind":"cache","id":310},"foodKind":"custom","name":"Beans","brand":null,"icon":"🫘","imageUrl":null,"servingIndex":0,"unit":"serving","quantity":2,"fraction":1,"servings":[{"label":"1 cup","grams":170}],"perServing":{"calories":205},"nutrients":{"calories":410},"available":true}"#

@@ -181,11 +181,14 @@ final class QuickMealModelTests: XCTestCase {
         MyFoodFixtures.item(3, "Coffee", calories: 5)
     )
 
-    private func serve(detail: String = three, log: HTTPStub.Reply = .json(200, MyFoodFixtures.entries)) {
+    private func serve(detail: String = three, log: HTTPStub.Reply = .json(200, MyFoodFixtures.entries), put: HTTPStub.Reply = .json(200, #"{"food":\#(MyFoodFixtures.food(90, "Usual breakfast", kind: "quick_meal"))}"#)) {
         HTTPStub.requests = []
         HTTPStub.handler = { req in
             switch (req.httpMethod ?? "", req.url?.path() ?? "") {
             case ("GET", "/api/my-foods/90"): return .json(200, detail)
+            case ("PUT", "/api/my-foods/meals/90"): return put
+            case ("DELETE", "/api/my-foods/90"): return .json(200, #"{"archived":true}"#)
+            case ("POST", "/api/my-foods/override"): return .json(200, #"{"food":\#(MyFoodFixtures.food(77, "Better toast", kind: "override"))}"#)
             case ("POST", "/api/log/meal"): return log
             case ("GET", _) where req.url!.path().hasPrefix("/api/day/"): return .json(200, Fixtures.day)
             case ("GET", "/api/days/logged"): return .json(200, #"{"days":[]}"#)
@@ -204,63 +207,115 @@ final class QuickMealModelTests: XCTestCase {
         HTTPStub.requests.first { $0.request.url?.path() == "/api/log/meal" }?.json
     }
 
-    func testLoadsItemsAllIncluded() async throws {
-        serve()
-        let m = try model()
-        await m.load()
-        XCTAssertEqual(m.rows.count, 3)
-        XCTAssertTrue(m.rows.allSatisfy(\.included))
-        XCTAssertEqual(m.totalCalories, 144 + 80 + 5)
-        XCTAssertTrue(m.canLog)
+    private func puts() -> [[String: Any]] {
+        HTTPStub.requests.filter { $0.request.httpMethod == "PUT" }.compactMap(\.json)
+    }
+    private func ids(_ body: [String: Any]) -> [Int] {
+        (body["items"] as? [[String: Any]] ?? []).compactMap { ($0["food"] as? [String: Any])?["id"] as? Int }
     }
 
-    func testLeavingOneOutLogsTheRest() async throws {
+    func testLoadsItsFoodsAndLogsThemAll() async throws {
         serve()
         let m = try model()
+        XCTAssertFalse(m.canLog)
         await m.load()
-        m.toggle(1)
-        XCTAssertEqual(m.totalCalories, 149)
+        XCTAssertEqual(m.items.map(\.name), ["Eggs", "Toast", "Coffee"])
+        XCTAssertEqual(m.totalCalories, 144 + 80 + 5)
         let ok = await m.logAll()
         XCTAssertTrue(ok)
         let body = try XCTUnwrap(sent)
         XCTAssertEqual(body["foodId"] as? Int, 90)
         XCTAssertEqual(body["day"] as? String, "2026-11-19")
         XCTAssertEqual(body["meal"] as? String, "breakfast")
-        let items = try XCTUnwrap(body["items"] as? [[String: Any]])
-        XCTAssertEqual(items.compactMap { ($0["food"] as? [String: Any])?["id"] as? Int }, [1, 3])
-        XCTAssertEqual(items[0]["quantity"] as? Double, 2)
-        XCTAssertEqual(items[0]["unit"] as? String, "serving")
-        XCTAssertEqual(items[0]["fraction"] as? Double, 1)
-        XCTAssertEqual(items[0]["servingIndex"] as? Int, 0)
+        XCTAssertEqual(ids(body), [1, 2, 3])
+        XCTAssertTrue(puts().isEmpty, "logging doesn't change the quick meal")
     }
 
-    func testChangingAnAmountIsSent() async throws {
+    func testDeletingAFoodSavesTheQuickMeal() async throws {
         serve()
         let m = try model()
         await m.load()
-        m.rows[1].portion.whole = 2
-        _ = await m.logAll()
-        let items = try XCTUnwrap(sent?["items"] as? [[String: Any]])
-        XCTAssertEqual(items[1]["quantity"] as? Double, 2)
+        let ok = await m.delete(m.items[1].id)
+        XCTAssertTrue(ok)
+        XCTAssertEqual(m.items.map(\.name), ["Eggs", "Coffee"])
+        XCTAssertEqual(m.totalCalories, 149)
+        XCTAssertEqual(ids(try XCTUnwrap(puts().first)), [1, 3])
+        XCTAssertEqual(puts().first?["name"] as? String, "Usual breakfast")
     }
 
-    func testNothingIncludedCantLog() async throws {
-        serve()
+    func testTheLastFoodStays() async throws {
+        serve(detail: MyFoodFixtures.meal(MyFoodFixtures.item(1, "Eggs", calories: 72)))
         let m = try model()
         await m.load()
-        for row in m.rows { m.toggle(row.id) }
-        XCTAssertFalse(m.canLog)
-        let ok = await m.logAll()
+        let ok = await m.delete(m.items[0].id)
         XCTAssertFalse(ok)
-        XCTAssertNil(sent)
+        XCTAssertEqual(m.items.count, 1)
+        XCTAssertEqual(m.message, QuickMealModel.lastFood)
+        XCTAssertTrue(puts().isEmpty)
+    }
+
+    func testARefusedChangeIsPutBack() async throws {
+        serve(put: .json(500, #"{"error":"Database is down"}"#))
+        let m = try model()
+        await m.load()
+        let ok = await m.delete(m.items[1].id)
+        XCTAssertFalse(ok)
+        XCTAssertEqual(m.items.map(\.name), ["Eggs", "Toast", "Coffee"])
+        XCTAssertNotNil(m.message)
+    }
+
+    func testAnAmountAFoodAndTheNameAreSaved() async throws {
+        serve()
+        let m = try model()
+        await m.load()
+        await m.setPortion(m.items[1].id, servingIndex: 0, unit: "serving", quantity: 2)
+        XCTAssertEqual((puts().last?["items"] as? [[String: Any]])?[1]["quantity"] as? Double, 2)
+        let banana = try JSONDecoder().decode(Food.self, from: Data(FoodFixtures.banana.utf8))
+        await m.add(EditItem(food: banana, portion: PortionModel(food: banana, meal: .snacks)))
+        XCTAssertEqual(ids(try XCTUnwrap(puts().last)), [1, 2, 3, 41])
+        await m.rename("  Big breakfast ")
+        XCTAssertEqual(puts().last?["name"] as? String, "Big breakfast")
+        XCTAssertEqual(m.name, "Big breakfast")
+        await m.rename("  ")
+        XCTAssertEqual(puts().count, 3, "a blank name changes nothing")
+    }
+
+    /// Editing a database food makes the person's own copy; the meal then uses the copy.
+    func testEditingADatabaseFoodPointsTheMealAtTheCopy() async throws {
+        serve()
+        let m = try model()
+        await m.load()
+        let toast = m.items[1]
+        guard case .food(let food)? = await m.editor(for: toast) else { return XCTFail("no editor") }
+        let editor = m.foodEditor(food)
+        XCTAssertTrue(editor.isDatabaseFood)
+        editor.name = "Better toast"
+        let out = await editor.save()
+        let saved = try XCTUnwrap(out)
+        let sent = try XCTUnwrap(HTTPStub.requests.first { $0.request.url?.path() == "/api/my-foods/override" }?.json)
+        XCTAssertEqual(sent["cacheId"] as? Int, 2)
+        XCTAssertEqual(sent["name"] as? String, "Better toast")
+        await m.edited(toast.id, as: saved)
+        let put = try XCTUnwrap(puts().last)
+        XCTAssertEqual(ids(put), [1, 77, 3])
+        XCTAssertEqual(((put["items"] as? [[String: Any]])?[1]["food"] as? [String: Any])?["kind"] as? String, "user_food")
+    }
+
+    func testDeletingTheQuickMeal() async throws {
+        serve()
+        let m = try model()
+        await m.load()
+        let ok = await m.deleteMeal()
+        XCTAssertTrue(ok)
+        XCTAssertTrue(HTTPStub.requests.contains { $0.request.httpMethod == "DELETE" && $0.request.url?.path() == "/api/my-foods/90" })
     }
 
     func testAnArchivedItemStillLogs() async throws {
         serve(detail: MyFoodFixtures.meal(MyFoodFixtures.item(4, "Old granola", calories: 190, available: false)))
         let m = try model()
         await m.load()
-        XCTAssertEqual(m.rows.count, 1)
-        XCTAssertTrue(m.rows[0].included)
+        XCTAssertEqual(m.items.count, 1)
+        XCTAssertFalse(m.items[0].available)
         _ = await m.logAll()
         let items = try XCTUnwrap(sent?["items"] as? [[String: Any]])
         XCTAssertEqual(items.count, 1)
@@ -287,16 +342,6 @@ final class QuickMealModelTests: XCTestCase {
         let items = try XCTUnwrap(sent?["items"] as? [[String: Any]])
         XCTAssertEqual(items[0]["quantity"] as? Double, 0.4)
         XCTAssertEqual(items[1]["quantity"] as? Double, 0.05)
-    }
-
-    func testAnEditedAmountIsSentFromTheWheel() async throws {
-        serve(detail: MyFoodFixtures.meal(MyFoodFixtures.item(1, "Rice", calories: 200, quantity: 0.4)))
-        let m = try model()
-        await m.load()
-        m.rows[0].portion.whole = 1
-        _ = await m.logAll()
-        let items = try XCTUnwrap(sent?["items"] as? [[String: Any]])
-        XCTAssertEqual(items[0]["quantity"] as? Double ?? 0, 1.375, accuracy: 0.001)
     }
 
     // MARK: - R2 delete

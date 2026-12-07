@@ -7,6 +7,7 @@ public struct EditItem: Identifiable, Equatable, Sendable {
     public let food: FoodRef
     public let foodKind: String?
     public let name: String
+    public let brand: String?
     public let icon: String
     public let servings: [Serving]
     /// The food's, per its servings[0].
@@ -21,8 +22,9 @@ public struct EditItem: Identifiable, Equatable, Sendable {
     /// As saved in a recipe or quick meal.
     public init(_ item: MealItem) {
         food = item.food
-        foodKind = nil
+        foodKind = item.foodKind
         name = item.name
+        brand = item.brand
         icon = item.icon
         servings = item.servings
         perServing = item.perServing
@@ -39,6 +41,7 @@ public struct EditItem: Identifiable, Equatable, Sendable {
         self.food = FoodRef(kind: food.kind, id: food.id)
         foodKind = food.foodKind
         name = food.name
+        brand = food.brand
         icon = food.icon
         servings = food.servings
         perServing = food.nutrients
@@ -92,5 +95,20 @@ extension EditItem {
         p.choice = u == .serving ? .serving(servingIndex) : .unit(u)
         (p.whole, p.fraction) = PortionModel.split(quantity * fraction)
         return p
+    }
+}
+
+extension EditItem {
+    /// Its food, as the food editor takes it.
+    var asFood: Food {
+        Food(kind: food.kind, id: food.id, name: name, brand: brand, icon: icon, barcode: nil, servings: servings, nutrients: perServing,
+             aiFields: [], source: food.kind, foodKind: foodKind, last: nil, baseCacheId: nil)
+    }
+
+    /// The same amount of the food as just saved (a serving it no longer has: its first).
+    func using(_ saved: Food) -> EditItem {
+        EditItem(MealItem(food: FoodRef(kind: saved.kind, id: saved.id), foodKind: saved.foodKind, name: saved.name, brand: saved.brand, icon: saved.icon,
+                          servingIndex: saved.servings.indices.contains(servingIndex) ? servingIndex : 0, unit: unit, quantity: quantity, fraction: fraction,
+                          servings: saved.servings, perServing: saved.nutrients, nutrients: saved.nutrients, available: true))
     }
 }
