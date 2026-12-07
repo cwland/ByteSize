@@ -15,6 +15,24 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.24.0",
+    date: "2026-12-07",
+    title: "Favorites, quick meals and a simpler add food",
+    added: [
+      "Favorites: tap the star on any food to keep it, and tap again to remove it. My Foods has a Favorites filter (website and iPhone).",
+      "Add food has Recents, Favorites and Quick meals tabs. + on a quick meal adds all of it (website and iPhone).",
+      "iPhone quick meals: tap a food to change its amount or details, swipe to delete it, add more foods, or rename or delete the quick meal.",
+      "iPhone Profile › Recent changes: this list, with the app and server versions.",
+    ],
+    changed: [
+      "iPhone: one meal bar at the top of Track, Scan, Photo and Describe, starting on the meal for the time of day.",
+      "iPhone: a logged food's meal, day, serving and restaurant setting are on one screen, with copy and delete.",
+      "iPhone quick meals have no check marks: every food in the list is part of the meal, and changes are saved to it.",
+      "Food lists are A–Z within each section (website and iPhone).",
+    ],
+    fixed: ["Restaurant is a plain on/off switch, so it's clear which way it's set (website and iPhone)."],
+  },
+  {
     version: "0.23.3",
     date: "2026-12-07",
     title: "Clearer first day of the week",
