@@ -12,7 +12,6 @@ import { AFTER_INJECTION_DAYS, afterInjection, DOSE_MAX, DOSE_UNITS, doseHistory
 // GLP-1: settings (medication, dose, injection weekday), shots (one per day), side-effect check-ins
 // (one per day) and the after-injection view. Who is asking comes only from the login.
 
-const SHOT_LIST_LIMIT = 60;
 const MAX_SIDE_EFFECT_DAYS = 400;
 
 const note = z
@@ -64,7 +63,7 @@ async function settingsFor(db: Db, userId: number) {
   return s ? { medication: s.medication, doseMg: s.doseMg, doseUnit: s.doseUnit as DoseUnit, injectionWeekday: s.injectionWeekday } : null;
 }
 
-/** GET /api/glp1: settings, last shot, schedule status, suggested site, recent shots and dose history. */
+/** GET /api/glp1: settings, last shot, schedule status, suggested site, every shot (newest first) and dose history. */
 async function glp1View(app: FastifyInstance, userId: number) {
   const today = await todayFor(app, userId);
   const settings = await settingsFor(app.db, userId);
@@ -77,7 +76,7 @@ async function glp1View(app: FastifyInstance, userId: number) {
     nextDue,
     ...scheduleStatus(today, nextDue),
     suggestedSite: nextSite(last?.site),
-    shots: rows.slice(-SHOT_LIST_LIMIT).reverse().map(toShot),
+    shots: rows.map(toShot).reverse(),
     doseHistory: doseHistory(rows),
     medications: MEDICATIONS,
   };

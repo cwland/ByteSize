@@ -15,6 +15,13 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.23.1",
+    date: "2026-12-06",
+    title: "GLP-1 history in pages",
+    changed: ["GLP-1 history on the website shows your 10 newest shots, with page buttons for the older ones."],
+    fixed: ["GLP-1 history goes back to your first shot (it used to stop at the newest 60)."],
+  },
+  {
     version: "0.23.0",
     date: "2026-12-04",
     title: "Two new calorie widgets",

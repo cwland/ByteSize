@@ -153,6 +153,68 @@ describe("Glp1Page", () => {
     expect(screen.getByText("Injection overdue by 4 days")).toBeInTheDocument();
   });
 
+  describe("history pages", () => {
+    // n weekly shots, newest first: Fri Nov 13, Nov 6, Oct 30 …
+    const weekly = (n: number) => Array.from({ length: n }, (_, i) => ({ day: new Date(Date.UTC(2026, 10, 13 - 7 * i)).toISOString().slice(0, 10), medication: "Ozempic", doseMg: 1, site: "abdomen_left", note: null }));
+    const withShots = (n: number) => glp1View({ shots: weekly(n), lastShot: weekly(1)[0], doseHistory: [] });
+    const history = () => screen.findByRole("region", { name: "History" });
+    const rows = async () => within(await history()).getAllByRole("listitem");
+
+    it("shows the 10 newest shots, and Next shows the 10 after them", async () => {
+      show(withShots(23));
+      expect(await rows()).toHaveLength(10);
+      expect((await rows())[0]).toHaveTextContent("Fri, Nov 13");
+      expect(within(await history()).getByText("1–10 of 23")).toBeInTheDocument();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Next page" }));
+      expect(await rows()).toHaveLength(10);
+      expect((await rows())[0]).toHaveTextContent("Fri, Sep 4");
+      expect(within(await history()).getByText("11–20 of 23")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Page 3" }));
+      expect(await rows()).toHaveLength(3);
+      expect(within(await history()).getByText("21–23 of 23")).toBeInTheDocument();
+    });
+
+    it("10 shots or fewer have no page buttons or count", async () => {
+      show(withShots(10));
+      expect(await rows()).toHaveLength(10);
+      expect(screen.queryByRole("navigation", { name: "Pages" })).not.toBeInTheDocument();
+      expect(screen.queryByText("1–10 of 10")).not.toBeInTheDocument();
+    });
+
+    it("deleting the only shot on the last page goes to the page before it", async () => {
+      let view = withShots(21);
+      show(view, { "GET /api/glp1": () => view, "DELETE /api/glp1/shots/:day": () => (view = withShots(20)) });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Page 3" }));
+      await user.click(within((await rows())[0]).getByRole("button", { name: /^Delete shot/ }));
+      await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+      expect(await screen.findByText("11–20 of 20")).toBeInTheDocument();
+      expect(await rows()).toHaveLength(10);
+      expect(screen.getByRole("button", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
+    });
+
+    it("editing a shot stays on its page", async () => {
+      const server = show(withShots(23), { "PUT /api/glp1/shots/:day": () => withShots(23) });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Page 2" }));
+      await user.click(within((await rows())[0]).getByRole("button", { name: /^Edit shot/ }));
+      await user.click(within(screen.getByRole("dialog", { name: "Edit shot" })).getByRole("button", { name: "Save shot" }));
+      await waitFor(() => expect(server.writes()).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.getByText("11–20 of 23")).toBeInTheDocument();
+    });
+
+    it("logging a new shot goes back to the first page", async () => {
+      show(withShots(23), { "PUT /api/glp1/shots/:day": () => withShots(24) });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Page 2" }));
+      await user.click(screen.getByRole("button", { name: "Log shot" }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save shot" }));
+      expect(await screen.findByText("1–10 of 24")).toBeInTheDocument();
+    });
+  });
+
   it("with no shots, history says so", async () => {
     show(glp1View({ shots: [], lastShot: null, doseHistory: [] }));
     const history = await screen.findByRole("region", { name: "History" });

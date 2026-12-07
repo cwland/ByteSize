@@ -14,6 +14,9 @@ import ShotSheet from "./ShotSheet";
 import SideEffectsSheet from "./SideEffectsSheet";
 import { DOSE_UNITS, EFFECT_LABELS, LEVEL_LABELS, SITE_LABELS, WEEKDAYS, doseText, statusText } from "./glp1";
 import { IconButton } from "../ui/IconButton";
+import { Pager } from "../ui/Pager";
+
+const PAGE_SIZE = 10; // shots on one page of the history
 
 // "#/glp1?from=/goals" -> "#/goals" (default: the Dashboard)
 const backHref = (hash: string) => {
@@ -34,6 +37,7 @@ export default function Glp1Page() {
   const [sheet, setSheet] = useState<"shot" | "feel" | null>(null);
   const [editDay, setEditDay] = useState<string | undefined>(undefined); // the history row whose shot is being edited
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [page, setPage] = useState(1); // of the history
   const logShot = (d?: string) => {
     setEditDay(d);
     setSheet("shot");
@@ -103,7 +107,7 @@ export default function Glp1Page() {
             )}
           </Card>
           <Card title="History">
-            <History shots={view.shots} doses={view.doseHistory} onEdit={logShot} onDelete={setDeleting} />
+            <History shots={view.shots} doses={view.doseHistory} page={page} onPage={setPage} onEdit={logShot} onDelete={setDeleting} />
           </Card>
           <Card title="After your injection">{after === "error" ? <p className="text-subtle">Couldn't load this right now</p> : after ? <AfterInjection data={after} /> : <p className="text-subtle">Loading…</p>}</Card>
         </>
@@ -115,6 +119,7 @@ export default function Glp1Page() {
           onClose={() => setSheet(null)}
           onSaved={(v) => {
             setView(v);
+            if (!editDay) setPage(1); // a new shot: show the newest
             setSheet(null);
           }}
         />
@@ -285,8 +290,8 @@ function Setup({ settings, medications, today, onSaved }: { settings: Glp1Settin
   );
 }
 
-// Shots newest first: date, dose, site, note, Edit and Delete; the first shot and each dose or medication change called out
-function History({ shots, doses, onEdit, onDelete }: { shots: Shot[]; doses: Glp1View["doseHistory"]; onEdit: (day: string) => void; onDelete: (day: string) => void }) {
+// Shots newest first, 10 to a page: date, dose, site, note, Edit and Delete; the first shot and each dose or medication change called out
+function History({ shots, doses, page, onPage, onEdit, onDelete }: { shots: Shot[]; doses: Glp1View["doseHistory"]; page: number; onPage: (page: number) => void; onEdit: (day: string) => void; onDelete: (day: string) => void }) {
   if (shots.length === 0) return <p className="text-subtle">No shots logged yet</p>;
   const change = (s: Shot) => {
     const i = doses.findIndex((d) => d.day === s.day);
@@ -296,30 +301,41 @@ function History({ shots, doses, onEdit, onDelete }: { shots: Shot[]; doses: Glp
     if (was.medication !== s.medication) return `Switched to ${s.medication} ${doseText(s.doseMg, s.doseUnit)}`;
     return `Dose changed from ${doseText(was.doseMg, s.doseUnit)} to ${doseText(s.doseMg, s.doseUnit)}`;
   };
+  const pages = Math.ceil(shots.length / PAGE_SIZE);
+  const shown = Math.min(page, pages); // deleting the last page's only shot leaves one page fewer
+  const start = (shown - 1) * PAGE_SIZE;
   return (
-    <ul className="flex flex-col divide-y divide-line">
-      {shots.map((s) => {
-        const c = change(s);
-        return (
-          <li key={s.day} className="py-2.5 first:pt-0 last:pb-0">
-            <div className="flex items-baseline gap-2">
-              <span className="flex-1 font-semibold">{dayLabel(s.day)}</span>
-              <span className="tabular">{doseText(s.doseMg, s.doseUnit)}</span>
-            </div>
-            <p className="text-sm text-subtle">{SITE_LABELS[s.site]}</p>
-            {c && <p className="mt-0.5 text-sm font-semibold text-action">{c}</p>}
-            {s.note && <p className="mt-0.5 text-sm text-muted">{s.note}</p>}
-            <div className="mt-1 flex gap-4">
-              <IconButton label={`Edit shot on ${dayLabel(s.day)}`} onClick={() => onEdit(s.day)} className={`${linkButton} text-sm`}>
-                Edit
-              </IconButton>
-              <IconButton label={`Delete shot on ${dayLabel(s.day)}`} onClick={() => onDelete(s.day)} className="text-sm font-semibold text-error hover:underline">
-                Delete
-              </IconButton>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="flex flex-col divide-y divide-line">
+        {shots.slice(start, start + PAGE_SIZE).map((s) => {
+          const c = change(s);
+          return (
+            <li key={s.day} className="py-2.5 first:pt-0 last:pb-0">
+              <div className="flex items-baseline gap-2">
+                <span className="flex-1 font-semibold">{dayLabel(s.day)}</span>
+                <span className="tabular">{doseText(s.doseMg, s.doseUnit)}</span>
+              </div>
+              <p className="text-sm text-subtle">{SITE_LABELS[s.site]}</p>
+              {c && <p className="mt-0.5 text-sm font-semibold text-action">{c}</p>}
+              {s.note && <p className="mt-0.5 text-sm text-muted">{s.note}</p>}
+              <div className="mt-1 flex gap-4">
+                <IconButton label={`Edit shot on ${dayLabel(s.day)}`} onClick={() => onEdit(s.day)} className={`${linkButton} text-sm`}>
+                  Edit
+                </IconButton>
+                <IconButton label={`Delete shot on ${dayLabel(s.day)}`} onClick={() => onDelete(s.day)} className="text-sm font-semibold text-error hover:underline">
+                  Delete
+                </IconButton>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {pages > 1 && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="text-subtle">{`${start + 1}–${Math.min(start + PAGE_SIZE, shots.length)} of ${shots.length}`}</span>
+          <Pager page={shown} pages={pages} onPage={onPage} />
+        </div>
+      )}
+    </>
   );
 }

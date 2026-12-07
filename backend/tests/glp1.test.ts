@@ -68,6 +68,16 @@ describe("GLP-1 settings and schedule", () => {
     expect(await glp1()).toMatchObject({ status: "overdue", overdueDays: 1 });
   });
 
+  it("lists every shot back to the first one, however many there are", async () => {
+    await setup();
+    const days = Array.from({ length: 61 }, (_, i) => new Date(Date.UTC(2025, 8, 23 + 7 * i)).toISOString().slice(0, 10)); // Tuesdays: 2025-09-23 … 2026-11-17
+    for (const d of days) expect((await shot(d)).status).toBe(200);
+    const { shots } = await glp1();
+    expect(shots).toHaveLength(61);
+    expect(shots[0].day).toBe("2026-11-17");
+    expect(shots[60].day).toBe("2025-09-23");
+  });
+
   it("logs a shot with defaults from settings, lists shots newest first, edits and deletes", async () => {
     await setup();
     const res = await shot("2026-11-10", { site: "thigh_left", note: "  felt fine  " });
