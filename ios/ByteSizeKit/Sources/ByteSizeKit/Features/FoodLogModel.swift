@@ -61,6 +61,21 @@ public final class FoodLogModel {
         }
     }
 
+    /// Logged food › Save (2026-12-07): the amount (nil: unchanged), then the day and meal if they changed. Says whether
+    /// it all worked, so the screen can stay open with the reason when it didn't.
+    public func save(_ entry: LogEntry, portion: PortionModel?, day: String, meal: Meal) async -> Bool {
+        if let portion, !portion.canLog { return false }
+        return await write {
+            if let portion {
+                _ = try await self.api.send(LogAPI.update(id: entry.id, quantity: portion.quantity, fraction: 1, servingIndex: portion.servingIndex, unit: portion.unit))
+            }
+            if day != entry.day || meal != entry.meal {
+                _ = try await self.api.send(LogAPI.move(ids: [entry.id], day: day, meal: meal, copy: false))
+                self.dayStore.invalidate(day) // that day changed too
+            }
+        }
+    }
+
     public func move(_ entry: LogEntry, to day: String, meal: Meal) async {
         await write {
             _ = try await self.api.send(LogAPI.move(ids: [entry.id], day: day, meal: meal, copy: false))
@@ -86,10 +101,11 @@ public final class FoodLogModel {
         await write { _ = try await self.api.send(LogAPI.restore(id: offer.entryId)) }
     }
 
-    /// Long-press › "Treat <brand> as a restaurant" / "<brand> is not a restaurant"; the day reloads with the new tags.
-    public func markRestaurant(_ entry: LogEntry, _ on: Bool) async {
-        guard let brand = entry.brand else { return }
-        await write { _ = try await self.api.send(FoodAPI.markRestaurant(brand: brand, on)) }
+    /// The Restaurant switch (or a long press): on or off for everything of that brand; the day reloads with the new tags.
+    @discardableResult
+    public func markRestaurant(_ entry: LogEntry, _ on: Bool) async -> Bool {
+        guard let brand = entry.brand else { return false }
+        return await write { _ = try await self.api.send(FoodAPI.markRestaurant(brand: brand, on)) }
     }
 
     public func dismissUndo() { undo = nil }

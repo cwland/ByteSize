@@ -67,7 +67,7 @@ struct MainTabView: View {
     private var tabContent: some View {
         switch shell.tab {
         case .dashboard: DashboardView(dashboard: today.dashboard, days: today.days, units: today.units)
-        case .foodLog: FoodLogView(log: today.log, days: today.days, units: today.units) { shell.open(.track, meal: $0) }
+        case .foodLog: FoodLogView(log: today.log, days: today.days, units: today.units, favorites: today.myFoods.favoriteFoods) { shell.open(.track, meal: $0) }
         case .goals: GoalsView(model: today.goals)
         case .myFoods: MyFoodsView(model: today.myFoods)
         }

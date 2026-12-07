@@ -1,11 +1,12 @@
 import ByteSizeKit
 import SwiftUI
 
-/// The day's entries by meal. Tap to edit the amount; swipe right to Copy, left to Move or Delete (with Undo).
+/// The day's entries by meal. Tap to change the amount, meal or day; swipe right to Copy, left to Move or Delete (with Undo).
 struct FoodLogView: View {
     let log: FoodLogModel
     let days: DayStore
     let units: Units
+    let favorites: FavoriteFoods
     /// A meal's Add (SPEC-07): opens Track Food in that meal.
     var add: (Meal) -> Void = { _ in }
     @Environment(\.palette) private var palette
@@ -76,7 +77,8 @@ struct FoodLogView: View {
         .animation(.easeInOut(duration: 0.2), value: days.dayIsFor)
         .background(palette.color("page").ignoresSafeArea())
         .refreshable { await days.reload() }
-        .sheet(item: $editing) { entry in EditEntrySheet(entry: entry, units: units, log: log) }
+        .task { await favorites.load() } // the star on a logged food
+        .sheet(item: $editing) { entry in EditEntrySheet(entry: entry, units: units, log: log, favorites: favorites, today: days.today) }
         .sheet(item: $moving) { req in MoveCopySheet(entry: req.entry, copy: req.copy, log: log, today: days.today) }
         // In the safe area's inset (not an overlay), so the toast sits above the tab bar instead of under it
         .safeAreaInset(edge: .bottom) {

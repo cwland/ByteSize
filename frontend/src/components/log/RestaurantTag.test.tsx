@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -42,28 +42,48 @@ describe("restaurant tag", () => {
 });
 
 describe("marking a brand from Edit entry", () => {
-  it("offers 'Treat … as a restaurant' for a plain brand and saves it", async () => {
+  const edit = (over: Partial<LogEntry>) => render(<EditEntrySheet entry={entry(over)} onClose={() => {}} onMove={() => {}} onDelete={() => {}} />);
+
+  it("Edit entry has a restaurant switch that goes on, off and on again", async () => {
     const server = fakeServer({ "PUT /api/restaurant-brands": (b) => ({ ...b, key: "joes diner" }) });
-    render(<EditEntrySheet entry={entry({ name: "Smash Burger", brand: "Joe's Diner", restaurant: false })} onClose={() => {}} onMove={() => {}} onDelete={() => {}} />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Treat Joe's Diner as a restaurant" }));
-    expect(server.writes().find((w) => w.path === "/api/restaurant-brands")).toMatchObject({ method: "PUT", body: { brand: "Joe's Diner", restaurant: true } });
-    expect(await screen.findByText("Joe's Diner is a restaurant")).toBeInTheDocument();
+    edit({ name: "Smash Burger", brand: "Joe's Diner", restaurant: false });
+    const user = userEvent.setup();
+    const sw = screen.getByRole("switch", { name: "Joe's Diner is a restaurant" });
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    for (const on of ["true", "false", "true"]) {
+      await user.click(sw);
+      await waitFor(() => expect(sw).toHaveAttribute("aria-checked", on));
+      await waitFor(() => expect(sw).toBeEnabled());
+      expect(screen.queryByTitle("Restaurant: Joe's Diner") !== null).toBe(on === "true"); // the tag follows
+    }
+    expect(server.writes().map((w) => w.body)).toEqual([true, false, true].map((restaurant) => ({ brand: "Joe's Diner", restaurant })));
   });
 
-  it("offers 'Not a restaurant' on a restaurant", async () => {
-    const server = fakeServer({ "PUT /api/restaurant-brands": (b) => ({ ...b, key: "pf changs" }) });
-    render(<EditEntrySheet entry={entry({ name: "Frozen Potstickers", brand: "P.F. Chang's", restaurant: true })} onClose={() => {}} onMove={() => {}} onDelete={() => {}} />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "P.F. Chang's is not a restaurant" }));
-    expect(server.writes().find((w) => w.path === "/api/restaurant-brands")).toMatchObject({ body: { brand: "P.F. Chang's", restaurant: false } });
+  it("a switch the server refuses goes back, and says why", async () => {
+    fakeServer({ "PUT /api/restaurant-brands": () => ({ status: 500, json: { error: "Database is down" } }) });
+    edit({ restaurant: true });
+    await userEvent.setup().click(screen.getByRole("switch", { name: "Panda Express is a restaurant" }));
+    expect(await screen.findByText(/Database is down|went wrong/)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Panda Express is a restaurant" })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("no brand, no option", () => {
-    render(<EditEntrySheet entry={entry({ brand: null, restaurant: false })} onClose={() => {}} onMove={() => {}} onDelete={() => {}} />);
-    expect(screen.queryByRole("button", { name: /restaurant/ })).toBeNull();
+  it("no brand, no switch", () => {
+    fakeServer({});
+    edit({ brand: null, restaurant: false });
+    expect(screen.queryByRole("switch")).toBeNull();
   });
-});
 
-describe("review fixes", () => {
+  it("Edit entry has the star; an estimate (no food behind it) doesn't", async () => {
+    const server = fakeServer({ "GET /api/foods/favorites": () => ({ foods: [] }), "PUT /api/foods/favorites": () => ({ refs: [] }) });
+    edit({});
+    await userEvent.setup().click(screen.getByRole("button", { name: "Add Kung Pao Chicken to favorites" }));
+    expect(await screen.findByRole("button", { name: "Remove Kung Pao Chicken from favorites" })).toBeInTheDocument();
+    expect(server.writes()[0].body).toEqual({ food: { kind: "cache", id: 5 } });
+    cleanup();
+    edit({ sourceRef: null });
+    expect(screen.queryByRole("button", { name: /favorites/ })).toBeNull();
+  });
+
   it("Edit entry shows the restaurant tag under the food's name", () => {
     render(<EditEntrySheet entry={entry()} onClose={() => {}} onMove={() => {}} onDelete={() => {}} />);
     expect(screen.getByTitle("Restaurant: Panda Express")).toBeInTheDocument();

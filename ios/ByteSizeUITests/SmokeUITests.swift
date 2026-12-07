@@ -240,6 +240,44 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["saveEntry"].waitForExistence(timeout: 3), "Save once the amount changed")
     }
 
+    /// 2026-12-07: a food logged in the wrong place: its meal and day change on its own screen, with one Save.
+    func testALoggedFoodMovesToAnotherMealAndDay() {
+        signedIn()
+        app.buttons["Food Log"].tap()
+        let yogurt = app.staticTexts["Greek yogurt"]
+        XCTAssertTrue(yogurt.waitForExistence(timeout: 5))
+        yogurt.tap()
+        XCTAssertTrue(app.buttons["mealPill-breakfast"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["mealPill-breakfast"].isSelected)
+        XCTAssertTrue(app.buttons["dayPill-today"].isSelected)
+        app.buttons["mealPill-dinner"].tap()
+        XCTAssertTrue(app.buttons["saveEntry"].waitForExistence(timeout: 3))
+        shot("11-logged-food")
+        app.buttons["saveEntry"].tap()
+        XCTAssertTrue(waitUntil { !self.app.navigationBars["Logged food"].exists })
+        XCTAssertTrue(reveal(yogurt).exists)
+        XCTAssertGreaterThan(yogurt.frame.minY, app.buttons["addTo-lunch"].frame.minY, "under Dinner now")
+        yogurt.tap()
+        XCTAssertTrue(app.buttons["dayPill-yesterday"].waitForExistence(timeout: 3))
+        app.buttons["dayPill-yesterday"].tap()
+        app.buttons["saveEntry"].tap()
+        XCTAssertTrue(waitUntil { !yogurt.exists }, "gone from today")
+    }
+
+    /// 2026-12-07: the Restaurant switch goes on and off again.
+    func testRestaurantSwitchGoesBothWays() {
+        signedIn()
+        app.buttons["Food Log"].tap()
+        XCTAssertTrue(app.staticTexts["Greek yogurt"].waitForExistence(timeout: 5))
+        app.staticTexts["Greek yogurt"].tap()
+        let toggle = reveal(app.switches["restaurantSwitch"])
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        for value in ["1", "0"] {
+            toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+            XCTAssertTrue(waitUntil { toggle.value as? String == value && toggle.isEnabled }, "now \(value)")
+        }
+    }
+
     func testEditEntryAmount() {
         signedIn()
         app.buttons["Food Log"].tap()

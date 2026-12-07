@@ -174,33 +174,51 @@ extension EnvironmentValues {
 /// top of every screen that adds food, and above Add on the amount screen. Green in every theme, dark enough for white text.
 struct MealPills: View {
     @Binding var meal: Meal
+
+    var body: some View {
+        PillBar(label: "Meal", pills: Meal.allCases.filter(\.addable).map { m in
+            PillBar.Pill(id: "mealPill-\(m.rawValue)", title: m == .snacks ? "Snack" : m.title, on: m == meal) { meal = m }
+        })
+    }
+}
+
+/// Choices in one rounded bar, the chosen one green.
+struct PillBar: View {
+    struct Pill: Identifiable {
+        let id: String
+        let title: String
+        let on: Bool
+        let pick: () -> Void
+    }
+
+    let label: String
+    let pills: [Pill]
     @Environment(\.palette) private var palette
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(Meal.allCases.filter(\.addable)) { m in
-                let on = m == meal
-                Button { meal = m } label: {
-                    Text(m == .snacks ? "Snack" : m.title)
+            ForEach(pills) { pill in
+                Button(action: pill.pick) {
+                    Text(pill.title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .foregroundStyle(on ? .white : palette.color("ink"))
-                        .background(on ? Color(hex: "#3b7d24") : .clear, in: Capsule())
+                        .foregroundStyle(pill.on ? Color.white : palette.color("ink"))
+                        .background(pill.on ? Color(hex: "#3b7d24") : Color.clear, in: Capsule())
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("mealPill-\(m.rawValue)")
-                .accessibilityAddTraits(on ? [.isSelected] : [])
+                .accessibilityIdentifier(pill.id)
+                .accessibilityAddTraits(pill.on ? [.isSelected] : [])
             }
         }
         .padding(3)
         .background(palette.color("container"), in: Capsule())
         .overlay(Capsule().strokeBorder(palette.color("line")))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Meal")
+        .accessibilityLabel(label)
     }
 }
 

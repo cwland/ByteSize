@@ -35,6 +35,11 @@ public final class FavoriteFoods {
 
     func show(_ list: [Food]) { foods = list.byName(\.name) }
 
+    /// Asks the server; a failure keeps what's shown.
+    public func load() async {
+        if let list = try? await api.send(FoodAPI.favorites()) { show(list.foods) }
+    }
+
     /// RecipeHub recipes live in RecipeHub: no star.
     public static func canStar(_ food: Food) -> Bool { food.kind == "cache" || food.kind == "user_food" }
 
@@ -69,5 +74,17 @@ public final class FavoriteFoods {
             foods = before
             return (error as? APIError)?.message ?? error.localizedDescription
         }
+    }
+}
+
+extension LogEntry {
+    /// The food it came from, enough to star it; nil for AI estimates, water and RecipeHub recipes.
+    public var starFood: Food? {
+        let parts = (sourceRef ?? "").split(separator: ":")
+        guard parts.count == 2, parts[0] == "cache" || parts[0] == "user_food", let id = Int(parts[1]) else { return nil }
+        return Food(kind: String(parts[0]), id: id, name: name, brand: brand, icon: icon, barcode: nil, servings: servings,
+                    nutrients: perServing ?? nutrients, aiFields: [], source: source, foodKind: nil,
+                    last: LastPortion(servingIndex: servingIndex, unit: unit, quantity: quantity, fraction: fraction),
+                    baseCacheId: nil, restaurant: restaurant)
     }
 }

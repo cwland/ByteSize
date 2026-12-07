@@ -38,6 +38,42 @@ final class FoodLogModelTests: XCTestCase {
 
     private func entry(_ id: Int, in days: DayStore) throws -> LogEntry { try XCTUnwrap(days.day?.entries.first { $0.id == id }) }
 
+    func testSaveSendsOnlyWhatChanged() async throws {
+        serve()
+        let (m, days) = await model()
+        let e = try entry(11, in: days)
+        var ok = await m.save(e, portion: nil, day: "2026-11-18", meal: .dinner)
+        XCTAssertTrue(ok)
+        XCTAssertTrue(requests("PATCH", "/api/log/11").isEmpty, "the amount didn't change")
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(requests("POST", "/api/log/move").first?.body)) as? [String: Any])
+        XCTAssertEqual(sent["day"] as? String, "2026-11-18")
+        XCTAssertEqual(sent["meal"] as? String, "dinner")
+        XCTAssertEqual(sent["copy"] as? Bool, false)
+        HTTPStub.requests = []
+        ok = await m.save(e, portion: PortionModel(entry: e), day: e.day, meal: e.meal)
+        XCTAssertTrue(ok)
+        XCTAssertEqual(requests("PATCH", "/api/log/11").count, 1)
+        XCTAssertTrue(requests("POST", "/api/log/move").isEmpty, "same day and meal")
+    }
+
+    func testAFailedSaveSaysSoAndDoesNotMove() async throws {
+        serve(patch: .json(400, #"{"error":"That amount is too big"}"#))
+        let (m, days) = await model()
+        let e = try entry(11, in: days)
+        let ok = await m.save(e, portion: PortionModel(entry: e), day: "2026-11-18", meal: .dinner)
+        XCTAssertFalse(ok)
+        XCTAssertEqual(m.message, "That amount is too big")
+        XCTAssertTrue(requests("POST", "/api/log/move").isEmpty)
+    }
+
+    func testOnlyAnEntryWithAFoodBehindItCanBeStarred() throws {
+        func entry(_ ref: String?) throws -> LogEntry { try JSONDecoder().decode(LogEntry.self, from: Data(TrackFoodQuickTests.entry(70, "2026-11-18", "lunch", "Oatmeal", sourceRef: ref).utf8)) }
+        XCTAssertEqual(try entry("cache:50").starFood?.ref, "cache:50")
+        XCTAssertEqual(try entry("user_food:9").starFood?.ref, "user_food:9")
+        XCTAssertNil(try entry("culury:7").starFood)
+        XCTAssertNil(try entry(nil).starFood)
+    }
+
     func testTheFourMealsAlwaysShowAndSupplementsWhenLogged() async {
         serve()
         let (m, _) = await model()
