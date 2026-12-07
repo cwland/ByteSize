@@ -187,6 +187,21 @@ final class SmokeUITests: XCTestCase {
         shot("8-meal-times")
     }
 
+    /// 2026-12-07: Profile › Recent changes: the newest version open, earlier ones folded, and the version numbers.
+    func testProfileRecentChanges() {
+        signedIn()
+        app.buttons["Profile"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["settingsUnits"].waitForExistence(timeout: 5))
+        reveal(app.buttons["recentChanges"]).tap()
+        XCTAssertTrue(app.navigationBars["Recent changes"].waitForExistence(timeout: 5))
+        XCTAssertTrue(label("Star any food.").waitForExistence(timeout: 5), "the newest version is open")
+        XCTAssertTrue(waitUntil { self.text(self.app.staticTexts["changeVersions"]).contains("Server stub") })
+        XCTAssertFalse(label("Clearer wording.").exists, "earlier versions are folded")
+        app.buttons["release-0.23.3"].tap()
+        XCTAssertTrue(label("Clearer wording.").waitForExistence(timeout: 5))
+        shot("36-recent-changes")
+    }
+
     /// Profile › Settings › Units: metric is saved to the account; Profile stays open and the Dashboard shows ml.
     func testProfileUnitsToMetric() {
         signedIn()
