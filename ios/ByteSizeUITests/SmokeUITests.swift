@@ -455,7 +455,8 @@ final class SmokeUITests: XCTestCase {
         XCTAssertEqual(search.frame.width, width, accuracy: 0.5, "the search never shrinks after the screen is up")
     }
 
-    /// The mockup (option B): slim Photo · Scan · Describe buttons, snug under the search, the search snug under the title.
+    /// The mockup (option B): slim Photo · Scan · Describe buttons, snug under the search, the search snug under the meal bar
+    /// (2026-12-07), the meal bar snug under the title.
     func testTrackFoodTopIsSnugLikeTheMockup() {
         signedIn()
         openAction("Track Food")
@@ -468,7 +469,9 @@ final class SmokeUITests: XCTestCase {
         XCTAssertLessThanOrEqual(photo.frame.height, 48, "slim buttons, icon beside the word")
         // the text field sits inside a 44 pt box (~11 pt above and below it)
         XCTAssertLessThanOrEqual(photo.frame.minY - search.frame.maxY, 24, "the tools sit right under the search")
-        XCTAssertLessThanOrEqual(search.frame.minY - bar.frame.maxY, 28, "the search sits right under the title")
+        let meals = app.buttons["mealPill-lunch"]
+        XCTAssertLessThanOrEqual(meals.frame.minY - bar.frame.maxY, 16, "the meal bar sits right under the title")
+        XCTAssertLessThanOrEqual(search.frame.minY - meals.frame.maxY, 28, "the search sits right under the meal bar")
         XCTAssertEqual(photo.frame.minY, app.buttons["hub-describe"].frame.minY, accuracy: 1, "one row")
     }
 
