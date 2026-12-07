@@ -104,17 +104,18 @@ private struct QuickActionSheet: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }
                 }
         }
-        // Scan and Photo show the bookmark too: they need the favorites (Track Food loads its own)
+        // Scan, Photo and Describe show the food lists and stars too (Track Food loads its own)
         .task { if action != .track { await track.load() } }
+        .onChange(of: track.meal) { if action != .track { Task { await track.load() } } }
     }
 
     @ViewBuilder
     private var content: some View {
         switch action {
         case .track: TrackFoodSheet(model: track, sources: sources, scan: scan, estimate: estimate, units: units, close: close)
-        case .scan: ScanSheet(model: scan, track: track, close: close)
-        case .photo: PhotoSheet(model: estimate, track: track) { _ in close() }
-        case .describe: DescribeSheet(model: estimate) { _ in close() }
+        case .scan: ScanSheet(model: scan, track: track, units: units, close: close)
+        case .photo: PhotoSheet(model: estimate, track: track, units: units) { _ in close() }
+        case .describe: DescribeSheet(model: estimate, track: track, units: units) { _ in close() }
         }
     }
 }

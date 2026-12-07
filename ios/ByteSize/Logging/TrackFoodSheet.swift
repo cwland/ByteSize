@@ -13,7 +13,7 @@ struct TrackFoodSheet: View {
     @Bindable var estimate: EstimateModel
     let units: Units
     let close: () -> Void
-    @State private var picked: Food?
+    @State private var picked: OpenedFood?
     @State private var hub: QuickAction?
     /// Our own field, not .searchable: the bar then holds only the title and Close, built from the first frame.
     @FocusState private var searchFocused: Bool
@@ -27,41 +27,21 @@ struct TrackFoodSheet: View {
 
     var body: some View {
         List {
-            sourcesRow
             if model.query.trimmingCharacters(in: .whitespaces).count < 2 {
-                if let message = model.message {
-                    Text(message).foregroundStyle(palette.color("error")).accessibilityIdentifier("trackMessage")
-                }
-                Section {
-                    FoodTabs(tab: $model.tab)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
-                switch model.tab {
-                case .recents:
-                    yesterdaySection
-                    foodSection("Recently tracked", model.recent, quick: true)
-                    if model.yesterday.isEmpty, model.recent.isEmpty { emptyRow("Foods you log show up here.") }
-                case .favorites:
-                    foodSection("Favorites", model.favorites, quick: true)
-                    if model.favorites.isEmpty { emptyRow(FavoriteFoods.none) }
-                case .meals:
-                    foodSection("Quick meals", model.quickMeals ?? [], quick: true)
-                    if model.quickMeals?.isEmpty == true { emptyRow("No quick meals yet. Make one in My Foods.") }
-                }
+                FoodLists(model: model, units: units, opened: $picked)
             } else {
                 if model.searching { HStack { Spacer(); ProgressView(); Spacer() } }
                 if let message = model.message {
                     Text(message).foregroundStyle(palette.color("subtle")).accessibilityIdentifier("trackMessage")
                 }
                 if let found = model.answer {
+                    sourcesRow // only with results to choose from (2026-12-07)
                     let view = sources.view(of: found)
                     ForEach(view.errors, id: \.source) { error in
                         Label(error.message, systemImage: "exclamationmark.triangle").foregroundStyle(palette.color("subtle")).accessibilityIdentifier("sourceError")
                     }
                     if let hint = view.hint { hintRow(hint) }
-                    ForEach(view.groups) { group in foodSection(group.label, group.foods, quick: true) } // + on every result (2026-12-01)
+                    ForEach(view.groups) { group in FoodSection(title: group.label, foods: group.foods, model: model, opened: $picked) } // + on every result (2026-12-01)
                 }
             }
         }
@@ -70,6 +50,7 @@ struct TrackFoodSheet: View {
         // Search and tools stay put at the top (as the mockup), snug under the title; results scroll beneath
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 8) {
+                MealPills(meal: $model.meal)
                 searchField
                 hubButtons
             }
@@ -93,7 +74,6 @@ struct TrackFoodSheet: View {
             await model.search()
         }
         .onChange(of: model.meal) { Task { await model.load() } }
-        .task(id: model.tab) { if model.tab == .meals { await model.loadQuickMeals() } }
         .onChange(of: picked) { _, now in
             if now == nil { refocusAfterALog() }
             if now != nil {
@@ -109,19 +89,8 @@ struct TrackFoodSheet: View {
             if now == .photo || now == .describe { estimate.meal = model.meal }
         }
         .onChange(of: estimate.meal) { _, meal in if hub != nil { model.meal = meal } }
-        // Pushed, not a sheet: iOS won't open a sheet over an active search
-        .navigationDestination(item: $picked) { food in
-            if food.isQuickMeal {
-                QuickMealView(model: model.quickMeal(food))
-            } else {
-                // SPEC-16: after logging, back to an empty search for the next food (Close leaves)
-                FoodPortionView(food: food, meal: model.meal, pushed: true, message: model.message, favorites: model) { food, portion in
-                    let ok = await model.log(food, portion: portion)
-                    if ok { justLogged = true }
-                    return ok
-                }
-            }
-        }
+        // SPEC-16: after logging, back to an empty search for the next food (Close leaves)
+        .openedFood($picked, model: model) { justLogged = true }
     }
 
     /// Back on the search after a log: the keyboard comes up for the next food, once the slide back has finished.
@@ -177,10 +146,10 @@ struct TrackFoodSheet: View {
         }
     }
 
-    /// "› Show results from · 4 of 6" with the meal on the right; open, the source chips.
+    /// "› Show results from · 4 of 6"; open, the source chips.
     private var sourcesRow: some View {
         Section {
-            HStack(spacing: 8) {
+            Group {
                 Button {
                     withAnimation(.snappy) { sources.open.toggle() }
                 } label: {
@@ -202,23 +171,6 @@ struct TrackFoodSheet: View {
                 .accessibilityIdentifier("sourcesToggle")
                 .accessibilityValue(sources.open ? "open" : "closed")
                 .accessibilityHint(sources.open ? "Hides the sources" : "Shows the sources to pick from")
-                Menu {
-                    Picker("Meal", selection: $model.meal) {
-                        ForEach(Meal.allCases) { Text($0.title).tag($0) }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(model.meal.title).font(.footnote.weight(.semibold))
-                        Image(systemName: "chevron.down").font(.caption2.weight(.bold)).accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 32)
-                    .foregroundStyle(palette.color("ink"))
-                    .background(palette.color("active"), in: Capsule())
-                    .overlay(Capsule().strokeBorder(palette.color("primary")))
-                }
-                .accessibilityLabel("Meal, \(model.meal.title)") // as the meal pickers elsewhere read
-                .accessibilityIdentifier("trackMeal")
             }
             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 0))
             .listRowBackground(Color.clear)
@@ -276,113 +228,15 @@ struct TrackFoodSheet: View {
         }
         Group {
             switch action {
-            case .scan: ScanSheet(model: scan, track: model, close: { hub = nil })
-            case .photo: PhotoSheet(model: estimate, track: model, onLogged: back)
-            case .describe: DescribeSheet(model: estimate, onLogged: back)
+            case .scan: ScanSheet(model: scan, track: model, units: units, close: { hub = nil })
+            case .photo: PhotoSheet(model: estimate, track: model, units: units, onLogged: back)
+            case .describe: DescribeSheet(model: estimate, track: model, units: units, onLogged: back)
             case .track: EmptyView()
             }
         }
         .navigationTitle(action.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", action: close) } } // leaves the whole sheet
-    }
-
-    /// Yesterday's entries in this meal, exactly as logged: + copies one, Log all copies them all.
-    @ViewBuilder
-    private var yesterdaySection: some View {
-        if !model.yesterday.isEmpty {
-            Section {
-                ForEach(model.yesterday) { item in
-                    HStack {
-                        Button {
-                            if let food = item.food, food.isLoggable { open(food) }
-                        } label: {
-                            FoodRow(icon: item.entry.icon, name: item.entry.name, brand: item.entry.brand,
-                                    detail: "\(item.entry.amountText(units: units)) · \(Int(item.entry.calories.rounded())) cal",
-                                    restaurant: item.entry.isRestaurant)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("food-\(item.entry.name)")
-                        if let food = item.food { star(food) }
-                        quickAdd(item.entry.name) { await model.copyYesterday(item) }
-                    }
-                    .contextMenu {
-                        RestaurantMenu(brand: item.entry.brand, restaurant: item.entry.isRestaurant) { brand, on in
-                            Task { await model.markRestaurant(brand: brand, on) }
-                        }
-                    }
-                }
-            } header: {
-                HStack {
-                    Text("Same as yesterday")
-                    Spacer()
-                    Button("Add all") { Task { let n = model.yesterday.count; if await model.logAllYesterday() { Haptics.added(meal: model.meal, count: n) } } }
-                        .font(.subheadline.bold())
-                        .textCase(nil)
-                        .accessibilityLabel("Add all of yesterday's \(model.meal.title)")
-                        .accessibilityIdentifier("logAllYesterday")
-                }
-            }
-        }
-    }
-
-    /// Opens a food's amount screen; a RecipeHub recipe is read live first (as the web does).
-    private func open(_ food: Food) {
-        guard food.isCulury else {
-            picked = food
-            return
-        }
-        Task { picked = await model.openRecipe(food) }
-    }
-
-    /// The + on a row: logs it now (at its last amount, or yesterday's entry as it was), then "Added to …".
-    private func quickAdd(_ name: String, _ log: @escaping () async -> Bool) -> some View {
-        QuickAddButton(name: name) {
-            guard await log() else { return false }
-            Haptics.added(meal: model.meal)
-            return true
-        }
-    }
-
-    private func emptyRow(_ text: String) -> some View {
-        Text(text).foregroundStyle(palette.color("subtle"))
-    }
-
-    @ViewBuilder
-    private func star(_ food: Food) -> some View {
-        if FavoriteFoods.canStar(food) {
-            FavoriteButton(name: food.name, isOn: model.isFavorite(food)) { await model.toggleFavorite(food) }
-        }
-    }
-
-    @ViewBuilder
-    private func foodSection(_ title: String, _ foods: [Food], quick: Bool = false) -> some View {
-        if !foods.isEmpty {
-            Section(title) {
-                ForEach(foods, id: \.ref) { food in
-                    HStack {
-                        Button { open(food) } label: {
-                            FoodRow(food: food)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("food-\(food.name)")
-                        star(food)
-                        if quick {
-                            // A RecipeHub recipe with no nutrition yet opens instead: it needs an estimate, or to be tracked as unknown
-                            quickAdd(food.name) {
-                                if food.isCulury, food.nutrients.values.isEmpty { open(food); return false }
-                                return await model.quickLog(food)
-                            }
-                        }
-                    }
-                    .contextMenu {
-                        RestaurantMenu(brand: food.brand, restaurant: food.isRestaurant) { brand, on in
-                            Task { await model.markRestaurant(brand: brand, on) }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

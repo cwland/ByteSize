@@ -170,24 +170,25 @@ extension EnvironmentValues {
     }
 }
 
-/// Breakfast · Lunch · Dinner · Snacks as one-tap pills, the chosen one filled (the amount screen's meal).
+/// Breakfast · Lunch · Dinner · Snack in one rounded bar, the chosen one green (2026-12-07, the owner's picture): at the
+/// top of every screen that adds food, and above Add on the amount screen. Green in every theme, dark enough for white text.
 struct MealPills: View {
     @Binding var meal: Meal
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             ForEach(Meal.allCases.filter(\.addable)) { m in
                 let on = m == meal
                 Button { meal = m } label: {
-                    Text(m.title)
-                        .font(.subheadline.weight(on ? .bold : .semibold))
+                    Text(m == .snacks ? "Snack" : m.title)
+                        .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .foregroundStyle(on ? palette.color("on-primary") : palette.color("ink"))
-                        .background(on ? palette.color("primary") : palette.color("container"), in: Capsule())
-                        .overlay(Capsule().strokeBorder(on ? Color.clear : palette.color("line")))
+                        .foregroundStyle(on ? .white : palette.color("ink"))
+                        .background(on ? Color(hex: "#3b7d24") : .clear, in: Capsule())
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -195,6 +196,9 @@ struct MealPills: View {
                 .accessibilityAddTraits(on ? [.isSelected] : [])
             }
         }
+        .padding(3)
+        .background(palette.color("container"), in: Capsule())
+        .overlay(Capsule().strokeBorder(palette.color("line")))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Meal")
     }

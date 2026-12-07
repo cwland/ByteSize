@@ -5,10 +5,13 @@ import SwiftUI
 /// check what the AI read → saved as the person's food with that barcode → log a portion.
 struct ScanSheet: View {
     let model: ScanModel
-    let track: TrackFoodModel
+    @Bindable var track: TrackFoodModel
+    let units: Units
     let close: () -> Void
     @State private var typed = ""
     @State private var portionFood: Food?
+    /// A food opened from the lists under the camera.
+    @State private var opened: OpenedFood?
     @State private var cameraFailed = false
     /// "Enter it myself": the food editor, with the barcode and what was typed filled in.
     @State private var manual: FoodEditorModel?
@@ -36,17 +39,27 @@ struct ScanSheet: View {
                 .keyboardDone()
             } else if case .creating(let code) = model.step {
                 CreateCustomFoodView(model: model, code: code) { manual = model.foodEditor() }
+            } else if case .scanning = model.step {
+                // The camera stays put; the foods scroll under it (2026-12-07)
+                VStack(spacing: 10) {
+                    stepView.padding(.horizontal, 16)
+                    typeBarcode.padding(.horizontal, 16)
+                    List { FoodLists(model: track, units: units, opened: $opened) }
+                        .listSectionSpacing(8)
+                        .contentMargins(.top, 0, for: .scrollContent)
+                        .scrollDismissesKeyboard(.interactively)
+                }
+                .keyboardDone()
             } else {
                 ScrollView {
-                    VStack(spacing: 16) {
-                        stepView
-                        if case .scanning = model.step { typeBarcode }
-                    }
-                    .padding()
+                    VStack(spacing: 16) { stepView }
+                        .padding()
                 }
                 .keyboardDone() // a way to put the keyboard away (2026-12-01)
             }
         }
+        .mealBar($track.meal)
+        .openedFood($opened, model: track)
         // Owner: the label's photo buttons at the bottom, not inside the card at the top
         .safeAreaInset(edge: .bottom) {
             if let takeTitle = labelPhotoTitle {
@@ -100,7 +113,7 @@ struct ScanSheet: View {
                     Haptics.scanned()
                     Task { await model.scanned(code, fromCamera: true) }
                 }, onUnavailable: { cameraFailed = true })
-                .frame(height: 320)
+                .frame(height: 190)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .accessibilityLabel("Barcode camera")
             } else {

@@ -4,10 +4,13 @@ import SwiftUI
 /// Describe Food: "2 eggs, toast and coffee" → the AI's list → adjust → Log all.
 struct DescribeSheet: View {
     @Bindable var model: EstimateModel
+    let track: TrackFoodModel
+    let units: Units
     /// After Log all: the (+) menu's sheet closes; inside Track Food it goes back to the search.
     let onLogged: (String) -> Void
     @FocusState private var typing: Bool
     @State private var editing: EstimatePick?
+    @State private var opened: OpenedFood?
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -46,9 +49,17 @@ struct DescribeSheet: View {
             }
             if !model.items.isEmpty {
                 EstimateItemsView(model: model, editing: $editing, allowAdd: true, onLogged: onLogged)
+            } else {
+                FoodLists(model: track, units: units, opened: $opened)
             }
         }
         .keyboardDone() // a way to put the keyboard away (2026-12-01)
+        .mealBar($model.meal)
+        // One meal for this screen and its lists
+        .onChange(of: model.meal) { track.meal = model.meal }
+        .onChange(of: track.meal) { model.meal = track.meal }
+        .openedFood($opened, model: track)
+        .scrollDismissesKeyboard(.interactively)
         .estimateAmount($editing, model: model)
         .onAppear { typing = true }
     }

@@ -2,7 +2,7 @@ import ByteSizeKit
 import SwiftUI
 
 /// The foods the AI listed (Describe, plate photos): each checked to start; uncheck what you don't want, tap a food
-/// for its amount, pick a meal, then Log selected. Several described foods with a name together (2026-11-22 design)
+/// for its amount, then Log selected (the meal is the bar at the top). Several described foods with a name together (2026-11-22 design)
 /// get a One meal / Separate items switch, opening on One meal: one entry under the (renameable) name, optionally
 /// saved to My foods. A food can be swiped away (or removed on its amount screen) and, in Describe, more added.
 struct EstimateItemsView: View {
@@ -90,7 +90,6 @@ struct EstimateItemsView: View {
             }
         }
         Section {
-            MealPicker(meal: $model.meal)
             if isMeal {
                 Toggle("Save to My foods", isOn: $model.saveToMyFoods)
                     .accessibilityIdentifier("saveToMyFoods")

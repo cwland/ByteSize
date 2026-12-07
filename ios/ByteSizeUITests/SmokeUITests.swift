@@ -551,12 +551,20 @@ final class SmokeUITests: XCTestCase {
         signedIn()
         openAction("Track Food")
         let toggle = app.buttons["sourcesToggle"]
+        let search = app.textFields["trackSearch"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertFalse(toggle.exists, "nothing to choose from before a search")
+        search.tap()
+        search.typeText("banana")
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "closed", "starts collapsed")
         toggle.tap()
         XCTAssertTrue(waitUntil { toggle.value as? String == "open" })
         closeSheet()
         openAction("Track Food")
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("banana")
         XCTAssertTrue(app.buttons["sourcesToggle"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["sourcesToggle"].value as? String, "open")
     }
@@ -757,8 +765,26 @@ final class SmokeUITests: XCTestCase {
         XCTAssertFalse(label("Nothing logged yet — tap + to track food").exists)
         shot("15-food-log-add")
         app.buttons["addTo-dinner"].tap()
-        let meal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Dinner")).firstMatch
-        XCTAssertTrue(meal.waitForExistence(timeout: 5), "Track Food opens in Dinner")
+        let meal = app.buttons["mealPill-dinner"]
+        XCTAssertTrue(meal.waitForExistence(timeout: 5))
+        XCTAssertTrue(meal.isSelected, "Track Food opens in Dinner")
+    }
+
+    /// 2026-12-07: the meal bar and the food lists are on Scan, Photo and Describe too; + there adds to the chosen meal.
+    func testMealBarAndListsOnEveryAddScreen() {
+        signedIn()
+        for action in ["Scan Food", "Photo", "Describe Food"] {
+            openAction(action)
+            let dinner = app.buttons["mealPill-dinner"]
+            XCTAssertTrue(dinner.waitForExistence(timeout: 5), action)
+            dinner.tap()
+            XCTAssertTrue(waitUntil { dinner.isSelected }, action)
+            XCTAssertTrue(app.buttons["foodTab-recents"].waitForExistence(timeout: 5), action)
+            XCTAssertTrue(app.buttons["quickAdd-Pasta"].waitForExistence(timeout: 5), "\(action): yesterday's dinner")
+            XCTAssertFalse(app.buttons["sourcesToggle"].exists)
+            shot("mealbar-\(action)")
+            closeSheet()
+        }
     }
 
     func testPlusLogsFromSameAsYesterdayAndLogAll() {
@@ -839,16 +865,13 @@ final class SmokeUITests: XCTestCase {
         field.typeText("2 eggs and toast")
         app.buttons["estimateButton"].tap()
         XCTAssertTrue(app.buttons["logSelected"].waitForExistence(timeout: 5))
-        let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Meal")).firstMatch
-        XCTAssertTrue(picker.waitForExistence(timeout: 3))
-        picker.tap()
-        app.buttons["Snacks"].firstMatch.tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Snacks")).firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["mealPill-dinner"].isSelected, "Track Food's meal")
+        app.buttons["mealPill-snacks"].tap()
+        XCTAssertTrue(waitUntil { self.app.buttons["mealPill-snacks"].isSelected })
         // Back (not Close): the Describe Food bar has both, and other bars sit behind the sheet
         app.navigationBars["Describe Food"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["hub-describe"].waitForExistence(timeout: 5), "back on the search, sheet still open")
-        let meal = app.descendants(matching: .any)["trackMeal"]
-        let inSnacks = waitUntil { meal.exists && (meal.label.contains("Snacks") || (meal.value as? String ?? "").contains("Snacks")) }
+        let inSnacks = waitUntil { self.app.buttons["mealPill-snacks"].isSelected }
         if !inSnacks, let dir = ProcessInfo.processInfo.environment["SHOTS_DIR"] {
             try? app.debugDescription.write(toFile: dir + "/meal-tree.txt", atomically: true, encoding: .utf8)
         }
