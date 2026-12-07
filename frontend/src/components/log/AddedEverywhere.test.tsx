@@ -88,7 +88,7 @@ describe("Added, everywhere food is added", () => {
     await user.click(within(card0).getByRole("button", { name: "Add Food" }));
     const sheet = screen.getByRole("dialog", { name: "Add food to Breakfast" });
     const card = await within(sheet).findByRole("region", { name: "Same as yesterday?" });
-    await user.click(within(card).getByRole("button", { name: "Quick add same as yesterday" }));
+    await user.click(within(card).getByRole("button", { name: "Add all of yesterday's Breakfast" }));
     await waitFor(() => expect(seen).toEqual(["Added 2 to Breakfast"]));
   });
 

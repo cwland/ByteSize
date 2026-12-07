@@ -46,7 +46,7 @@ describe("adding the same food again", () => {
     const user = userEvent.setup();
     await user.click(within(await screen.findByRole("region", { name: "Breakfast" })).getByRole("button", { name: "Add Food" }));
     const sheet = screen.getByRole("dialog", { name: "Add food to Breakfast" });
-    await user.click(await within(sheet).findByRole("button", { name: "Quick add Egg white" }));
+    await user.click(await within(await within(sheet).findByRole("region", { name: "Recently tracked" })).findByRole("button", { name: "Quick add Egg white" }));
     const note = await screen.findByRole("status", { name: "Combined" });
     expect(note).toHaveTextContent("Added to the Egg white already in Breakfast (now 200 g)");
     await user.click(within(note).getByRole("button", { name: "Undo" }));
@@ -76,7 +76,7 @@ describe("adding the same food again", () => {
     const server = open({ "POST /api/log/combines/:id/undo": () => new Promise((r) => (finish = () => r({ entries: [] }))) });
     const user = userEvent.setup();
     await user.click(within(await screen.findByRole("region", { name: "Breakfast" })).getByRole("button", { name: "Add Food" }));
-    await user.click(await within(screen.getByRole("dialog")).findByRole("button", { name: "Quick add Egg white" }));
+    await user.click(await within(await within(screen.getByRole("dialog")).findByRole("region", { name: "Recently tracked" })).findByRole("button", { name: "Quick add Egg white" }));
     const note = await screen.findByRole("status", { name: "Combined" });
     const undo = within(note).getByRole("button", { name: "Undo" });
     expect(undo).toHaveClass("min-h-11");
@@ -150,7 +150,7 @@ describe("adding the same food again", () => {
     const user = userEvent.setup();
     await user.click(within(await screen.findByRole("region", { name: "Breakfast" })).getByRole("button", { name: "Add Food" }));
     const sheet = screen.getByRole("dialog", { name: "Add food to Breakfast" });
-    await user.click(await within(sheet).findByRole("button", { name: "Quick add Egg white" }));
+    await user.click(await within(await within(sheet).findByRole("region", { name: "Recently tracked" })).findByRole("button", { name: "Quick add Egg white" }));
     const note = await within(sheet).findByRole("status", { name: "Combined" });
     expect(within(note).getByRole("button", { name: "Undo" })).toBeInTheDocument();
     // closing the sheet keeps the note on screen
@@ -173,8 +173,8 @@ describe("adding the same food again", () => {
     open({ "POST /api/log": () => ({ entry: grown }) });
     const user = userEvent.setup();
     await user.click(within(await screen.findByRole("region", { name: "Breakfast" })).getByRole("button", { name: "Add Food" }));
-    await user.click(await within(screen.getByRole("dialog")).findByRole("button", { name: "Quick add Egg white" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Quick add Egg white" })).toBeInTheDocument());
+    await user.click(await within(await within(screen.getByRole("dialog")).findByRole("region", { name: "Recently tracked" })).findByRole("button", { name: "Quick add Egg white" }));
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Recently tracked" })).getByRole("button", { name: "Quick add Egg white" })).toBeInTheDocument());
     expect(screen.queryByRole("status", { name: "Combined" })).not.toBeInTheDocument();
   });
 });

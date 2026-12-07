@@ -13,15 +13,21 @@ public struct YesterdayItem: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Track Food: search (or a typed barcode); with the field empty, Same as yesterday, Favorites and Recently tracked
-/// for the meal (L2), each one tap from logged; then log a portion.
+/// Track Food: search (or a typed barcode); with the field empty, the Recents (Same as yesterday, Recently tracked),
+/// Favorites and Quick meals tabs, each one tap from logged; then log a portion.
 @MainActor
 @Observable
 public final class TrackFoodModel {
     public var query = ""
     /// What was logged in this meal the day before the day being looked at, exactly as logged.
     public private(set) var yesterday: [YesterdayItem] = []
-    public private(set) var favorites: [Food] = []
+    /// The starred foods, A–Z.
+    public var favorites: [Food] { favoriteFoods.foods }
+    public let favoriteFoods: FavoriteFoods
+    /// The list under the search: Recents each time Track Food opens.
+    public var tab: FoodTab = .recents
+    /// The person's quick meals, A–Z (nil until their tab first opens).
+    public private(set) var quickMeals: [Food]?
     public private(set) var recent: [Food] = []
     public private(set) var groups: [FoodGroup] = []
     /// The last answer whole (with the sources it asked), for the source chips to filter; nil when nothing's found.
@@ -55,6 +61,7 @@ public final class TrackFoodModel {
     public init(api: APIClient, dayStore: DayStore, meal: Meal? = nil, now: @escaping () -> Date = Date.init) {
         self.api = api
         self.dayStore = dayStore
+        favoriteFoods = FavoriteFoods(api: api)
         self.meal = meal ?? Meal.suggested(at: now(), in: dayStore.zone, windows: dayStore.mealWindows)
     }
 
@@ -73,10 +80,24 @@ public final class TrackFoodModel {
         let foods = sameFoods?.foods ?? []
         yesterday = (yesterdayDay?.entries ?? []).filter { $0.meal == meal }.map { entry in
             YesterdayItem(entry: entry, food: entry.sourceRef.flatMap { ref in foods.first { Self.same($0, ref) } })
-        }
-        favorites = favoriteList?.foods ?? []
-        recent = recentList?.foods ?? []
+        }.byName(\.entry.name)
+        favoriteFoods.show(favoriteList?.foods ?? [])
+        recent = (recentList?.foods ?? []).byName(\.name)
     }
+
+    /// The Quick meals tab opened (or came back after a change).
+    public func loadQuickMeals() async {
+        do {
+            quickMeals = try await api.send(MyFoodsAPI.list(q: "", kind: "meals", sort: "az")).foods.byName(\.name)
+        } catch is CancellationError {
+            return // left the tab
+        } catch {
+            message = (error as? APIError)?.message ?? error.localizedDescription
+        }
+    }
+
+    /// A quick meal's foods, to log in the meal being tracked.
+    public func quickMeal(_ food: Food) -> QuickMealModel { QuickMealModel(api: api, dayStore: dayStore, food: food, meal: meal) }
 
     /// The food stands for that stored ref: itself, or the database food it corrects.
     static func same(_ food: Food, _ ref: String) -> Bool {
@@ -132,8 +153,13 @@ public final class TrackFoodModel {
     }
 
     /// +: logs the food at the amount it was last logged at, else at its package serving (2 tbsp, 1 slice).
+    /// A quick meal: all of its foods, as saved.
     public func quickLog(_ food: Food) async -> Bool {
-        guard food.isLoggable else { return false }
+        if food.isQuickMeal {
+            return await logged(food.name) {
+                _ = try await self.api.send(MyFoodsAPI.logMeal(foodId: food.id, day: self.dayStore.selected, meal: self.meal))
+            }
+        }
         let last = food.startingAmount
         let unit = AmountUnit(rawValue: last.unit) ?? .serving
         return await logged(food.name) {
@@ -230,11 +256,7 @@ public final class TrackFoodModel {
         }
     }
 
-    public func isFavorite(_ food: Food) -> Bool {
-        favorites.contains { fav in
-            fav.ref == food.ref || Self.same(fav, food.ref) || (fav.baseCacheId != nil && fav.baseCacheId == food.baseCacheId)
-        }
-    }
+    public func isFavorite(_ food: Food) -> Bool { favoriteFoods.isOn(food) }
 
     /// Long-press › "Treat <brand> as a restaurant" / "<brand> is not a restaurant"; the lists come back with the new tags.
     public func markRestaurant(brand: String, _ on: Bool) async {
@@ -249,31 +271,8 @@ public final class TrackFoodModel {
         if !query.trimmingCharacters(in: .whitespaces).isEmpty { await search() }
     }
 
-    /// The bookmark: on → stored; off → removed (with the database food it corrects, which may be how it's stored).
-    /// Shown at once; put back with the message if the server says no.
-    public func toggleFavorite(_ food: Food) async {
-        let before = favorites
-        let wasOn = isFavorite(food)
-        let matches: (Food) -> Bool = { $0.ref == food.ref || Self.same($0, food.ref) || ($0.baseCacheId != nil && $0.baseCacheId == food.baseCacheId) }
-        // Off: whatever is stored for it — the favorites it matched, the food itself, the database food it corrects
-        var refs = favorites.filter(matches).map { ($0.kind, $0.id) } + [(food.kind, food.id)]
-        if let base = food.baseCacheId { refs.append(("cache", base)) }
-        favorites = wasOn ? favorites.filter { !matches($0) } : [food] + favorites
-        do {
-            if wasOn {
-                var sent = Set<String>()
-                for (kind, id) in refs where sent.insert("\(kind):\(id)").inserted {
-                    _ = try await api.send(FoodAPI.removeFavorite(kind: kind, id: id))
-                }
-            } else {
-                _ = try await api.send(FoodAPI.addFavorite(food))
-            }
-            message = nil
-        } catch {
-            favorites = before
-            message = (error as? APIError)?.message ?? error.localizedDescription
-        }
-    }
+    /// The star. Shown at once; put back with the message if the server says no.
+    public func toggleFavorite(_ food: Food) async { message = await favoriteFoods.toggle(food) }
 
     /// Logs the portion on the day being looked at; the day reloads. False (with a message) when the server says no.
     public func log(_ food: Food, portion: PortionModel) async -> Bool {

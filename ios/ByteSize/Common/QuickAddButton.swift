@@ -35,6 +35,54 @@ struct QuickAddButton: View {
     }
 }
 
+/// The star on every food row (2026-12-07): one tap makes it a favorite, another takes it off.
+struct FavoriteButton: View {
+    let name: String
+    let isOn: Bool
+    let toggle: () async -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button { Task { await toggle() } } label: {
+            Image(systemName: isOn ? "star.fill" : "star")
+                .font(.title3)
+                .foregroundStyle(palette.color(isOn ? "warning" : "subtle"))
+                .frame(width: 40, height: 44)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(isOn ? "Remove \(name) from favorites" : "Add \(name) to favorites")
+        .accessibilityIdentifier("star-\(name)")
+    }
+}
+
+/// Recents · Favorites · Quick meals, the chosen one underlined.
+struct FoodTabs: View {
+    @Binding var tab: FoodTab
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(FoodTab.allCases) { t in
+                let on = t == tab
+                Button { tab = t } label: {
+                    Text(t.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(palette.color(on ? "ink" : "subtle"))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay(alignment: .bottom) { Rectangle().fill(on ? palette.color("brand") : .clear).frame(height: 3) }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("foodTab-\(t.rawValue)")
+            }
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(palette.color("line")).frame(height: 1) }
+    }
+}
+
 /// A full-width button for a bottom bar: filled (the main choice) or outlined.
 struct BarButton: View {
     let title: String

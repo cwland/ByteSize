@@ -59,8 +59,29 @@ final class MyFoodsModelTests: XCTestCase {
         await m.load()
         XCTAssertEqual(query(of: 5)["sort"], "used")
         XCTAssertNil(query(of: 5)["q"])
-        XCTAssertEqual(MyFoodsModel.Filter.allCases.map(\.title), ["All", "Foods", "My edits", "Recipes", "Quick meals"])
+        XCTAssertEqual(MyFoodsModel.Filter.allCases.map(\.title), ["All", "Favorites", "Foods", "My edits", "Recipes", "Quick meals"])
         XCTAssertEqual(MyFoodsModel.Sort.allCases.map(\.title), ["Recent", "Most used", "A–Z"])
+    }
+
+    func testFavoritesFilterShowsEveryStarredFoodAToZ() async {
+        HTTPStub.requests = []
+        HTTPStub.handler = { req in
+            switch (req.httpMethod ?? "", req.url?.path() ?? "") {
+            case ("GET", "/api/foods/favorites"): return .json(200, MyFoodFixtures.list(MyFoodFixtures.food(2, "Oat bars"), FoodFixtures.banana))
+            case ("DELETE", _): return .json(200, #"{"refs":[]}"#)
+            default: return .json(404, #"{"error":"Not found"}"#)
+            }
+        }
+        let (m, _) = model()
+        m.filter = .favorites
+        await m.load()
+        XCTAssertEqual(m.foods.map(\.name), ["Banana", "Oat bars"], "a database food too")
+        await m.toggleFavorite(m.foods[1])
+        XCTAssertEqual(m.foods.map(\.name), ["Banana"], "taken off: gone from the list")
+        m.query = "oat"
+        await m.load()
+        XCTAssertEqual(m.foods.map(\.name), ["Oat bars"])
+        XCTAssertNil(m.message)
     }
 
     func testFoodsAndMyEditsSplitOverrides() async {

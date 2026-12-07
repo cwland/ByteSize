@@ -52,7 +52,7 @@ struct MyFoodsView: View {
                 if let empty = model.emptyText {
                     Text(empty).foregroundStyle(palette.color("subtle"))
                 }
-                ForEach(model.foods) { food in
+                ForEach(model.foods, id: \.ref) { food in // a favorite may be a database food: ids alone can clash
                     HStack {
                         Button { opened = food } label: {
                             HStack {
@@ -64,19 +64,20 @@ struct MyFoodsView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("myFood-\(food.id)")
                         // 2026-12-01: + adds its usual amount to the meal of the moment; tapping the row still opens it
-                        if food.isLoggable {
-                            QuickAddButton(name: food.name) {
-                                guard await model.quickLog(food) else { return false }
-                                Haptics.added(meal: model.meal)
-                                return true
-                            }
+                        FavoriteButton(name: food.name, isOn: model.favoriteFoods.isOn(food)) { await model.toggleFavorite(food) }
+                        QuickAddButton(name: food.name) {
+                            guard await model.quickLog(food) else { return false }
+                            Haptics.added(meal: model.meal)
+                            return true
                         }
                     }
                         // R2: tapping still logs; swipe for Delete
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) { deleting = food } label: { Label("Delete", systemImage: "trash") }
-                            Button { editing = .edit(food) } label: { Label("Edit", systemImage: "pencil") }
-                                .tint(palette.color("primary"))
+                            if food.kind == "user_food" { // a starred database food isn't theirs to change
+                                Button(role: .destructive) { deleting = food } label: { Label("Delete", systemImage: "trash") }
+                                Button { editing = .edit(food) } label: { Label("Edit", systemImage: "pencil") }
+                                    .tint(palette.color("primary"))
+                            }
                         }
                 }
             }
@@ -86,7 +87,7 @@ struct MyFoodsView: View {
         .background(palette.color("page"))
         .onChange(of: model.query) { Task { await model.queryChanged() } }
         .refreshable { await model.load() }
-        .task { if !model.loaded { await model.load() } }
+        .task { await model.load() } // each time it opens: a star may have changed in Track Food
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 // R2: New food / New recipe / New quick meal, as the website's buttons
@@ -172,6 +173,7 @@ extension MyFoodsModel.Filter: Identifiable {
     public var id: String {
         switch self {
         case .all: "all"
+        case .favorites: "favorites"
         case .foods: "foods"
         case .edits: "edits"
         case .recipes: "recipes"

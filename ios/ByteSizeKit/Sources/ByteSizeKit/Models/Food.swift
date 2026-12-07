@@ -34,8 +34,9 @@ public struct Food: Codable, Identifiable, Hashable, Sendable {
     }
 
     public var ref: String { "\(kind):\(id)" }
-    /// A quick meal is logged item by item (My Foods); everything else, RecipeHub recipes included, logs here.
-    public var isLoggable: Bool { foodKind != "quick_meal" }
+    /// A quick meal has no amount screen (its + logs the whole meal, its row opens its foods); everything else, RecipeHub recipes included, logs here.
+    public var isLoggable: Bool { !isQuickMeal }
+    public var isQuickMeal: Bool { foodKind == "quick_meal" }
     public var isCulury: Bool { kind == "culury" }
     public var calories: Double { nutrients["calories"] }
 }

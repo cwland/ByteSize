@@ -7,11 +7,12 @@ import Observation
 @Observable
 public final class MyFoodsModel {
     public enum Filter: CaseIterable, Sendable {
-        case all, foods, edits, recipes, meals
+        case all, favorites, foods, edits, recipes, meals
 
         public var title: String {
             switch self {
             case .all: "All"
+            case .favorites: "Favorites"
             case .foods: "Foods"
             case .edits: "My edits"
             case .recipes: "Recipes"
@@ -22,7 +23,7 @@ public final class MyFoodsModel {
         /// The server has no "corrections" kind: My edits asks for foods and keeps the overrides.
         var serverKind: String {
             switch self {
-            case .all: "all"
+            case .all, .favorites: "all"
             case .foods, .edits: "foods"
             case .recipes: "recipes"
             case .meals: "meals"
@@ -58,6 +59,8 @@ public final class MyFoodsModel {
     public var sort: Sort = .recent
     public private(set) var foods: [Food] = []
     public private(set) var loaded = false
+    /// The stars, and the Favorites filter (every starred food, database foods too).
+    public let favoriteFoods: FavoriteFoods
     public private(set) var message: String?
     /// "Removed", "Hidden (it's in use)" or "Saved": the last change made here.
     public private(set) var notice: String?
@@ -72,13 +75,15 @@ public final class MyFoodsModel {
     public init(api: APIClient, dayStore: DayStore, now: @escaping () -> Date = Date.init) {
         self.api = api
         self.dayStore = dayStore
+        favoriteFoods = FavoriteFoods(api: api)
         self.now = now
     }
 
     /// What to say when the list is empty (nil when it isn't).
     public var emptyText: String? {
         guard loaded, foods.isEmpty else { return nil }
-        return query.trimmingCharacters(in: .whitespaces).isEmpty && filter == .all ? Self.noFoods : Self.noMatches
+        guard query.trimmingCharacters(in: .whitespaces).isEmpty else { return Self.noMatches }
+        return filter == .all ? Self.noFoods : filter == .favorites ? FavoriteFoods.none : Self.noMatches
     }
 
     public func load() async {
@@ -86,8 +91,20 @@ public final class MyFoodsModel {
         let mine = loadNumber
         let filter = filter
         do {
+            if filter == .favorites {
+                let list = try await api.send(FoodAPI.favorites())
+                guard mine == loadNumber else { return }
+                favoriteFoods.show(list.foods)
+                showFavorites()
+                message = nil
+                loaded = true
+                return
+            }
+            async let starred = try? api.send(FoodAPI.favorites())
             let list = try await api.send(MyFoodsAPI.list(q: query.trimmingCharacters(in: .whitespaces), kind: filter.serverKind, sort: sort.rawValue))
+            let stars = await starred
             guard mine == loadNumber else { return } // a newer search took over
+            if let stars { favoriteFoods.show(stars.foods) }
             foods = list.foods.filter(filter.keeps)
             message = nil
         } catch {
@@ -95,6 +112,18 @@ public final class MyFoodsModel {
             message = (error as? APIError)?.message ?? error.localizedDescription
         }
         loaded = true
+    }
+
+    /// The Favorites filter: the starred foods the search matches, A–Z.
+    private func showFavorites() {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        foods = favoriteFoods.foods.filter { q.isEmpty || "\($0.name) \($0.brand ?? "")".localizedCaseInsensitiveContains(q) }
+    }
+
+    /// The star on a row; in the Favorites filter, one taken off leaves the list.
+    public func toggleFavorite(_ food: Food) async {
+        message = await favoriteFoods.toggle(food)
+        if filter == .favorites { showFavorites() }
     }
 
     /// Typing in search: wait a moment, then search unless more was typed.
@@ -109,12 +138,16 @@ public final class MyFoodsModel {
     /// A quick meal's items, ready to log to the day being looked at.
     public func quickMeal(_ food: Food) -> QuickMealModel { QuickMealModel(api: api, dayStore: dayStore, food: food, meal: meal) }
 
-    /// The + on a row (2026-12-01): its starting amount (last logged, else a serving) to the meal of the moment.
+    /// The + on a row (2026-12-01): its starting amount (last logged, else a serving) to the meal of the moment; a quick
+    /// meal, all of its foods.
     public func quickLog(_ food: Food) async -> Bool {
-        guard food.isLoggable else { return false }
         let last = food.startingAmount
         do {
-            _ = try await api.send(FoodAPI.log(food: food, day: dayStore.selected, meal: meal, servingIndex: last.servingIndex, unit: AmountUnit(rawValue: last.unit) ?? .serving, quantity: last.quantity * last.fraction))
+            if food.isQuickMeal {
+                _ = try await api.send(MyFoodsAPI.logMeal(foodId: food.id, day: dayStore.selected, meal: meal))
+            } else {
+                _ = try await api.send(FoodAPI.log(food: food, day: dayStore.selected, meal: meal, servingIndex: last.servingIndex, unit: AmountUnit(rawValue: last.unit) ?? .serving, quantity: last.quantity * last.fraction))
+            }
             message = nil
             await dayStore.reload()
             return true

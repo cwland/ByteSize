@@ -50,6 +50,31 @@ describe("My Foods", () => {
     await waitFor(() => expect(listPaths(server).at(-1)).toBe("/api/my-foods?kind=all&sort=az&q=chi"));
   });
 
+  it("the Favorites filter shows every starred food A–Z, database foods too; the star takes one off", async () => {
+    const prunes = { ...shake, kind: "cache", id: 42, name: "Prunes", source: "usda" };
+    let favs: object[] = [prunes, chili];
+    const server = show({
+      "GET /api/foods/favorites": () => ({ foods: favs }),
+      "DELETE /api/foods/favorites/:kind/:id": () => ((favs = [chili]), { refs: [] }),
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Favorites 2" }));
+    const list = screen.getByRole("list", { name: "My foods" });
+    expect(within(list).getAllByRole("listitem").map((r) => within(r).getByRole("button", { name: /from favorites$/ }).getAttribute("aria-label"))).toEqual(["Remove Chili from favorites", "Remove Prunes from favorites"]);
+    expect(within(list).queryByRole("button", { name: "Delete Prunes" })).not.toBeInTheDocument(); // not theirs to delete
+    expect(screen.queryByRole("combobox", { name: "Sort" })).not.toBeInTheDocument(); // always A–Z
+    await user.click(within(list).getByRole("button", { name: "Remove Prunes from favorites" }));
+    expect(await screen.findByRole("button", { name: "Favorites 1" })).toBeInTheDocument();
+    expect(server.writes().map((w) => w.path)).toEqual(["/api/foods/favorites/cache/42"]);
+  });
+
+  it("stars one of my foods from the list", async () => {
+    const server = show({ "GET /api/foods/favorites": () => ({ foods: [] }), "PUT /api/foods/favorites": () => ({ refs: [] }) });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Add Chili to favorites" }));
+    expect(await screen.findByRole("button", { name: "Remove Chili from favorites" })).toBeInTheDocument();
+    expect(server.writes()[0].body).toEqual({ food: { kind: "user_food", id: chili.id } });
+  });
+
   it("the Sort dropdown offers Recent, Most used and A–Z", async () => {
     show();
     await screen.findByRole("list", { name: "My foods" });
@@ -69,7 +94,7 @@ describe("My Foods", () => {
     await screen.findByRole("list", { name: "My foods" });
     const group = screen.getByRole("group", { name: "Show" });
     const names = () => within(group).getAllByRole("button").map((b) => b.textContent);
-    expect(names()).toEqual(["All 3", "Foods 1", "Recipes 1", "Meals 1"]);
+    expect(names()).toEqual(["All 3", "Favorites 0", "Foods 1", "Recipes 1", "Meals 1"]);
     expect(screen.getByRole("button", { name: "All 3" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "Meals 1" }));
@@ -78,7 +103,7 @@ describe("My Foods", () => {
     expect(within(screen.getByRole("list", { name: "My foods" })).getAllByRole("listitem")).toHaveLength(1);
 
     await user.type(screen.getByRole("searchbox", { name: "Search my foods" }), "chi");
-    await waitFor(() => expect(names()).toEqual(["All 1", "Foods 0", "Recipes 1", "Meals 0"]));
+    await waitFor(() => expect(names()).toEqual(["All 1", "Favorites 0", "Foods 0", "Recipes 1", "Meals 0"]));
     expect(screen.getByText("Nothing here matches.")).toBeInTheDocument(); // Meals is still the chosen pill
     await user.click(screen.getByRole("button", { name: "Recipes 1" }));
     expect(within(screen.getByRole("list", { name: "My foods" })).getAllByRole("listitem")).toHaveLength(1);

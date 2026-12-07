@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Plus, Utensils } from "lucide-react";
+import { Check, Plus, Star, Utensils } from "lucide-react";
 import type { FoodKind, Nutrients } from "../../types";
 import Pills from "./Pills";
 import FoodPic from "./FoodPic";
@@ -75,6 +75,15 @@ export function QuickAddButton({ label, added, onClick }: { label: string; added
   );
 }
 
+// On or off with one click (the same favorites as the iPhone app)
+export function FavoriteButton({ name, on, onClick }: { name: string; on: boolean; onClick: () => void }) {
+  return (
+    <IconButton label={on ? `Remove ${name} from favorites` : `Add ${name} to favorites`} aria-pressed={on} onClick={onClick} className="flex size-11 shrink-0 items-center justify-center rounded-full text-subtle hover:bg-strong hover:text-ink">
+      <Star aria-hidden="true" className={`size-5 ${on ? "fill-warning text-warning" : ""}`} />
+    </IconButton>
+  );
+}
+
 // A food to add: icon, name, amount, pills; tap to open it, + to log it as shown
 export default function FoodRow({
   name,
@@ -89,6 +98,7 @@ export default function FoodRow({
   onQuickAdd,
   busy = false,
   note,
+  favorite,
 }: {
   name: string;
   icon: string;
@@ -98,16 +108,17 @@ export default function FoodRow({
   restaurant?: boolean;
   tag?: string | null;
   nutrients: Nutrients;
-  onOpen: () => void;
+  onOpen?: () => void; // none: nothing to open (yesterday's estimate has no food behind it)
   onQuickAdd: () => Promise<void>;
   busy?: boolean; // being opened (a RecipeHub recipe loading): disabled, "Opening…" for the amount
+  favorite?: { on: boolean; toggle: () => void }; // none: can't be starred
   note?: ReactNode; // under the row (a kept copy's "Saved copy from …" with its own button)
 }) {
   const quick = useQuickAdd(onQuickAdd);
   return (
     <li className="rounded-2xl bg-pressed">
       <div className="flex items-center gap-2 p-2">
-        <button type="button" onClick={onOpen} disabled={busy} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 text-left disabled:opacity-60">
+        <button type="button" onClick={onOpen} disabled={busy || !onOpen} className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 text-left ${busy ? "opacity-60" : ""}`}>
           <FoodPic icon={icon} imageUrl={imageUrl} />
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-1.5">
@@ -123,6 +134,7 @@ export default function FoodRow({
             </span>
           </span>
         </button>
+        {favorite && <FavoriteButton name={name} on={favorite.on} onClick={favorite.toggle} />}
         <QuickAddButton label={`Quick add ${name}`} added={quick.added} onClick={quick.run} />
       </div>
       {note && <div className="-mt-1 px-4 pb-2">{note}</div>}

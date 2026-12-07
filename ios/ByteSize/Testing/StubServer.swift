@@ -349,7 +349,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                 let base = String(Self.myFoodJSON(StubData.seedFoods[3]).dropLast())
                 return (200, #"{"food":\#(base),"notes":null,"items":[\#(items.joined(separator: ","))],"recipeServings":null,"servingGrams":null}}"#)
             case ("POST", "/api/log/meal"):
-                let sent = body["items"] as? [[String: Any]] ?? []
+                // no items sent: the whole meal as saved
+                let sent = body["items"] as? [[String: Any]] ?? Self.breakfastItems.enumerated().map { ["food": ["id": 300 + $0.offset], "quantity": $0.element.quantity] }
                 var out: [[String: Any]] = []
                 for item in sent {
                     let id = ((item["food"] as? [String: Any])?["id"] as? Int ?? 300) - 300

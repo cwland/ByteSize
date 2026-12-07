@@ -39,6 +39,7 @@ export type FoodResult = {
   savedAt?: string | null; // a kept copy of an outside food: when it was fetched ("Saved copy from …"); null: fetched just now
   start?: Start; // where its amount starts: the package serving, written its own way (2 | tbsp, 15 | g, 1 | slice)
   restaurant?: boolean; // its brand is a restaurant (the chain list, the person's own say, or a menu item)
+  baseCacheId?: number; // a correction: the database food it corrects
 };
 export type Start = { servingIndex: number; unit: Unit; quantity: number };
 // POST /api/photos/analyze (multipart: images 1–2, mode). A barcode found in the photo is looked up

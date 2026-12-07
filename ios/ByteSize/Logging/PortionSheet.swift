@@ -129,7 +129,7 @@ struct PortionSheet: View {
                 if let bookmark {
                     ToolbarItem(placement: .primaryAction) {
                         Button { Task { await bookmark.toggle() } } label: {
-                            Image(systemName: bookmark.isOn ? "bookmark.fill" : "bookmark")
+                            Image(systemName: bookmark.isOn ? "star.fill" : "star")
                         }
                         .accessibilityLabel(bookmark.isOn ? "Remove from Favorites" : "Add to Favorites")
                         .accessibilityIdentifier("bookmark")
@@ -257,8 +257,7 @@ struct FoodRow: View {
         brand = food.brand
         restaurant = food.isRestaurant
         let serving = food.servings.first?.label ?? "serving"
-        detail = !food.isLoggable ? "Log quick meals from My Foods"
-            : food.isCulury && food.nutrients.values.isEmpty ? "RecipeHub recipe · \(serving)"
+        detail = food.isCulury && food.nutrients.values.isEmpty ? "RecipeHub recipe · \(serving)"
             : "≈ " + PortionModel.rowDetail(food)
     }
 }

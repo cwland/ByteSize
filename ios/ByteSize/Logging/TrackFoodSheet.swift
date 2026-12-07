@@ -1,8 +1,9 @@
 import ByteSizeKit
 import SwiftUI
 
-/// Track Food: type to search (or a barcode's digits). With the field empty (L2, SPEC-10): Same as yesterday,
-/// Favorites and Recently tracked for the meal, each with a + that logs it at once; tapping a row opens the wheels.
+/// Track Food: type to search (or a barcode's digits). With the field empty: the Recents (Same as
+/// yesterday, Recently tracked), Favorites and Quick meals tabs, each food with a star and a + that logs it at once;
+/// tapping a row opens the wheels.
 struct TrackFoodSheet: View {
     @Bindable var model: TrackFoodModel
     /// The source chips and the Sources row (open or closed), remembered for this sign-in.
@@ -31,11 +32,23 @@ struct TrackFoodSheet: View {
                 if let message = model.message {
                     Text(message).foregroundStyle(palette.color("error")).accessibilityIdentifier("trackMessage")
                 }
-                yesterdaySection
-                foodSection("Favorites", model.favorites, quick: true)
-                foodSection("Recently tracked", model.recent, quick: true)
-                if model.yesterday.isEmpty, model.favorites.isEmpty, model.recent.isEmpty {
-                    Text("Foods you log show up here.").foregroundStyle(palette.color("subtle"))
+                Section {
+                    FoodTabs(tab: $model.tab)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+                switch model.tab {
+                case .recents:
+                    yesterdaySection
+                    foodSection("Recently tracked", model.recent, quick: true)
+                    if model.yesterday.isEmpty, model.recent.isEmpty { emptyRow("Foods you log show up here.") }
+                case .favorites:
+                    foodSection("Favorites", model.favorites, quick: true)
+                    if model.favorites.isEmpty { emptyRow(FavoriteFoods.none) }
+                case .meals:
+                    foodSection("Quick meals", model.quickMeals ?? [], quick: true)
+                    if model.quickMeals?.isEmpty == true { emptyRow("No quick meals yet. Make one in My Foods.") }
                 }
             } else {
                 if model.searching { HStack { Spacer(); ProgressView(); Spacer() } }
@@ -80,6 +93,7 @@ struct TrackFoodSheet: View {
             await model.search()
         }
         .onChange(of: model.meal) { Task { await model.load() } }
+        .task(id: model.tab) { if model.tab == .meals { await model.loadQuickMeals() } }
         .onChange(of: picked) { _, now in
             if now == nil { refocusAfterALog() }
             if now != nil {
@@ -97,11 +111,15 @@ struct TrackFoodSheet: View {
         .onChange(of: estimate.meal) { _, meal in if hub != nil { model.meal = meal } }
         // Pushed, not a sheet: iOS won't open a sheet over an active search
         .navigationDestination(item: $picked) { food in
-            // SPEC-16: after logging, back to an empty search for the next food (Close leaves)
-            FoodPortionView(food: food, meal: model.meal, pushed: true, message: model.message, favorites: model) { food, portion in
-                let ok = await model.log(food, portion: portion)
-                if ok { justLogged = true }
-                return ok
+            if food.isQuickMeal {
+                QuickMealView(model: model.quickMeal(food))
+            } else {
+                // SPEC-16: after logging, back to an empty search for the next food (Close leaves)
+                FoodPortionView(food: food, meal: model.meal, pushed: true, message: model.message, favorites: model) { food, portion in
+                    let ok = await model.log(food, portion: portion)
+                    if ok { justLogged = true }
+                    return ok
+                }
             }
         }
     }
@@ -285,6 +303,7 @@ struct TrackFoodSheet: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("food-\(item.entry.name)")
+                        if let food = item.food { star(food) }
                         quickAdd(item.entry.name) { await model.copyYesterday(item) }
                     }
                     .contextMenu {
@@ -325,22 +344,30 @@ struct TrackFoodSheet: View {
         }
     }
 
+    private func emptyRow(_ text: String) -> some View {
+        Text(text).foregroundStyle(palette.color("subtle"))
+    }
+
+    @ViewBuilder
+    private func star(_ food: Food) -> some View {
+        if FavoriteFoods.canStar(food) {
+            FavoriteButton(name: food.name, isOn: model.isFavorite(food)) { await model.toggleFavorite(food) }
+        }
+    }
+
     @ViewBuilder
     private func foodSection(_ title: String, _ foods: [Food], quick: Bool = false) -> some View {
         if !foods.isEmpty {
             Section(title) {
                 ForEach(foods, id: \.ref) { food in
                     HStack {
-                        Button {
-                            guard food.isLoggable else { return }
-                            open(food)
-                        } label: {
+                        Button { open(food) } label: {
                             FoodRow(food: food)
                         }
                         .buttonStyle(.plain)
-                        .disabled(!food.isLoggable)
                         .accessibilityIdentifier("food-\(food.name)")
-                        if quick, food.isLoggable {
+                        star(food)
+                        if quick {
                             // A RecipeHub recipe with no nutrition yet opens instead: it needs an estimate, or to be tracked as unknown
                             quickAdd(food.name) {
                                 if food.isCulury, food.nutrients.values.isEmpty { open(food); return false }

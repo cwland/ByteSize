@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { ApiError, api } from "../../api";
 import { formatAmount } from "../../amounts";
+import { byName, canStar, useFavorites, type Favorite } from "../../favorites";
 import { notifyDayChanged } from "../../day";
 import { MEALS, MEAL_NAMES } from "../../meals";
 import { addDays, dayLabel, todayIn } from "../../selectedDay";
@@ -40,7 +41,7 @@ import FoodForm, {
   type FoodFormMode,
 } from "./FoodForm";
 import FoodDetail, { nutrientsFor, startingPortion } from "./FoodDetail";
-import FoodRow, { QuickAddButton, tagOf, useQuickAdd } from "./FoodRow";
+import FoodRow, { tagOf, useQuickAdd } from "./FoodRow";
 import { SavedCopyNote } from "./SavedCopy";
 import { TrackMeal } from "../myfoods/QuickMealEditor";
 import Pills from "./Pills";
@@ -137,56 +138,74 @@ const barcodeDigits = (q: string) => {
 const amountOf = (servings: FoodResult["servings"], p: Portion) =>
   formatAmount(servings, p.servingIndex, p.unit, p.quantity, p.fraction);
 
-// Totals of several entries; a nutrient one of them doesn't say adds as 0 (§31)
-function totalOf(entries: LogEntry[]): Nutrients {
-  const out: Nutrients = {};
-  for (const k of ["calories", "protein_g", "fiber_g"] as const)
-    out[k] = entries.reduce((s, e) => s + (e.nutrients[k] ?? 0), 0);
-  return out;
-}
-
-// "Same as yesterday?": yesterday's entries of this meal, one + copies them all into this day and meal
+// "Same as yesterday?": yesterday's entries of this meal, each with its own +; Add all copies them all
 function SameAsYesterday({
-  entries,
-  onAdd,
+  meal,
+  children,
+  onAddAll,
 }: {
-  entries: LogEntry[];
-  onAdd: () => Promise<void>;
+  meal: Meal;
+  children: ReactNode;
+  onAddAll: () => Promise<void>;
 }) {
-  const quick = useQuickAdd(onAdd);
+  const quick = useQuickAdd(onAddAll);
   return (
     <section aria-labelledby="same-as-yesterday" className="mt-4">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <h3
+          id="same-as-yesterday"
+          className="text-xs font-bold tracking-wide text-muted uppercase"
+        >
+          Same as yesterday?
+        </h3>
+        <button
+          type="button"
+          aria-label={`Add all of yesterday's ${MEAL_NAMES[meal]}`}
+          onClick={quick.run}
+          className="rounded-full px-2 py-1 text-sm font-semibold text-link hover:bg-pressed"
+        >
+          {quick.added ? "Added" : "Add all"}
+        </button>
+      </div>
+      <ul className="mt-1 flex flex-col gap-2">{children}</ul>
+      {quick.error && (
+        <p
+          role="alert"
+          className="mt-2 rounded-xl bg-error-subtle px-3 py-1.5 text-sm text-error"
+        >
+          {quick.error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+// What shows before a search: Recents (Same as yesterday, Recently tracked), Favorites or Quick meals
+type Tab = "recents" | "favorites" | "meals";
+const TABS: { value: Tab; label: string }[] = [
+  { value: "recents", label: "Recents" },
+  { value: "favorites", label: "Favorites" },
+  { value: "meals", label: "Quick meals" },
+];
+
+function FoodSection({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="mt-4">
       <h3
-        id="same-as-yesterday"
+        id={id}
         className="px-1 text-xs font-bold tracking-wide text-muted uppercase"
       >
-        Same as yesterday?
+        {title}
       </h3>
-      <div className="mt-2 rounded-2xl bg-pressed p-3">
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="line-clamp-3 font-semibold">
-              {entries.map((e) => e.name).join(", ")}
-            </p>
-            <div className="mt-1.5">
-              <Pills n={totalOf(entries)} />
-            </div>
-          </div>
-          <QuickAddButton
-            label="Quick add same as yesterday"
-            added={quick.added}
-            onClick={quick.run}
-          />
-        </div>
-        {quick.error && (
-          <p
-            role="alert"
-            className="mt-2 rounded-xl bg-error-subtle px-3 py-1.5 text-sm text-error"
-          >
-            {quick.error}
-          </p>
-        )}
-      </div>
+      <ul className="mt-2 flex flex-col gap-2">{children}</ul>
     </section>
   );
 }
@@ -384,8 +403,13 @@ export default function AddFoodSheet({
   const [found, setFound] = useState<Found | null>(null);
   const [recent, setRecent] = useState<RecentFood[]>([]);
   const [yesterday, setYesterday] = useState<LogEntry[]>([]);
+  // The foods behind yesterday's entries, so a row can be opened or starred
+  const [yesterdayFoods, setYesterdayFoods] = useState<RecentFood[]>([]);
+  const [tab, setTab] = useState<Tab>("recents");
+  const [meals, setMeals] = useState<FoodResult[] | null>(null); // quick meals, asked for when their tab opens
   const [describe, setDescribe] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
+  const favorites = useFavorites((e) => setMsg(errorMsg(e)));
   const [attempt, setAttempt] = useState(0); // "Try again" re-runs the lookup
   const [culury, setCulury] = useState(false); // on and linked: the Meal plan button shows
   const [opening, setOpening] = useState<number | null>(null); // the RecipeHub recipe a row is opening
@@ -429,6 +453,29 @@ export default function AddFoodSheet({
     );
     return () => void (live = false);
   }, [day]);
+
+  useEffect(() => {
+    let live = true;
+    setYesterdayFoods([]);
+    api<{ foods: RecentFood[] }>(
+      "GET",
+      `/api/foods/same-as-yesterday?day=${day}&meal=${meal}`,
+    ).then(
+      (r) => live && setYesterdayFoods(r.foods),
+      () => {},
+    );
+    return () => void (live = false);
+  }, [day, meal]);
+
+  useEffect(() => {
+    if (tab !== "meals") return;
+    let live = true;
+    api<{ foods: FoodResult[] }>("GET", "/api/my-foods?kind=meals&sort=az").then(
+      (r) => live && setMeals(r.foods),
+      (e) => live && setMsg(errorMsg(e)),
+    );
+    return () => void (live = false);
+  }, [tab]);
 
   useEffect(() => {
     if (barcodeOpen) codeRef.current?.focus();
@@ -985,6 +1032,10 @@ export default function AddFoodSheet({
   // saved: the row is from Recently tracked. A RecipeHub row with no nutrition opens on + too (to offer the estimate).
   // A found food (search or barcode) that is a kept copy says so, with Check for changes.
   const culuryRow = (f: FoodResult) => f.kind === "culury";
+  const starOf = (f: Favorite) =>
+    canStar(f)
+      ? { on: favorites.isOn(f), toggle: () => favorites.toggle(f) }
+      : undefined;
   // chosen: also remember this food for a barcode the sources disagreed on (the next scan opens it straight away)
   const row = (
     f: FoodResult,
@@ -1016,9 +1067,46 @@ export default function AddFoodSheet({
           : log(f, p);
       }}
       note={saved ? undefined : <SavedCopyNote food={f} onChecked={checked} />}
+      favorite={starOf(f)}
     />
   );
-  const sameMeal = yesterday.filter((e) => e.meal === meal);
+  const sameMeal = byName(yesterday.filter((e) => e.meal === meal));
+  // Yesterday's entry exactly as it was logged; opens its food at that amount
+  const yesterdayRow = (e: LogEntry) => {
+    const food = yesterdayFoods.find(
+      (f) =>
+        `${f.kind}:${f.id}` === e.sourceRef ||
+        (f.baseCacheId && `cache:${f.baseCacheId}` === e.sourceRef),
+    );
+    return (
+      <FoodRow
+        key={e.id}
+        name={e.name}
+        icon={e.icon}
+        imageUrl={e.imageUrl}
+        amount={formatAmount(
+          e.servings,
+          e.servingIndex,
+          e.unit,
+          e.quantity,
+          e.fraction,
+        )}
+        brand={e.brand}
+        restaurant={e.restaurant}
+        nutrients={e.nutrients}
+        busy={food?.kind === "culury" && opening === food.id}
+        onOpen={
+          food &&
+          (() =>
+            food.kind === "culury"
+              ? void openRow(food, food).catch((err) => setMsg(errorMsg(err)))
+              : pick(food, food.last))
+        }
+        onQuickAdd={() => copyYesterday([e])}
+        favorite={food && starOf(food)}
+      />
+    );
+  };
 
   return (
     <Sheet
@@ -1142,26 +1230,60 @@ export default function AddFoodSheet({
     >
       {!found && (
         <>
-          {sameMeal.length > 0 && (
+          <div
+            role="group"
+            aria-label="Show"
+            className="mt-3 flex border-b border-line"
+          >
+            {TABS.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                aria-pressed={tab === t.value}
+                onClick={() => setTab(t.value)}
+                className={`-mb-px min-h-11 flex-1 border-b-2 px-2 text-sm font-semibold ${tab === t.value ? "border-brand text-ink" : "border-transparent text-subtle hover:text-ink"}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {tab === "recents" && sameMeal.length > 0 && (
             <SameAsYesterday
               key={meal}
-              entries={sameMeal}
-              onAdd={() => copyYesterday(sameMeal)}
-            />
+              meal={meal}
+              onAddAll={() => copyYesterday(sameMeal)}
+            >
+              {sameMeal.map(yesterdayRow)}
+            </SameAsYesterday>
           )}
-          {recent.length > 0 && (
-            <section aria-labelledby="recently-tracked" className="mt-4">
-              <h3
-                id="recently-tracked"
-                className="px-1 text-xs font-bold tracking-wide text-muted uppercase"
-              >
-                Recently tracked
-              </h3>
-              <ul className="mt-2 flex flex-col gap-2">
-                {recent.map((f) => row(f, f.last, f))}
-              </ul>
-            </section>
+          {tab === "recents" && recent.length > 0 && (
+            <FoodSection id="recently-tracked" title="Recently tracked">
+              {byName(recent).map((f) => row(f, f.last, f))}
+            </FoodSection>
           )}
+          {tab === "favorites" &&
+            (favorites.foods.length > 0 ? (
+              <FoodSection id="favorite-foods" title="Favorites">
+                {byName(favorites.foods).map((f) =>
+                  row(f, f.last ?? startPortion(f)),
+                )}
+              </FoodSection>
+            ) : (
+              <p className="mt-4 px-2 text-subtle">
+                Tap the star on any food to keep it here.
+              </p>
+            ))}
+          {tab === "meals" &&
+            meals &&
+            (meals.length > 0 ? (
+              <FoodSection id="quick-meals" title="Quick meals">
+                {byName(meals).map((f) => row(f, startPortion(f)))}
+              </FoodSection>
+            ) : (
+              <p className="mt-4 px-2 text-subtle">
+                No quick meals yet. Make one in My Foods.
+              </p>
+            ))}
         </>
       )}
       {found?.kind === "barcode" &&

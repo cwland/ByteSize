@@ -5,8 +5,9 @@ import { myFoodsFrom, useHash } from "../../routes";
 import type { FoodResult } from "../../types";
 import FoodForm, { draftOf, emptyDraft } from "../log/FoodForm";
 import FoodPic from "../log/FoodPic";
-import { Tag, tagOf } from "../log/FoodRow";
+import { FavoriteButton, Tag, tagOf } from "../log/FoodRow";
 import { pillClass } from "../log/SourcePills";
+import { byName, useFavorites } from "../../favorites";
 import { useSession } from "../../session";
 import Pills from "../log/Pills";
 import { Confirm } from "../ui/Confirm";
@@ -17,12 +18,13 @@ import QuickMealEditor from "./QuickMealEditor";
 import RecipeEditor from "./RecipeEditor";
 import { IconButton } from "../ui/IconButton";
 
-type Kind = "all" | "foods" | "recipes" | "meals";
+type Kind = "all" | "favorites" | "foods" | "recipes" | "meals";
 type Sort = "recent" | "used" | "az";
 type View = { k: "list" } | { k: "food"; food?: FoodResult } | { k: "recipe"; id?: number } | { k: "meal"; id?: number };
 
 const KINDS: { value: Kind; label: string }[] = [
   { value: "all", label: "All" },
+  { value: "favorites", label: "Favorites" },
   { value: "foods", label: "Foods" },
   { value: "recipes", label: "Recipes" },
   { value: "meals", label: "Meals" },
@@ -33,7 +35,7 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: "az", label: "A–Z" },
 ];
 
-const kindOf = (f: FoodResult): Exclude<Kind, "all"> => (f.foodKind === "recipe" ? "recipes" : f.foodKind === "quick_meal" ? "meals" : "foods");
+const kindOf = (f: FoodResult): Exclude<Kind, "all" | "favorites"> => (f.foodKind === "recipe" ? "recipes" : f.foodKind === "quick_meal" ? "meals" : "foods");
 
 // The type and sort choices are remembered per person on this device. Junk or blocked storage means the defaults.
 const keyFor = (userId: number) => `bytesize.myFoods.${userId}`;
@@ -82,6 +84,11 @@ export default function MyFoodsPage() {
   const [reload, setReload] = useState(0);
   const [deleting, setDeleting] = useState<FoodResult | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
+  const favorites = useFavorites((e) => setMsg(errorMsg(e)));
+  const reloadFavorites = favorites.reload;
+  useEffect(() => {
+    if (reload) reloadFavorites(); // a food was edited or deleted
+  }, [reload, reloadFavorites]);
 
   useEffect(() => {
     if (view.k !== "list") return;
@@ -104,9 +111,12 @@ export default function MyFoodsPage() {
     };
   }, [view.k, sort, query, reload]);
 
-  const counts = { all: foods?.length ?? 0, foods: 0, recipes: 0, meals: 0 };
+  // Every starred food, A–Z: database foods too, not only the person's own
+  const words = query.trim().toLowerCase();
+  const starred = byName(favorites.foods.filter((f) => `${f.name} ${f.brand ?? ""}`.toLowerCase().includes(words)));
+  const counts = { all: foods?.length ?? 0, favorites: starred.length, foods: 0, recipes: 0, meals: 0 };
   for (const f of foods ?? []) counts[kindOf(f)]++;
-  const shown = foods && (kind === "all" ? foods : foods.filter((f) => kindOf(f) === kind));
+  const shown = kind === "favorites" ? starred : foods && (kind === "all" ? foods : foods.filter((f) => kindOf(f) === kind));
   const sortValue = sort ?? (query.trim() ? "match" : "recent");
 
   const toList = (text?: string) => {
@@ -139,7 +149,7 @@ export default function MyFoodsPage() {
       <div className="pt-2">
         <EditorHeader title={view.food ? "Edit food" : "New food"} onBack={() => toList()} />
         <div className="mt-4 rounded-2xl bg-container p-4">
-          <FoodForm mode={view.food ? { kind: "edit", id: view.food.id } : { kind: "create" }} draft={view.food ? draftOf(view.food) : emptyDraft()} fillRef={view.food ? { kind: "user_food", id: view.food.id } : undefined} onSaved={saved} />
+          <FoodForm mode={!view.food ? { kind: "create" } : view.food.kind === "cache" ? { kind: "override", cacheId: view.food.id } : { kind: "edit", id: view.food.id }} draft={view.food ? draftOf(view.food) : emptyDraft()} fillRef={view.food ? { kind: view.food.kind as "cache" | "user_food", id: view.food.id } : undefined} onSaved={saved} />
         </div>
       </div>
     );
@@ -198,7 +208,7 @@ export default function MyFoodsPage() {
             </button>
           ))}
         </div>
-        <label className="relative ml-auto inline-flex h-9 items-center gap-1 rounded-full border border-line bg-page pl-3 pr-8 text-sm text-subtle">
+        {kind !== "favorites" && <label className="relative ml-auto inline-flex h-9 items-center gap-1 rounded-full border border-line bg-page pl-3 pr-8 text-sm text-subtle">
           Sort:
           <select
             aria-label="Sort"
@@ -214,18 +224,18 @@ export default function MyFoodsPage() {
             ))}
           </select>
           <ChevronDown aria-hidden className="pointer-events-none absolute right-2.5 size-4 text-ink" />
-        </label>
+        </label>}
       </div>
 
       <Notice msg={msg} />
 
-      {shown && shown.length === 0 && <p className="mt-6 px-2 text-center text-subtle">{query.trim() ? "Nothing here matches." : "Nothing here yet. Foods, recipes and meals you make show up here."}</p>}
+      {shown && shown.length === 0 && <p className="mt-6 px-2 text-center text-subtle">{query.trim() ? "Nothing here matches." : kind === "favorites" ? "Tap the star on any food to keep it here." : "Nothing here yet. Foods, recipes and meals you make show up here."}</p>}
       {shown && shown.length > 0 && (
         <ul aria-label="My foods" className="mt-3 flex flex-col gap-2">
           {shown.map((f) => {
             const tag = tagOf(f.foodKind);
             return (
-              <li key={f.id} className="flex items-center gap-1 rounded-2xl bg-container p-2">
+              <li key={`${f.kind}${f.id}`} className="flex items-center gap-1 rounded-2xl bg-container p-2">
                 <button type="button" onClick={() => open(f)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 text-left hover:bg-pressed">
                   <FoodPic icon={f.icon} imageUrl={f.imageUrl} />
                   <span className="min-w-0 flex-1">
@@ -242,9 +252,10 @@ export default function MyFoodsPage() {
                     </span>
                   </span>
                 </button>
-                <IconButton label={`Delete ${f.name}`} onClick={() => setDeleting(f)} className="flex size-10 shrink-0 items-center justify-center rounded-full text-subtle hover:bg-pressed hover:text-error">
+                <FavoriteButton name={f.name} on={favorites.isOn(f)} onClick={() => favorites.toggle(f)} />
+                {f.kind === "user_food" && <IconButton label={`Delete ${f.name}`} onClick={() => setDeleting(f)} className="flex size-10 shrink-0 items-center justify-center rounded-full text-subtle hover:bg-pressed hover:text-error">
                   <Trash2 className="size-5" />
-                </IconButton>
+                </IconButton>}
               </li>
             );
           })}

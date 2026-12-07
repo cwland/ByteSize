@@ -126,8 +126,9 @@ public enum MyFoodsAPI {
     /// Deleted when never logged or used; otherwise archived (hidden) so the log stays as it is.
     public static func delete(id: Int) -> Endpoint<Archived> { Endpoint("DELETE", "/api/my-foods/\(id)") }
 
-    struct MealBody: Encodable { let foodId: Int; let day: String; let meal: String; let items: [MealItemBody] }
-    public static func logMeal(foodId: Int, day: String, meal: Meal, items: [MealItemBody]) -> Endpoint<EntriesResponse> {
+    struct MealBody: Encodable { let foodId: Int; let day: String; let meal: String; let items: [MealItemBody]? }
+    /// `items` nil: the whole meal as saved.
+    public static func logMeal(foodId: Int, day: String, meal: Meal, items: [MealItemBody]? = nil) -> Endpoint<EntriesResponse> {
         Endpoint("POST", "/api/log/meal", json: MealBody(foodId: foodId, day: day, meal: meal.rawValue, items: items))
     }
 }

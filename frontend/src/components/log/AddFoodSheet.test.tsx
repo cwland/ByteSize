@@ -634,22 +634,17 @@ describe("Add food, other trackers style", () => {
     const card = await within(sheet).findByRole("region", {
       name: "Same as yesterday?",
     });
-    expect(within(card).getByText("Toast, Egg")).toBeInTheDocument();
-    expect(within(card).getByText("230 cal")).toBeInTheDocument();
-    expect(within(card).getByText("12 g protein")).toBeInTheDocument();
-    expect(within(card).getByText("4 g fiber")).toBeInTheDocument();
+    expect(within(card).getByText("70 cal")).toBeInTheDocument(); // the egg's own row
     await user.click(
-      within(card).getByRole("button", { name: "Quick add same as yesterday" }),
+      within(card).getByRole("button", { name: "Add all of yesterday's Breakfast" }),
     );
     expect(server.writes()).toContainEqual(
       expect.objectContaining({
         path: "/api/log/move",
-        body: { ids: [7, 8], day: "2026-11-16", meal: "breakfast", copy: true },
+        body: { ids: [8, 7], day: "2026-11-16", meal: "breakfast", copy: true }, // Egg, Toast
       }),
     );
-    expect(
-      await within(card).findByRole("img", { name: "Added" }),
-    ).toBeInTheDocument();
+    expect(await within(card).findByText("Added")).toBeInTheDocument();
   });
 
   it("quick add logs the last portion and shows a check, then a plus again; two taps log twice", async () => {

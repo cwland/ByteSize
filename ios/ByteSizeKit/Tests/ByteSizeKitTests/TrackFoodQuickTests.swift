@@ -41,6 +41,8 @@ final class TrackFoodQuickTests: XCTestCase {
             case ("PUT", "/api/foods/favorites"): return favoritePut
             case ("DELETE", _) where path.hasPrefix("/api/foods/favorites/"): return .json(200, #"{"refs":[]}"#)
             case ("POST", "/api/log"): return .json(200, #"{"entry":\#(Self.entry(80, "2026-11-19", "lunch", "Prunes", sourceRef: "cache:42"))}"#)
+            case ("GET", "/api/my-foods"): return .json(200, MyFoodFixtures.list(MyFoodFixtures.food(91, "Usual lunch", kind: "quick_meal"), MyFoodFixtures.food(90, "Big breakfast", kind: "quick_meal")))
+            case ("POST", "/api/log/meal"): return .json(200, MyFoodFixtures.entries)
             case ("POST", "/api/log/move"): return .json(200, #"{"entries":[]}"#)
             default: return .json(404, #"{"error":"Not found"}"#)
             }
@@ -153,6 +155,30 @@ final class TrackFoodQuickTests: XCTestCase {
         serve()
         XCTAssertEqual(model(meal: .lunch).0.meal, .lunch)
         XCTAssertEqual(model(meal: nil).0.meal, .breakfast, "8 am without a meal: breakfast")
+    }
+
+    func testListsAreAToZAndOpenOnRecents() async {
+        serve(favorites: [Self.prunes, FoodFixtures.banana])
+        let (m, _) = model()
+        XCTAssertEqual(m.tab, .recents)
+        XCTAssertEqual(FoodTab.allCases.map(\.title), ["Recents", "Favorites", "Quick meals"])
+        await m.load()
+        XCTAssertEqual(m.favorites.map(\.name), ["Banana", "Prunes"])
+        XCTAssertNil(m.quickMeals, "asked for when their tab opens")
+        await m.loadQuickMeals()
+        XCTAssertEqual(m.quickMeals?.map(\.name), ["Big breakfast", "Usual lunch"])
+        XCTAssertEqual(requests("GET", "/api/my-foods").first?.request.url?.query(), "kind=meals&sort=az")
+    }
+
+    func testPlusOnAQuickMealLogsAllOfIt() async throws {
+        serve()
+        let (m, _) = model()
+        let ok = await m.quickLog(try food(MyFoodFixtures.food(90, "Big breakfast", kind: "quick_meal")))
+        XCTAssertTrue(ok)
+        let sent = try body(XCTUnwrap(requests("POST", "/api/log/meal").first))
+        XCTAssertEqual(sent["foodId"] as? Int, 90)
+        XCTAssertEqual(sent["meal"] as? String, "lunch")
+        XCTAssertNil(sent["items"], "as saved")
     }
 
     func testBookmarkAddsAndRemoves() async throws {

@@ -790,8 +790,29 @@ final class SmokeUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap() // Back to the search
         let clear = app.buttons["Clear search"]
         if clear.waitForExistence(timeout: 3) { clear.tap() }
-        XCTAssertTrue(label("Favorites").waitForExistence(timeout: 5))
+        let favorites = app.buttons["foodTab-favorites"]
+        XCTAssertTrue(favorites.waitForExistence(timeout: 5))
+        favorites.tap()
         XCTAssertTrue(app.buttons["quickAdd-Prunes"].waitForExistence(timeout: 5))
+        shot("17-favorites-tab")
+        app.buttons["star-Prunes"].tap() // one tap takes it off
+        XCTAssertTrue(waitUntil { !self.app.buttons["quickAdd-Prunes"].exists })
+    }
+
+    /// 2026-12-07: the Quick meals tab; + logs the whole meal.
+    func testQuickMealsTabLogsAWholeMeal() {
+        signedIn()
+        openDinnerFromTheFoodLog()
+        XCTAssertTrue(app.buttons["foodTab-recents"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["foodTab-recents"].isSelected, "opens on Recents")
+        app.buttons["foodTab-meals"].tap()
+        let plus = app.buttons["quickAdd-Usual breakfast"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 5))
+        shot("17-quick-meals-tab")
+        plus.tap()
+        XCTAssertTrue(added().waitForExistence(timeout: 5))
+        closeSheet()
+        XCTAssertTrue(reveal(app.staticTexts["Coffee"]).waitForExistence(timeout: 5))
     }
 
     func testAFailedQuickLogSaysSo() {
