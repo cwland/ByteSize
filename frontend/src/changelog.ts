@@ -15,6 +15,17 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.23.2",
+    date: "2026-12-07",
+    title: "Fairer weekly averages",
+    changed: [
+      "Calories vs last week and Calories by meal: averages use finished days, so a half-logged today no longer pulls them down.",
+      "The comparison with last week uses finished days you logged in both weeks.",
+      "Today isn't counted as under or in range until it's over. Going over counts right away.",
+    ],
+    fixed: ["Last week's average covers all of last week's logged days."],
+  },
+  {
     version: "0.23.1",
     date: "2026-12-06",
     title: "GLP-1 history in pages",

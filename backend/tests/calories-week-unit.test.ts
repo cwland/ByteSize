@@ -41,6 +41,9 @@ describe("compare", () => {
   it("compares the same days so far", () => {
     expect(compare(thisWeek, week([1620, 1880, 1950, 1540, 2240, 1720, 2310]), 4)).toEqual({ thisWeekToDate: 8120, lastWeekToDate: 9230, diff: -1110 });
   });
+  it("counts only the days logged in both weeks", () => {
+    expect(compare(week([2000, 1900, null]), week([null, 1500, 1800]), 2)).toEqual({ thisWeekToDate: 1900, lastWeekToDate: 1500, diff: 400 });
+  });
   it("has no difference when last week has nothing logged in that span", () => {
     expect(compare(thisWeek, week([null, null, null, null, null, 1720, 2310]), 4).diff).toBeNull();
   });

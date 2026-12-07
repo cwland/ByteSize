@@ -41,6 +41,20 @@ describe("Calories vs last week", () => {
     expect(within(c).getByText("1,110 less than last week by Friday")).toBeInTheDocument();
   });
 
+  it("has no comparison line while there's no finished day to compare (the first day of the week)", async () => {
+    const w = caloriesWeekJson();
+    show({ ...w, summary: { ...w.summary, diff: null } });
+    const c = await card();
+    expect(within(c).getByText("8,120")).toBeInTheDocument();
+    expect(within(c).queryByText("Nothing logged last week to compare")).not.toBeInTheDocument();
+  });
+
+  it("says so when last week has nothing logged", async () => {
+    const w = caloriesWeekJson();
+    show({ ...w, lastWeek: w.lastWeek.map((d) => ({ ...d, logged: false, total: 0 })), summary: { ...w.summary, diff: null, lastWeekAvg: null } });
+    expect(within(await card()).getByText("Nothing logged last week to compare")).toBeInTheDocument();
+  });
+
   it("counts the days under, in and over the range, and last week's average", async () => {
     show();
     const c = await card();

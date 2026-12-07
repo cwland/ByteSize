@@ -7,7 +7,7 @@ import { addDays, DAY, todayFor } from "../lib/days.js";
 import { weekStartOf } from "../lib/trends.js";
 import { calorieDays, weekStartFor } from "../lib/calorieDays.js";
 import type { Nutrients } from "../lib/nutrients.js";
-import { avgPerLogged, compare, shares, WEEK_MEALS, weekMealOf, type DayIn, type WeekMeal } from "../lib/caloriesWeek.js";
+import { avgPerLogged, compare, daysToAverage, shares, WEEK_MEALS, weekMealOf, type DayIn, type WeekMeal } from "../lib/caloriesWeek.js";
 import { targetsOn } from "./body-plans.js";
 
 // The weekly calorie widgets ("Calories vs last week", "Calories by meal"; 2026-12-04 design): the week holding the
@@ -28,7 +28,10 @@ export default async function caloriesWeekRoutes(app: FastifyInstance) {
     const weekStart = weekStartOf(day, ws);
     const weekEnd = addDays(weekStart, 6);
     const lastStart = addDays(weekStart, -7);
-    const compareThrough = weekEnd < today ? weekEnd : today;
+    const loadThrough = weekEnd < today ? weekEnd : today;
+    // Compared over finished days only: today is still being logged
+    const yesterday = addDays(today, -1);
+    const compareThrough = weekEnd < today ? weekEnd : yesterday;
     const through = Math.max(-1, Math.round((Date.parse(compareThrough) - Date.parse(weekStart)) / 86400000));
 
     // Food only (water entries aren't food); unknown calories count as 0
@@ -36,7 +39,7 @@ export default async function caloriesWeekRoutes(app: FastifyInstance) {
     const rows = await db
       .select({ day: logEntries.day, meal: logEntries.meal, nutrients: logEntries.nutrients })
       .from(logEntries)
-      .where(and(eq(logEntries.userId, userId), ne(logEntries.source, "water"), gte(logEntries.day, lastStart), lte(logEntries.day, compareThrough)));
+      .where(and(eq(logEntries.userId, userId), ne(logEntries.source, "water"), gte(logEntries.day, lastStart), lte(logEntries.day, loadThrough)));
     const byDay = new Map<string, Record<WeekMeal, number>>();
     for (const r of rows) {
       const m = byDay.get(r.day) ?? zeroMeals();
@@ -44,7 +47,7 @@ export default async function caloriesWeekRoutes(app: FastifyInstance) {
       byDay.set(r.day, m);
     }
     // Under / in / over as streaks and Weekly trends judge it (workout calories counted in)
-    const judged = await calorieDays(db, userId, lastStart, compareThrough, ws);
+    const judged = await calorieDays(db, userId, lastStart, loadThrough, ws);
     const judgedOn = new Map(judged.map((d) => [d.day, d]));
 
     const dayOf = (d: string) => {
@@ -62,7 +65,11 @@ export default async function caloriesWeekRoutes(app: FastifyInstance) {
     const loggedDays = thisWeek.filter((d) => d.logged).length;
     const mealTotals = zeroMeals();
     for (const d of thisWeek) for (const m of WEEK_MEALS) mealTotals[m] += d.byMeal[m];
-    const pct = shares(mealTotals);
+    // Averages and shares leave today out until it's finished (the totals don't)
+    const averaged = daysToAverage(thisWeek, today);
+    const averagedMeals = zeroMeals();
+    for (const d of averaged) for (const m of WEEK_MEALS) averagedMeals[m] += d.byMeal[m];
+    const pct = shares(averagedMeals);
     const cmp = compare(thisWeek as DayIn[], lastWeek as DayIn[], through);
     const targets = await targetsOn(db, userId, day);
 
@@ -76,14 +83,15 @@ export default async function caloriesWeekRoutes(app: FastifyInstance) {
       lastWeek: lastWeek.map(({ day: d, logged, total }) => ({ day: d, logged, total })),
       summary: {
         total: thisWeek.reduce((a, d) => a + d.total, 0),
-        avgPerLoggedDay: avgPerLogged(thisWeek as DayIn[]),
+        avgPerLoggedDay: avgPerLogged(averaged as DayIn[]),
         loggedDays,
         ...cmp,
-        daysUnder: thisWeek.filter((d) => d.status === "below").length,
-        daysInRange: thisWeek.filter((d) => d.status === "in").length,
+        // Today can still change from under or in range, but not from over
+        daysUnder: thisWeek.filter((d) => d.status === "below" && d.day < today).length,
+        daysInRange: thisWeek.filter((d) => d.status === "in" && d.day < today).length,
         daysOver: thisWeek.filter((d) => d.status === "above").length,
-        lastWeekAvg: avgPerLogged((lastWeek as DayIn[]).slice(0, through + 1)),
-        meals: WEEK_MEALS.map((meal) => ({ meal, total: mealTotals[meal], avgPerLoggedDay: loggedDays ? Math.round(mealTotals[meal] / loggedDays) : null, share: pct ? pct[meal] : null })),
+        lastWeekAvg: avgPerLogged(daysToAverage(lastWeek as DayIn[], today)),
+        meals: WEEK_MEALS.map((meal) => ({ meal, total: mealTotals[meal], avgPerLoggedDay: averaged.length ? Math.round(averagedMeals[meal] / averaged.length) : null, share: pct ? pct[meal] : null })),
       },
     };
   });

@@ -14,7 +14,10 @@ export const weekdayOf = (day: string) => {
   return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 };
 
-/** "1,110 less than last week by Friday" (the same days so far); "Nothing logged last week to compare". */
+/** The comparison line shows with a difference, or to say last week is empty; not while there's no finished day logged in both weeks. */
+export const hasCompareLine = (w: CaloriesWeek) => w.summary.diff !== null || !w.lastWeek.some((d) => d.logged);
+
+/** "1,110 less than last week by Friday" (the same finished days); "Nothing logged last week to compare". */
 export function compareText(w: CaloriesWeek): string {
   const { diff } = w.summary;
   const by = `by ${weekdayOf(w.compareThrough)}`;

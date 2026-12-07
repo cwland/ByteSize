@@ -19,17 +19,27 @@ export function shares(totals: Record<WeekMeal, number>): Record<WeekMeal, numbe
 
 export type DayIn = { day: string; logged: boolean; total: number; status: "below" | "in" | "above" | null };
 
+/**
+ * The logged days an average is taken over: finished ones, as a half-logged today would pull it down. With no finished
+ * day yet (the first day of the week), today so far.
+ */
+export function daysToAverage<T extends { day: string; logged: boolean }>(days: readonly T[], today: string): T[] {
+  const logged = days.filter((d) => d.logged);
+  const finished = logged.filter((d) => d.day < today);
+  return finished.length ? finished : logged;
+}
+
 /** Average over logged days only (rounded); null with none. */
 export function avgPerLogged(days: readonly DayIn[]): number | null {
   const logged = days.filter((d) => d.logged);
   return logged.length ? Math.round(logged.reduce((a, d) => a + d.total, 0) / logged.length) : null;
 }
 
-/** This week against last week over the same days (index 0..throughIndex); no difference when last week logged none of them. */
+/** This week against last week over the same days (index 0..throughIndex), counting only days logged in both; no difference when there are none. */
 export function compare(thisWeek: readonly DayIn[], lastWeek: readonly DayIn[], throughIndex: number) {
-  const span = (w: readonly DayIn[]) => w.slice(0, throughIndex + 1);
-  const sum = (w: readonly DayIn[]) => span(w).reduce((a, d) => a + (d.logged ? d.total : 0), 0);
+  const both = thisWeek.map((_, i) => i).filter((i) => i <= throughIndex && thisWeek[i].logged && lastWeek[i].logged);
+  const sum = (w: readonly DayIn[]) => both.reduce((a, i) => a + w[i].total, 0);
   const thisWeekToDate = sum(thisWeek);
   const lastWeekToDate = sum(lastWeek);
-  return { thisWeekToDate, lastWeekToDate, diff: span(lastWeek).some((d) => d.logged) ? thisWeekToDate - lastWeekToDate : null };
+  return { thisWeekToDate, lastWeekToDate, diff: both.length ? thisWeekToDate - lastWeekToDate : null };
 }

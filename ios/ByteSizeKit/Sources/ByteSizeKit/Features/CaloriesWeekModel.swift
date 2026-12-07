@@ -47,7 +47,11 @@ public final class CaloriesWeekModel {
     }
 }
 
-/// "1,110 less than last week by Friday" (the same days so far); "Nothing logged last week to compare".
+/// The comparison line shows with a difference, or to say last week is empty; not while there's no finished day logged
+/// in both weeks (the first day of the week). The same rule as the web app.
+public func hasCompareLine(_ w: CaloriesWeek) -> Bool { w.summary.diff != nil || !w.lastWeek.contains { $0.logged } }
+
+/// "1,110 less than last week by Friday" (the same finished days); "Nothing logged last week to compare".
 /// The same words as the web app (frontend/src/caloriesWeek.ts).
 public func compareText(_ w: CaloriesWeek) -> String {
     guard let diff = w.summary.diff else { return "Nothing logged last week to compare" }

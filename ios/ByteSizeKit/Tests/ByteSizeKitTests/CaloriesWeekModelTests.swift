@@ -58,6 +58,15 @@ final class CaloriesWeekModelTests: XCTestCase {
         XCTAssertEqual(compareText(w.with(diff: nil)), "Nothing logged last week to compare")
     }
 
+    func testCompareLineHidesUntilThereIsAFinishedDayToCompare() throws {
+        let w = try JSONDecoder().decode(CaloriesWeek.self, from: Data(Self.week.utf8))
+        XCTAssertTrue(hasCompareLine(w))
+        XCTAssertFalse(hasCompareLine(w.with(diff: nil))) // last week is logged, just nothing to compare yet
+        let firstWeek = Self.week.replacingOccurrences(of: #""logged":true,"total":(1620|1880|1950|1540|2240|1720|2310)\}"#, with: #""logged":false,"total":0}"#, options: .regularExpression)
+        let empty = try JSONDecoder().decode(CaloriesWeek.self, from: Data(firstWeek.utf8))
+        XCTAssertTrue(hasCompareLine(empty.with(diff: nil))) // "Nothing logged last week to compare"
+    }
+
     func testChartTopLeavesRoomAboveTheRangeAndEveryBar() {
         XCTAssertEqual(weekScaleTop([1160, 2130, 2310], range: TargetRange(min: 1500, max: 2000)), 2500)
         XCTAssertEqual(weekScaleTop([0, 0], range: nil), 1500) // at least 1,000 with room

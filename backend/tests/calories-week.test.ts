@@ -51,7 +51,7 @@ const logMockup = async () => {
 };
 
 describe("GET /api/stats/calories-week", () => {
-  it("adds up the week by day and meal, averaging logged days only", async () => {
+  it("adds up the week by day and meal, averaging finished logged days only (today is still going)", async () => {
     await setWeekStart(1);
     await plan();
     await logMockup();
@@ -65,35 +65,70 @@ describe("GET /api/stats/calories-week", () => {
     expect(w.thisWeek[1].byMeal).toEqual({ breakfast: 290, lunch: 210, dinner: 820, snacks: 90 });
     expect(w.summary.total).toBe(8120);
     expect(w.summary.loggedDays).toBe(5);
-    expect(w.summary.avgPerLoggedDay).toBe(1624);
+    expect(w.summary.avgPerLoggedDay).toBe(1610); // Mon–Thu
     expect(w.summary.meals).toEqual([
-      { meal: "breakfast", total: 1560, avgPerLoggedDay: 312, share: 19 },
-      { meal: "lunch", total: 2010, avgPerLoggedDay: 402, share: 25 },
-      { meal: "dinner", total: 3570, avgPerLoggedDay: 714, share: 44 },
-      { meal: "snacks", total: 980, avgPerLoggedDay: 196, share: 12 },
+      { meal: "breakfast", total: 1560, avgPerLoggedDay: 313, share: 20 },
+      { meal: "lunch", total: 2010, avgPerLoggedDay: 343, share: 21 },
+      { meal: "dinner", total: 3570, avgPerLoggedDay: 740, share: 46 },
+      { meal: "snacks", total: 980, avgPerLoggedDay: 215, share: 13 },
     ]);
   });
 
-  it("compares with last week over the same days so far", async () => {
+  it("compares with last week over the same finished days, and averages all of last week", async () => {
     await setWeekStart(1);
     await plan();
     await logMockup();
     const { compareThrough, lastWeek, summary } = await get();
-    expect(compareThrough).toBe("2026-12-04");
+    expect(compareThrough).toBe("2026-12-03");
     expect(lastWeek.map((d: { total: number }) => d.total)).toEqual([1620, 1880, 1950, 1540, 2240, 1720, 2310]);
-    expect(summary.thisWeekToDate).toBe(8120);
-    expect(summary.lastWeekToDate).toBe(9230);
-    expect(summary.diff).toBe(-1110);
-    expect(summary.lastWeekAvg).toBe(1846);
+    expect(summary.thisWeekToDate).toBe(6440);
+    expect(summary.lastWeekToDate).toBe(6990);
+    expect(summary.diff).toBe(-550);
+    expect(summary.lastWeekAvg).toBe(1894);
   });
 
-  it("judges each logged day against its range", async () => {
+  it("judges each logged day against its range; today is not counted as under or in range yet", async () => {
     await setWeekStart(1);
     await plan();
     await logMockup();
     const w = await get();
     expect(w.thisWeek.map((d: { status: string | null }) => d.status)).toEqual(["below", "below", "in", "above", "in", null, null]);
-    expect([w.summary.daysUnder, w.summary.daysInRange, w.summary.daysOver]).toEqual([2, 2, 1]);
+    expect([w.summary.daysUnder, w.summary.daysInRange, w.summary.daysOver]).toEqual([2, 1, 1]);
+  });
+
+  it("today counts as over as soon as it passes the limit", async () => {
+    await setWeekStart(1);
+    await plan();
+    await log("2026-12-04", "breakfast", 2100);
+    const { summary: s } = await get();
+    expect([s.daysUnder, s.daysInRange, s.daysOver]).toEqual([0, 0, 1]);
+  });
+
+  it("breakfast this morning doesn't pull the average down, and an unlogged day last week isn't compared as 0", async () => {
+    await setWeekStart(4); // Thursday, so today (Friday) is the week's second day
+    await plan();
+    await log("2026-11-27", "dinner", 1060); // last week's Friday: the first day ever logged
+    await log("2026-11-28", "dinner", 2100);
+    await log("2026-12-03", "dinner", 2000);
+    await log("2026-12-04", "breakfast", 730);
+    const { summary: s } = await get();
+    expect(s.total).toBe(2730);
+    expect(s.avgPerLoggedDay).toBe(2000);
+    expect(s.diff).toBeNull();
+    expect(s.lastWeekAvg).toBe(1580);
+    expect([s.daysUnder, s.daysInRange, s.daysOver]).toEqual([0, 1, 0]);
+    expect(s.meals[0]).toEqual({ meal: "breakfast", total: 730, avgPerLoggedDay: 0, share: 0 });
+  });
+
+  it("on the first day of the week the average is today so far, with nothing to compare yet", async () => {
+    await setWeekStart(5); // Friday = today
+    await log("2026-11-27", "dinner", 1800);
+    await log("2026-12-04", "breakfast", 700);
+    const { summary: s } = await get();
+    expect(s.avgPerLoggedDay).toBe(700);
+    expect(s.meals[0]).toEqual({ meal: "breakfast", total: 700, avgPerLoggedDay: 700, share: 100 });
+    expect(s.diff).toBeNull();
+    expect(s.lastWeekAvg).toBe(1800);
   });
 
   it("a day in a past week compares the whole week", async () => {
