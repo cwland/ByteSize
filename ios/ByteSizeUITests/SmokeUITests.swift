@@ -1811,9 +1811,9 @@ final class SmokeUITests: XCTestCase {
         // The keyboard (and its Done bar) up first, as when naming the food: its arrival shifts the form under a tap
         type("foodName", "Peanut butter")
         type("servingLabel", "2½ tbsp", clear: true)
-        shot("food-editor-above-keyboard")
-        // The weight box can sit behind the keyboard's Done bar: scroll it up, as a person would
-        app.textFields["servingLabel"].swipeUp(velocity: .slow)
+        // The keyboard's Done bar covers the lower half of the weight box here: scroll it clear, as a person would
+        let from = app.staticTexts["Serving"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -150)))
         type("servingGrams", "15")
         shot("food-editor-servings")
         XCTAssertEqual(app.textFields["servingGrams"].value as? String, "15")
