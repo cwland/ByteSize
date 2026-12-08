@@ -15,6 +15,17 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.24.1",
+    date: "2026-12-08",
+    title: "A calmer iPhone app",
+    added: ["iPhone Profile › Show food lists on: show or hide Recents, Favorites and Quick meals on Scan Food and Describe Food. With them off, Scan Food's camera is bigger."],
+    changed: [
+      "iPhone: tap anywhere outside a text box to close the keyboard. The Done bar above the keyboard is gone.",
+      "iPhone Photo no longer shows Recents, Favorites and Quick meals.",
+    ],
+    fixed: ["iPhone Describe Food: the Add a food box empties once the food is found."],
+  },
+  {
     version: "0.24.0",
     date: "2026-12-07",
     title: "Favorites, quick meals and a simpler add food",
