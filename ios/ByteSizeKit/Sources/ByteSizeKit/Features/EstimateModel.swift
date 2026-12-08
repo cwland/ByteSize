@@ -107,6 +107,7 @@ public final class EstimateModel {
             items += result.items
             selected += Array(repeating: true, count: result.items.count)
             addText = ""
+            addBox += 1
         } catch APIError.server(503, _) {
             message = Self.needsAI
         } catch {

@@ -78,10 +78,16 @@ struct EstimateItemsView: View {
                     TextField("Add a food, e.g. a black coffee", text: $model.addText)
                         .accessibilityLabel("Add a food")
                         .accessibilityIdentifier("addFoodField")
+                        .id(model.addBox)
+                        .disabled(model.adding)
                     if model.adding {
                         ProgressView()
                     } else {
-                        Button("Add") { Task { await model.addFood() } }
+                        // The keyboard closes first (2026-12-08): still up, it could put the words back after they're cleared
+                        Button("Add") {
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                            Task { await model.addFood() }
+                        }
                             .buttonStyle(.borderless)
                             .disabled(model.addText.trimmingCharacters(in: .whitespacesAndNewlines).count < 2)
                             .accessibilityIdentifier("addFood")
