@@ -113,7 +113,7 @@ struct TrackFoodSheet: View {
                 .submitLabel(.search)
                 .accessibilityIdentifier("trackSearch")
             if !model.query.isEmpty {
-                Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                Button { model.query = ""; KeyboardCloser.keepOpen() } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain)
                     .foregroundStyle(palette.color("subtle"))
                     .accessibilityLabel("Clear search")
@@ -229,7 +229,7 @@ struct TrackFoodSheet: View {
         Group {
             switch action {
             case .scan: ScanSheet(model: scan, track: model, units: units, close: { hub = nil })
-            case .photo: PhotoSheet(model: estimate, track: model, units: units, onLogged: back)
+            case .photo: PhotoSheet(model: estimate, track: model, onLogged: back)
             case .describe: DescribeSheet(model: estimate, track: model, units: units, onLogged: back)
             case .track: EmptyView()
             }

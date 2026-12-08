@@ -30,6 +30,7 @@ struct ByteSizeApp: App {
             RootView(session: session, profile: profile)
                 .byteSizeTheme(id: profile.effectiveTheme, mode: profile.effectiveMode)
                 .task { await session.restore() }
+                .background(KeyboardCloser.Installer()) // a tap outside a text box closes the keyboard (2026-12-08)
                 .onAppear { AddedToastWindow.install() } // "Added to …" above every sheet (2026-12-01)
         }
     }

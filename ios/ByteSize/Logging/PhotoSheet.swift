@@ -5,7 +5,6 @@ import SwiftUI
 struct PhotoSheet: View {
     @Bindable var model: EstimateModel
     let track: TrackFoodModel
-    let units: Units
     /// After logging: the (+) menu's sheet closes; inside Track Food it goes back to the search.
     let onLogged: (String) -> Void
     @State private var draft: AiDraft?
@@ -13,7 +12,6 @@ struct PhotoSheet: View {
     @State private var notHere: String?
     @State private var portionFood: Food?
     @State private var reading = false
-    @State private var opened: OpenedFood?
     @State private var editing: EstimatePick?
     /// Read the label again: the note, and a count that gives the review a fresh start with each new reading.
     @State private var labelNote = ""
@@ -76,15 +74,12 @@ struct PhotoSheet: View {
                 }
                 if reading {
                     Section { HStack { ProgressView(); Text("Reading the photo…") } }
-                } else {
-                    FoodLists(model: track, units: units, opened: $opened)
                 }
             }
             if let message = notHere ?? model.message {
                 Section { Text(message).foregroundStyle(palette.color("error")).accessibilityIdentifier("photoMessage") }
             }
         }
-        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         // Owner: Take photo / Choose photo at the bottom, not at the top of the list
         .safeAreaInset(edge: .bottom) {
             if draft == nil && model.items.isEmpty && !reading {
@@ -92,10 +87,9 @@ struct PhotoSheet: View {
             }
         }
         .mealBar($model.meal)
-        // One meal for this screen and its lists
+        // One meal for this screen and what a barcode photo logs
         .onChange(of: model.meal) { track.meal = model.meal }
         .onChange(of: track.meal) { model.meal = track.meal }
-        .openedFood($opened, model: track)
         .scrollDismissesKeyboard(.interactively)
         .estimateAmount($editing, model: model)
         // Pushed, not a sheet (R1): a sheet over this one could close both

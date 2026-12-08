@@ -176,7 +176,6 @@ private struct ItemAmountScreen: View {
                 .accessibilityIdentifier("removeItem")
             }
         }
-        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle("Amount")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

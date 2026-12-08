@@ -71,6 +71,15 @@ struct ProfileSheet: View {
                 }
 
                 Section {
+                    Toggle("Scan Food", isOn: $profile.foodLists.scan).accessibilityIdentifier("foodLists-scan")
+                    Toggle("Describe Food", isOn: $profile.foodLists.describe).accessibilityIdentifier("foodLists-describe")
+                } header: {
+                    Text("Show food lists on")
+                } footer: {
+                    Text("Recents, Favorites and Quick meals on this phone. Track Food always shows them.")
+                }
+
+                Section {
                     Picker("Units", selection: Binding(
                         get: { settings.units == .metric ? "metric" : "imperial" },
                         set: { v in Task { await settings.setUnits(v == "metric" ? .metric : .imperial) } }
@@ -169,7 +178,6 @@ struct ProfileSheet: View {
                     Button("Sign out", role: .destructive) { confirmSignOut = true }
                 }
             }
-            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .scrollContentBackground(.hidden)
             .background(palette.color("page"))
             .navigationTitle("Profile")

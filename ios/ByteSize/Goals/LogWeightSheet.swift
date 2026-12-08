@@ -31,7 +31,6 @@ struct LogWeightSheet: View {
                 }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
             }
-            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .navigationTitle("Log weight")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

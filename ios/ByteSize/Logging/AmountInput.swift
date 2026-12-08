@@ -14,6 +14,18 @@ extension EnvironmentValues {
     }
 }
 
+private struct FoodListsKey: EnvironmentKey {
+    static let defaultValue = FoodListScreens()
+}
+
+extension EnvironmentValues {
+    /// Where the food lists show besides Track Food (Profile › Show food lists on), on this phone.
+    var foodLists: FoodListScreens {
+        get { self[FoodListsKey.self] }
+        set { self[FoodListsKey.self] = newValue }
+    }
+}
+
 /// The amount as this phone sets it: the three wheels, or a number box and a unit button.
 struct AmountInput: View {
     @Bindable var portion: PortionModel
@@ -64,7 +76,6 @@ struct AmountField: View {
                 }
                 // and on every tap, even when the box already has the keyboard (after picking a unit)
                 .simultaneousGesture(TapGesture().onEnded { if focused { selectAll() } })
-                // Done above the keyboard comes from the screen (keyboardDone), so there is only ever one
             Picker("Unit", selection: $portion.choice) {
                 ForEach(portion.choices, id: \.choice) { Text(portion.label(for: $0.choice)).tag($0.choice) }
             }

@@ -115,7 +115,6 @@ struct PortionSheet: View {
                     Section { Text(message).foregroundStyle(palette.color("error")) }
                 }
             }
-            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .alert(BigAmount.question(calories: portion.previewCalories ?? 0, name: portion.name), isPresented: $askingBig) {
                 Button("Change", role: .cancel) {}
                 Button("Log it") { log() }

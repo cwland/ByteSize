@@ -12,6 +12,7 @@ struct DescribeSheet: View {
     @State private var editing: EstimatePick?
     @State private var opened: OpenedFood?
     @Environment(\.palette) private var palette
+    @Environment(\.foodLists) private var lists
 
     var body: some View {
         Form {
@@ -26,6 +27,7 @@ struct DescribeSheet: View {
                         Button {
                             model.clearDescription()
                             typing = true
+                            KeyboardCloser.keepOpen()
                         } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(palette.color("subtle"))
                         }
@@ -49,11 +51,10 @@ struct DescribeSheet: View {
             }
             if !model.items.isEmpty {
                 EstimateItemsView(model: model, editing: $editing, allowAdd: true, onLogged: onLogged)
-            } else {
+            } else if lists.describe {
                 FoodLists(model: track, units: units, opened: $opened)
             }
         }
-        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .mealBar($model.meal)
         // One meal for this screen and its lists
         .onChange(of: model.meal) { track.meal = model.meal }

@@ -17,6 +17,8 @@ public final class ProfileModel {
         static let theme = "themeOverride"
         static let mode = "modeOverride"
         static let amountEntry = "amountEntry"
+        static let scanLists = "foodListsScan"
+        static let describeLists = "foodListsDescribe"
     }
 
     private let session: SessionStore
@@ -33,7 +35,12 @@ public final class ProfileModel {
     }
 
     /// Where Recents, Favorites and Quick meals show besides Track Food, for this phone only (2026-12-08).
-    public var foodLists = FoodListScreens()
+    public var foodLists = FoodListScreens() {
+        didSet {
+            defaults.set(foodLists.scan, forKey: Key.scanLists)
+            defaults.set(foodLists.describe, forKey: Key.describeLists)
+        }
+    }
 
     /// Wheels or Type it, for this phone only.
     public var amountEntry: AmountEntry = .wheels {
@@ -46,6 +53,10 @@ public final class ProfileModel {
         themeOverride = defaults.string(forKey: Key.theme).flatMap(ThemeID.init(rawValue:))
         modeOverride = defaults.string(forKey: Key.mode).flatMap(ColorMode.init(rawValue:))
         amountEntry = defaults.string(forKey: Key.amountEntry).flatMap(AmountEntry.init(rawValue:)) ?? .wheels
+        var lists = FoodListScreens() // set in one go: each set is saved
+        lists.scan = defaults.object(forKey: Key.scanLists) as? Bool ?? true
+        lists.describe = defaults.object(forKey: Key.describeLists) as? Bool ?? true
+        foodLists = lists
     }
 
     private var user: User? {

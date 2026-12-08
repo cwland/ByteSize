@@ -88,7 +88,6 @@ struct FoodEditorView: View {
                 }
             }
         }
-        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle(model.isNew ? "New food" : "Edit food")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -219,7 +218,6 @@ struct RecipeEditorView: View {
                 Section { Button("Try again") { Task { await model.load() } } }
             }
         }
-        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle(model.id == nil ? "New recipe" : "Edit recipe")
         .navigationBarTitleDisplayMode(.inline)
         .task { if !model.loaded { await model.load() } }
@@ -269,7 +267,6 @@ struct QuickMealEditorView: View {
                 Section { Button("Try again") { Task { await model.load() } } }
             }
         }
-        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle(model.id == nil ? "New quick meal" : "Edit quick meal")
         .navigationBarTitleDisplayMode(.inline)
         .task { if !model.loaded { await model.load() } }
@@ -335,7 +332,6 @@ private struct EditItemAmountView: View {
             }
             Section("Amount") { AmountInput(portion: portion) }
         }
-        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle("Amount")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -403,7 +399,6 @@ private struct PickAmountView: View {
             Section { FoodRow(food: food) }
             Section("Amount") { AmountInput(portion: portion) }
         }
-        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .navigationTitle("Choose an amount")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

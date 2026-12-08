@@ -43,6 +43,7 @@ struct MainTabView: View {
         // Dates on every tab and sheet in the account's format (it follows Profile › Settings at once)
         .environment(\.dateLook, DateLook(format: today.days.dateFormat, today: today.days.today))
         .environment(\.amountEntry, profile.amountEntry) // Wheels or Type it, on every amount (Profile)
+        .environment(\.foodLists, profile.foodLists) // Scan Food and Describe Food (Profile)
         .task(id: ObjectIdentifier(today)) { // again when the account changes (units saved in Profile)
             await today.load()
             await today.syncHealth()
@@ -114,7 +115,7 @@ private struct QuickActionSheet: View {
         switch action {
         case .track: TrackFoodSheet(model: track, sources: sources, scan: scan, estimate: estimate, units: units, close: close)
         case .scan: ScanSheet(model: scan, track: track, units: units, close: close)
-        case .photo: PhotoSheet(model: estimate, track: track, units: units) { _ in close() }
+        case .photo: PhotoSheet(model: estimate, track: track) { _ in close() }
         case .describe: DescribeSheet(model: estimate, track: track, units: units) { _ in close() }
         }
     }

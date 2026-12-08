@@ -52,6 +52,5 @@ struct CreateCustomFoodView: View {
                 Button("Scan again") { model.restart() }.accessibilityIdentifier("scanAgain")
             }
         }
-        .keyboardDone()
     }
 }

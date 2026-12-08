@@ -160,7 +160,6 @@ private struct QuickItemView: View {
                 .accessibilityIdentifier("deleteItem")
             }
         }
-        .keyboardDone() // a way to put the keyboard away (2026-12-01)
         .disabled(model.saving)
         .navigationTitle("Edit food")
         .navigationBarTitleDisplayMode(.inline)

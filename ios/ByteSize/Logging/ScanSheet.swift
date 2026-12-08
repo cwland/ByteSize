@@ -18,6 +18,7 @@ struct ScanSheet: View {
     /// Read the label again: the note typed under the review.
     @State private var labelNote = ""
     @Environment(\.palette) private var palette
+    @Environment(\.foodLists) private var lists
 
     var body: some View {
         Group {
@@ -36,10 +37,9 @@ struct ScanSheet: View {
                         if model.message == nil { labelNote = "" } // kept to try again when it didn't work
                     }
                 }
-                .keyboardDone()
             } else if case .creating(let code) = model.step {
                 CreateCustomFoodView(model: model, code: code) { manual = model.foodEditor() }
-            } else if case .scanning = model.step {
+            } else if case .scanning = model.step, lists.scan {
                 // The camera stays put; the foods scroll under it (2026-12-07)
                 VStack(spacing: 10) {
                     stepView.padding(.horizontal, 16)
@@ -49,13 +49,14 @@ struct ScanSheet: View {
                         .contentMargins(.top, 0, for: .scrollContent)
                         .scrollDismissesKeyboard(.interactively)
                 }
-                .keyboardDone()
             } else {
                 ScrollView {
-                    VStack(spacing: 16) { stepView }
+                    VStack(spacing: 16) {
+                        stepView
+                        if case .scanning = model.step { typeBarcode }
+                    }
                         .padding()
                 }
-                .keyboardDone() // a way to put the keyboard away (2026-12-01)
             }
         }
         .mealBar($track.meal)
@@ -113,7 +114,7 @@ struct ScanSheet: View {
                     Haptics.scanned()
                     Task { await model.scanned(code, fromCamera: true) }
                 }, onUnavailable: { cameraFailed = true })
-                .frame(height: 190)
+                .frame(height: lists.scan ? 190 : 320) // bigger with no lists under it
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .accessibilityLabel("Barcode camera")
             } else {

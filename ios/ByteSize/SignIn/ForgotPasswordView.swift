@@ -43,7 +43,6 @@ struct ForgotPasswordView: View {
                     Section { Text(error).foregroundStyle(palette.color("error")) }
                 }
             }
-            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .scrollContentBackground(.hidden)
             .background(palette.color("page"))
             .navigationTitle("Reset password")

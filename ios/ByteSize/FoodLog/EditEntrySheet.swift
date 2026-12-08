@@ -108,7 +108,6 @@ struct EditEntrySheet: View {
                     NutritionSection(portion: portion)
                 }
             }
-            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .sheet(isPresented: $copying) { MoveCopySheet(entry: entry, copy: true, log: log, today: today) }
             .navigationTitle("Logged food")
             .navigationBarTitleDisplayMode(.inline)
@@ -224,7 +223,6 @@ struct MoveCopySheet: View {
                         .environment(\.timeZone, TimeZone(identifier: "UTC")!)
                 }
             }
-            .keyboardDone() // a way to put the keyboard away (2026-12-01)
             .navigationTitle(copy ? "Copy to…" : "Move to…")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
