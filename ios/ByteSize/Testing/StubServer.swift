@@ -299,6 +299,9 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             case ("POST", "/api/ai/estimate-items") where (body["text"] as? String ?? "").contains("sandwich"):
                 // several foods with a name for them together: Describe opens on One meal
                 return (200, #"{"items":[\#(Self.egg),\#(Self.toast)],"mealName":"Egg sandwich","assumed":false}"#)
+            case ("POST", "/api/ai/estimate-items") where (body["text"] as? String ?? "").contains("cof"):
+                Thread.sleep(forTimeInterval: 1) // a real lookup takes a moment
+                return (200, #"{"items":[\#(Self.toast)],"assumed":false}"#)
             case ("POST", "/api/ai/estimate-items"):
                 return (200, #"{"items":[\#(Self.egg),\#(Self.toast)],"assumed":false}"#)
             case ("POST", "/api/photos/analyze") where raw.contains(PhotoButtons.testBarcodePhoto):

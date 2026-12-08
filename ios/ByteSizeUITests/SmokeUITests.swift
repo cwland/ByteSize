@@ -523,6 +523,29 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "back on the search, ready to type")
     }
 
+    /// 2026-12-08: Add a food empties its box once the AI has found the food, ready for the next one.
+    func testDescribeAddAFoodClearsItsBox() {
+        signedIn()
+        openAction("Track Food")
+        XCTAssertTrue(app.buttons["hub-describe"].waitForExistence(timeout: 5))
+        app.buttons["hub-describe"].tap()
+        let field = app.textFields["describeField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("2 eggs and toast")
+        app.buttons["estimateButton"].tap()
+        let add = reveal(app.textFields["addFoodField"])
+        let toasts = app.buttons.matching(identifier: "item-Toast")
+        for (i, words) in ["coffee", "black cofee"].enumerated() { // a plain word, then one autocorrect wants to fix
+            add.tap()
+            add.typeText(words)
+            app.buttons["addFood"].tap()
+            XCTAssertTrue(waitUntil { toasts.count == i + 2 }, "\(words): found and listed")
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(add.value as? String, "Add a food, e.g. a black coffee", "\(words): the box is empty again")
+        }
+        shot("describe-add-cleared")
+    }
+
     /// Describe with several foods that have a name together: opens on Separate items, all checked (2026-11-23);
     /// One meal (name shown, no checkboxes) is a tap away and logs one entry under the name.
     func testDescribeOpensOnSeparateItemsAndOneMealIsATapAway() {
