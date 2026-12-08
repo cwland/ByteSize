@@ -41,9 +41,9 @@ final class SmokeUITests: XCTestCase {
 
         app.buttons["Profile"].firstMatch.tap()
         XCTAssertTrue(app.buttons["settingsUnits"].waitForExistence(timeout: 5))
-        XCTAssertTrue(reveal(app.staticTexts["Goals are set up in the ByteSize web app."]).exists)
+        XCTAssertTrue(scrollTo(app.staticTexts["Goals are set up in the ByteSize web app."]).exists)
         shot("4-profile")
-        app.buttons["Sign out"].firstMatch.tap()
+        scrollTo(app.buttons["Sign out"].firstMatch).tap()
         let confirm = app.sheets.buttons["Sign out"].exists ? app.sheets.buttons["Sign out"] : app.buttons.matching(identifier: "Sign out").element(boundBy: 1)
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
@@ -161,9 +161,9 @@ final class SmokeUITests: XCTestCase {
         signedIn()
         app.buttons["Profile"].firstMatch.tap()
         let weekStart = app.buttons["settingsWeekStart"]
-        XCTAssertTrue(weekStart.waitForExistence(timeout: 5))
-        for row in ["settingsUnits", "settingsDateFormat", "settingsMealTimes"] {
-            XCTAssertTrue(app.buttons[row].exists, "missing \(row)")
+        XCTAssertTrue(app.buttons["settingsUnits"].waitForExistence(timeout: 5))
+        for row in ["settingsUnits", "settingsWeekStart", "settingsDateFormat", "settingsMealTimes"] {
+            XCTAssertTrue(scrollTo(app.buttons[row]).exists, "missing \(row)")
         }
         XCTAssertTrue(waitUntil { weekStart.isEnabled }, "enabled once the settings load")
         weekStart.tap()
@@ -174,11 +174,12 @@ final class SmokeUITests: XCTestCase {
         shot("7-profile-settings")
         app.buttons["Done"].firstMatch.tap()
         app.buttons["Profile"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["settingsWeekStart"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["settingsUnits"].waitForExistence(timeout: 5))
+        XCTAssertTrue(scrollTo(app.buttons["settingsWeekStart"]).exists)
         XCTAssertTrue(waitUntil { self.text(self.app.buttons["settingsWeekStart"]).contains("Monday") }, "saved to the account")
 
         // Meal times opens with the four times and Reset
-        reveal(app.buttons["settingsMealTimes"]).tap()
+        scrollTo(app.buttons["settingsMealTimes"]).tap()
         XCTAssertTrue(app.navigationBars["Meal times"].waitForExistence(timeout: 5))
         for name in ["Breakfast until", "Lunch until", "Snacks until", "Dinner until"] {
             XCTAssertTrue(label(name).exists, "missing \(name)")
@@ -192,7 +193,7 @@ final class SmokeUITests: XCTestCase {
         signedIn()
         app.buttons["Profile"].firstMatch.tap()
         XCTAssertTrue(app.buttons["settingsUnits"].waitForExistence(timeout: 5))
-        reveal(app.buttons["recentChanges"]).tap()
+        scrollTo(app.buttons["recentChanges"]).tap()
         XCTAssertTrue(app.navigationBars["Recent changes"].waitForExistence(timeout: 5))
         XCTAssertTrue(label("Star any food.").waitForExistence(timeout: 5), "the newest version is open")
         XCTAssertTrue(waitUntil { self.text(self.app.staticTexts["changeVersions"]).contains("Server stub") })
@@ -808,6 +809,15 @@ final class SmokeUITests: XCTestCase {
     }
 
     /// Scrolls up until the element is on screen and tappable (lists only build the rows they show).
+    /// Scrolls a long page (Profile) a little at a time until the row is fully on screen and the page is still.
+    private func scrollTo(_ element: XCUIElement) -> XCUIElement {
+        for _ in 0..<12 where !(element.exists && element.isHittable && element.frame.maxY < 800) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .default, thenHoldForDuration: 0.2)
+        }
+        return element
+    }
+
     private func reveal(_ element: XCUIElement) -> XCUIElement {
         for _ in 0..<5 where !(element.exists && element.isHittable) {
             app.swipeUp()
@@ -1528,10 +1538,11 @@ final class SmokeUITests: XCTestCase {
         signedIn()
         app.buttons["Profile"].firstMatch.tap()
         let weight = app.switches["health-weight"]
-        XCTAssertTrue(reveal(weight).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["settingsUnits"].waitForExistence(timeout: 5))
+        XCTAssertTrue(scrollTo(weight).exists)
         weight.switches.firstMatch.tap()
         let status = app.descendants(matching: .any)["healthStatus"]
-        _ = reveal(status) // under the switches, below the Settings section
+        _ = scrollTo(status) // under the switches, below the Settings section
         XCTAssertTrue(waitUntil(timeout: 8) { status.exists && status.label.contains("1 weigh-in") }, status.exists ? status.label : "no status")
         shot("41-health")
         app.buttons["Done"].tap()
