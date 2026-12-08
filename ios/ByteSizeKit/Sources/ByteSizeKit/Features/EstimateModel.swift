@@ -33,6 +33,8 @@ public final class EstimateModel {
     /// "Add a food": words asked of the AI, whose foods join the list.
     public var addText = ""
     public private(set) var adding = false
+    /// Which "Add a food" box is showing: a fresh one after each lookup that worked.
+    public private(set) var addBox = 0
     /// One check per item: checked foods are logged and counted (all checked whenever a list arrives).
     public private(set) var selected: [Bool] = []
     public private(set) var busy = false

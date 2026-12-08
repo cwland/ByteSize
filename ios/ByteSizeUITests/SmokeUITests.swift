@@ -539,6 +539,7 @@ final class SmokeUITests: XCTestCase {
             add.tap()
             add.typeText(words)
             app.buttons["addFood"].tap()
+            XCTAssertTrue(waitUntil(timeout: 3) { !self.app.keyboards.firstMatch.exists }, "\(words): the keyboard closes, so it can't put the words back")
             XCTAssertTrue(waitUntil { toasts.count == i + 2 }, "\(words): found and listed")
             Thread.sleep(forTimeInterval: 1)
             XCTAssertEqual(add.value as? String, "Add a food, e.g. a black coffee", "\(words): the box is empty again")

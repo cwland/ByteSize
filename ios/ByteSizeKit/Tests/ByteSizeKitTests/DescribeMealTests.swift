@@ -140,4 +140,18 @@ final class DescribeMealTests: XCTestCase {
         XCTAssertEqual(HTTPStub.requests.last { $0.request.url?.path() == "/api/ai/estimate-items" }?.json?["text"] as? String, "a black coffee")
         XCTAssertTrue(m.showsSwitch, "the switch stays for the meal")
     }
+
+    /// 2026-12-08: each lookup that worked gets a fresh box; one that failed keeps the words, to try again.
+    func testAFreshAddBoxAfterEachLookupThatWorked() async {
+        let m = await described([Self.meal, Self.coffee])
+        XCTAssertEqual(m.addBox, 0)
+        m.addText = "a black coffee"
+        await m.addFood()
+        XCTAssertEqual(m.addBox, 1)
+        HTTPStub.routes(["/api/ai/estimate-items": .json(502, #"{"error":"The AI didn't answer"}"#)])
+        m.addText = "tea"
+        await m.addFood()
+        XCTAssertEqual(m.addBox, 1)
+        XCTAssertEqual(m.addText, "tea")
+    }
 }
