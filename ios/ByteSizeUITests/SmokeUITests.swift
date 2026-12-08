@@ -364,6 +364,36 @@ final class SmokeUITests: XCTestCase {
 
     // MARK: - Round 3: logging food (the stub knows "Banana", barcode 0012345678905, and estimates "2 eggs and toast")
 
+    /// Puts the keyboard away as a person would: a tap outside the text box (here, on the screen's title).
+    private func closeKeyboard() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertTrue(waitUntil { !self.app.keyboards.firstMatch.exists }, "a tap outside the box puts the keyboard away")
+    }
+
+    /// 2026-12-08: no Done bar over the keyboard; a tap outside the box closes it, another box keeps it, and a button
+    /// tapped with the keyboard up still works at the first tap. The ⓧ that empties a box keeps its keyboard.
+    func testATapOutsideATextBoxClosesTheKeyboard() {
+        signedInMyFoods()
+        newFromMenu("New food")
+        type("foodName", "Granola")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["keyboardDone"].exists, "no Done bar")
+        app.textFields["Brand (optional)"].tap()
+        XCTAssertFalse(waitUntil(timeout: 1.5) { !self.app.keyboards.firstMatch.exists }, "another box keeps the keyboard")
+        app.staticTexts["Servings"].firstMatch.tap()
+        XCTAssertTrue(waitUntil { !self.app.keyboards.firstMatch.exists }, "a tap on the form closes it")
+        type("foodName", "!")
+        app.buttons["saveFood"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["myFoodsNotice"].waitForExistence(timeout: 5), "Save works at the first tap")
+        openAction("Describe Food")
+        let field = app.textFields["describeField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+        field.typeText("toast")
+        app.buttons["Clear description"].tap()
+        XCTAssertFalse(waitUntil(timeout: 1.5) { !self.app.keyboards.firstMatch.exists }, "emptied, ready to type again")
+    }
+
     private func openAction(_ title: String) {
         app.buttons["Quick add"].tap()
         if !app.buttons[title].waitForExistence(timeout: 3) {
@@ -679,7 +709,7 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(waitUntil { (field.value as? String) == "100" }, "the old number was replaced, not added to (got \(field.value ?? "nil"))")
         XCTAssertTrue(waitUntil { self.app.staticTexts["previewCalories"].label == "About 89 calories" }, "100 g of a 118 g, 105-cal banana")
         shot("typed-100g")
-        app.buttons["Done"].firstMatch.tap()
+        closeKeyboard()
         app.buttons["logButton"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
     }
@@ -698,7 +728,7 @@ final class SmokeUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "2")
         field.typeText("2.3")
         XCTAssertTrue(waitUntil { self.app.staticTexts["previewCalories"].label == "About 299 calories" }, "2.3 × 130")
-        app.buttons["Done"].firstMatch.tap()
+        closeKeyboard()
         app.buttons["saveEntry"].tap()
         let edited = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "299")).firstMatch
         XCTAssertTrue(edited.waitForExistence(timeout: 5))
@@ -850,7 +880,8 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(meal.isSelected, "Track Food opens in Dinner")
     }
 
-    /// 2026-12-07: the meal bar and the food lists are on Scan, Photo and Describe too; + there adds to the chosen meal.
+    /// 2026-12-07: the meal bar is on Scan, Photo and Describe too, and the food lists on Scan and Describe (Photo has
+    /// none, 2026-12-08); + there adds to the chosen meal.
     func testMealBarAndListsOnEveryAddScreen() {
         signedIn()
         for action in ["Scan Food", "Photo", "Describe Food"] {
@@ -859,12 +890,42 @@ final class SmokeUITests: XCTestCase {
             XCTAssertTrue(dinner.waitForExistence(timeout: 5), action)
             dinner.tap()
             XCTAssertTrue(waitUntil { dinner.isSelected }, action)
-            XCTAssertTrue(app.buttons["foodTab-recents"].waitForExistence(timeout: 5), action)
-            XCTAssertTrue(app.buttons["quickAdd-Pasta"].waitForExistence(timeout: 5), "\(action): yesterday's dinner")
+            if action == "Photo" {
+                XCTAssertTrue(app.textFields["photoNote"].waitForExistence(timeout: 5))
+                XCTAssertFalse(app.buttons["foodTab-recents"].waitForExistence(timeout: 2), "no lists on Photo")
+            } else {
+                XCTAssertTrue(app.buttons["foodTab-recents"].waitForExistence(timeout: 5), action)
+                XCTAssertTrue(app.buttons["quickAdd-Pasta"].waitForExistence(timeout: 5), "\(action): yesterday's dinner")
+            }
             XCTAssertFalse(app.buttons["sourcesToggle"].exists)
             shot("mealbar-\(action)")
             closeSheet()
         }
+    }
+
+    /// 2026-12-08: Profile › Show food lists on: Scan Food and Describe Food each on or off; Track Food keeps its lists.
+    func testFoodListsCanBeHiddenOnScanAndDescribe() {
+        signedIn()
+        app.buttons["Profile"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["settingsUnits"].waitForExistence(timeout: 5))
+        for id in ["foodLists-scan", "foodLists-describe"] {
+            let toggle = reveal(app.switches[id])
+            XCTAssertEqual(toggle.value as? String, "1", "\(id) starts on")
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            XCTAssertTrue(waitUntil { toggle.value as? String == "0" }, id)
+        }
+        shot("food-lists-settings")
+        app.buttons["Done"].firstMatch.tap()
+        for (action, field) in [("Scan Food", "barcodeField"), ("Describe Food", "describeField")] {
+            openAction(action)
+            XCTAssertTrue(app.textFields[field].waitForExistence(timeout: 5), action)
+            XCTAssertFalse(app.buttons["foodTab-recents"].waitForExistence(timeout: 2), "\(action): hidden")
+            XCTAssertTrue(app.buttons["mealPill-dinner"].exists, "\(action): the meal bar stays")
+            shot("food-lists-off-\(action)")
+            closeSheet()
+        }
+        openAction("Track Food")
+        XCTAssertTrue(app.buttons["foodTab-recents"].waitForExistence(timeout: 5), "Track Food keeps them")
     }
 
     func testPlusLogsFromSameAsYesterdayAndLogAll() {
@@ -1732,8 +1793,7 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(calories.waitForExistence(timeout: 5))
         calories.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
-        app.buttons["keyboardDone"].tap()
-        XCTAssertTrue(waitUntil { !self.app.keyboards.firstMatch.exists }, "Done puts the number pad away")
+        closeKeyboard()
     }
 
     func testEditFoodNumberPadCanBeDismissed() {
@@ -1745,8 +1805,7 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(reveal(calories).waitForExistence(timeout: 5))
         calories.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
-        app.buttons["keyboardDone"].tap()
-        XCTAssertTrue(waitUntil { !self.app.keyboards.firstMatch.exists })
+        closeKeyboard()
     }
 
     // MARK: - 2026-12-01: a note to guide the AI on photos
@@ -1767,7 +1826,7 @@ final class SmokeUITests: XCTestCase {
         retry.tap()
         if app.keyboards.firstMatch.waitForExistence(timeout: 3) { retry.tap() }
         retry.typeText("There's also fajita veggies")
-        app.buttons["keyboardDone"].firstMatch.tap()
+        closeKeyboard()
         reveal(app.buttons["retryWithNote"]).tap()
         XCTAssertTrue(reveal(app.buttons["check-Fajita veggies"]).waitForExistence(timeout: 5), "read again with the note")
         shot("photo-note-retry")
@@ -1835,9 +1894,6 @@ final class SmokeUITests: XCTestCase {
         // The keyboard (and its Done bar) up first, as when naming the food: its arrival shifts the form under a tap
         type("foodName", "Peanut butter")
         type("servingLabel", "2½ tbsp", clear: true)
-        // The keyboard's Done bar covers the lower half of the weight box here: scroll it clear, as a person would
-        let from = app.staticTexts["Serving"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -150)))
         type("servingGrams", "15")
         shot("food-editor-servings")
         XCTAssertEqual(app.textFields["servingGrams"].value as? String, "15")

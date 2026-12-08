@@ -1,6 +1,13 @@
 import Foundation
 import Observation
 
+/// The add screens whose food lists can be hidden: both on until switched off.
+public struct FoodListScreens: Equatable, Sendable {
+    public var scan = true
+    public var describe = true
+    public init() {}
+}
+
 /// The Profile sheet: who's signed in, this phone's look (theme and light/dark, following the account unless
 /// overridden here), and sign out. The account's own settings are in AccountSettingsModel.
 @MainActor
@@ -24,6 +31,9 @@ public final class ProfileModel {
     public var modeOverride: ColorMode? {
         didSet { defaults.set(modeOverride?.rawValue, forKey: Key.mode) }
     }
+
+    /// Where Recents, Favorites and Quick meals show besides Track Food, for this phone only (2026-12-08).
+    public var foodLists = FoodListScreens()
 
     /// Wheels or Type it, for this phone only.
     public var amountEntry: AmountEntry = .wheels {

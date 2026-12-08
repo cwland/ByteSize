@@ -92,4 +92,15 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "amountEntry"), "typed")
         XCTAssertEqual(ProfileModel(session: session, defaults: defaults).amountEntry, .typed)
     }
+
+    func testFoodListsShowUntilHiddenAndEachIsRemembered() async throws {
+        let session = try await signedIn()
+        let m = ProfileModel(session: session, defaults: defaults)
+        XCTAssertTrue(m.foodLists.scan)
+        XCTAssertTrue(m.foodLists.describe)
+        m.foodLists.scan = false
+        let again = ProfileModel(session: session, defaults: defaults)
+        XCTAssertFalse(again.foodLists.scan)
+        XCTAssertTrue(again.foodLists.describe, "each on its own")
+    }
 }
