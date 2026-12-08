@@ -1778,6 +1778,9 @@ final class SmokeUITests: XCTestCase {
         let field = app.textFields[id]
         XCTAssertTrue(field.waitForExistence(timeout: 5), id)
         field.tap()
+        // A tap while the keyboard is still moving the form can miss: one more, once it has settled
+        let focused = { (field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false }
+        if !waitUntil(timeout: 2, focused) { field.tap() }
         if clear, let old = field.value as? String, !old.isEmpty {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
         }
