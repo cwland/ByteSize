@@ -5,6 +5,16 @@ import XCTest
 /// can be removed and added; the changes stay across the switch.
 @MainActor
 final class DescribeMealTests: XCTestCase {
+    /// DayStores made by this test: their refresh after an add (2026-12-09) runs on its own, so it's let finish
+    /// before the next test, whose requests it would otherwise land among.
+    private var stores: [DayStore] = []
+    private func keep(_ days: DayStore) -> DayStore { stores.append(days); return days }
+    override func tearDown() async throws {
+        for days in stores { await days.refreshing?.value }
+        stores = []
+        try await super.tearDown()
+    }
+
     private let denver = TimeZone(identifier: "America/Denver")!
     private let api = APIClient(base: ServerAddress("https://h.test")!, token: { "t" }, session: HTTPStub.session)
     private let morning = ISO8601DateFormatter().date(from: "2026-11-19T15:00:00Z")!
@@ -44,7 +54,7 @@ final class DescribeMealTests: XCTestCase {
 
     private func described(_ answers: [String] = [DescribeMealTests.meal]) async -> EstimateModel {
         serve(answers)
-        let days = DayStore(api: api, timeZone: denver, now: { self.morning })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.morning }))
         let m = EstimateModel(api: api, dayStore: days, now: { self.morning })
         m.text = "2 eggs and toast"
         await m.describe()

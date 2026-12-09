@@ -18,6 +18,16 @@ enum MyFoodFixtures {
 
 @MainActor
 final class MyFoodsModelTests: XCTestCase {
+    /// DayStores made by this test: their refresh after an add (2026-12-09) runs on its own, so it's let finish
+    /// before the next test, whose requests it would otherwise land among.
+    private var stores: [DayStore] = []
+    private func keep(_ days: DayStore) -> DayStore { stores.append(days); return days }
+    override func tearDown() async throws {
+        for days in stores { await days.refreshing?.value }
+        stores = []
+        try await super.tearDown()
+    }
+
     private let denver = TimeZone(identifier: "America/Denver")!
     private let api = APIClient(base: ServerAddress("https://h.test")!, token: { "t" }, session: HTTPStub.session)
     private let noon = ISO8601DateFormatter().date(from: "2026-11-19T19:00:00Z")!
@@ -36,7 +46,7 @@ final class MyFoodsModelTests: XCTestCase {
     }
 
     private func model() -> (MyFoodsModel, DayStore) {
-        let days = DayStore(api: api, timeZone: denver, now: { self.noon })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.noon }))
         return (MyFoodsModel(api: api, dayStore: days, now: { self.noon }), days)
     }
 
@@ -133,7 +143,7 @@ final class MyFoodsModelTests: XCTestCase {
 
     func testTheMealFollowsTheTimeOfDay() throws {
         let clock = Clock(ISO8601DateFormatter().date(from: "2026-11-19T15:00:00Z")!) // 8 am in Denver
-        let days = DayStore(api: api, timeZone: denver, now: { clock.now })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { clock.now }))
         let m = MyFoodsModel(api: api, dayStore: days, now: { clock.now })
         XCTAssertEqual(m.meal, .breakfast)
         clock.now = ISO8601DateFormatter().date(from: "2026-11-20T02:00:00Z")! // 7 pm in Denver
@@ -190,6 +200,16 @@ final class MyFoodsModelTests: XCTestCase {
 
 @MainActor
 final class QuickMealModelTests: XCTestCase {
+    /// DayStores made by this test: their refresh after an add (2026-12-09) runs on its own, so it's let finish
+    /// before the next test, whose requests it would otherwise land among.
+    private var stores: [DayStore] = []
+    private func keep(_ days: DayStore) -> DayStore { stores.append(days); return days }
+    override func tearDown() async throws {
+        for days in stores { await days.refreshing?.value }
+        stores = []
+        try await super.tearDown()
+    }
+
     private let denver = TimeZone(identifier: "America/Denver")!
     private let api = APIClient(base: ServerAddress("https://h.test")!, token: { "t" }, session: HTTPStub.session)
     private let noon = ISO8601DateFormatter().date(from: "2026-11-19T19:00:00Z")!
@@ -216,13 +236,13 @@ final class QuickMealModelTests: XCTestCase {
     }
 
     private func model() throws -> QuickMealModel {
-        let days = DayStore(api: api, timeZone: denver, now: { self.noon })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.noon }))
         let food = try JSONDecoder().decode(Food.self, from: Data(MyFoodFixtures.food(90, "Usual breakfast", kind: "quick_meal", calories: 229).utf8))
         return QuickMealModel(api: api, dayStore: days, food: food, meal: .breakfast)
     }
 
     private func modelAndDays() throws -> (QuickMealModel, DayStore) {
-        let days = DayStore(api: api, timeZone: denver, now: { self.noon })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.noon }))
         let food = try JSONDecoder().decode(Food.self, from: Data(MyFoodFixtures.food(90, "Usual breakfast", kind: "quick_meal", calories: 229).utf8))
         return (QuickMealModel(api: api, dayStore: days, food: food, meal: .breakfast), days)
     }
@@ -398,7 +418,7 @@ final class QuickMealModelTests: XCTestCase {
     }
 
     private func myFoods() -> MyFoodsModel {
-        MyFoodsModel(api: api, dayStore: DayStore(api: api, timeZone: denver, now: { self.noon }), now: { self.noon })
+        MyFoodsModel(api: api, dayStore: keep(DayStore(api: api, timeZone: denver, now: { self.noon })), now: { self.noon })
     }
 
     final class DeleteState: @unchecked Sendable {

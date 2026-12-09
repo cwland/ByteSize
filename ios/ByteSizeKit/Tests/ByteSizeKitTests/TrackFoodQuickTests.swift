@@ -4,6 +4,16 @@ import XCTest
 /// L2 (SPEC-10): Same as yesterday, Favorites and Recently tracked; one-tap + logging; Log all; the bookmark.
 @MainActor
 final class TrackFoodQuickTests: XCTestCase {
+    /// DayStores made by this test: their refresh after an add (2026-12-09) runs on its own, so it's let finish
+    /// before the next test, whose requests it would otherwise land among.
+    private var stores: [DayStore] = []
+    private func keep(_ days: DayStore) -> DayStore { stores.append(days); return days }
+    override func tearDown() async throws {
+        for days in stores { await days.refreshing?.value }
+        stores = []
+        try await super.tearDown()
+    }
+
     private let denver = TimeZone(identifier: "America/Denver")!
     private let api = APIClient(base: ServerAddress("https://h.test")!, token: { "t" }, session: HTTPStub.session)
     /// 8:00 in Denver on 2026-11-19: breakfast time.
@@ -58,7 +68,7 @@ final class TrackFoodQuickTests: XCTestCase {
     }
 
     private func model(meal: Meal? = .lunch) -> (TrackFoodModel, DayStore) {
-        let days = DayStore(api: api, timeZone: denver, now: { self.morning })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.morning }))
         return (TrackFoodModel(api: api, dayStore: days, meal: meal, now: { self.morning }), days)
     }
 
