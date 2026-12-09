@@ -168,6 +168,24 @@ final class MyFoodsModelTests: XCTestCase {
         XCTAssertEqual(post["quantity"] as? Double, 1)
         XCTAssertEqual(post["unit"] as? String, "serving")
     }
+
+    /// 2026-12-09: My foods' + and Add answer as soon as the server has it; the day reloads after.
+    func testAddsAnswerBeforeTheDayReloads() async throws {
+        serve { _ in .json(200, MyFoodFixtures.list()) }
+        let (m, days) = model()
+        await days.select("2026-11-17")
+        let food = try JSONDecoder().decode(Food.self, from: Data(MyFoodFixtures.food(1, "Oat bars").utf8))
+        let dayGets = { HTTPStub.requests.filter { $0.request.httpMethod == "GET" && $0.request.url?.path() == "/api/day/2026-11-17" }.count }
+        let before = dayGets()
+        _ = await m.quickLog(food)
+        XCTAssertEqual(dayGets(), before)
+        await days.refreshing?.value
+        XCTAssertEqual(dayGets(), before + 1)
+        _ = await m.log(food, portion: PortionModel(food: food, meal: .lunch))
+        XCTAssertEqual(dayGets(), before + 1)
+        await days.refreshing?.value
+        XCTAssertEqual(dayGets(), before + 2)
+    }
 }
 
 @MainActor
@@ -201,6 +219,25 @@ final class QuickMealModelTests: XCTestCase {
         let days = DayStore(api: api, timeZone: denver, now: { self.noon })
         let food = try JSONDecoder().decode(Food.self, from: Data(MyFoodFixtures.food(90, "Usual breakfast", kind: "quick_meal", calories: 229).utf8))
         return QuickMealModel(api: api, dayStore: days, food: food, meal: .breakfast)
+    }
+
+    private func modelAndDays() throws -> (QuickMealModel, DayStore) {
+        let days = DayStore(api: api, timeZone: denver, now: { self.noon })
+        let food = try JSONDecoder().decode(Food.self, from: Data(MyFoodFixtures.food(90, "Usual breakfast", kind: "quick_meal", calories: 229).utf8))
+        return (QuickMealModel(api: api, dayStore: days, food: food, meal: .breakfast), days)
+    }
+
+    /// 2026-12-09: Log all answers as soon as the server has it; the day reloads after.
+    func testLogAllAnswersBeforeTheDayReloads() async throws {
+        serve()
+        let (m, days) = try modelAndDays()
+        await m.load()
+        HTTPStub.requests = []
+        let ok = await m.logAll()
+        XCTAssertTrue(ok)
+        XCTAssertFalse(HTTPStub.requests.contains { $0.request.url?.path().hasPrefix("/api/day/") == true })
+        await days.refreshing?.value
+        XCTAssertTrue(HTTPStub.requests.contains { $0.request.url?.path().hasPrefix("/api/day/") == true })
     }
 
     private var sent: [String: Any]? {

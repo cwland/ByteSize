@@ -168,6 +168,8 @@ final class EstimateModelTests: XCTestCase {
         XCTAssertEqual(body["day"] as? String, "2026-11-18")
         XCTAssertEqual(body["meal"] as? String, "lunch")
         XCTAssertEqual((body["items"] as? [Any])?.count, 2)
+        XCTAssertEqual(requests("GET", "/api/day/2026-11-18").count, reloads, "the add doesn't wait for the day (2026-12-09)")
+        await days.refreshing?.value
         XCTAssertEqual(requests("GET", "/api/day/2026-11-18").count, reloads + 1)
         XCTAssertEqual(m.items, [])
         XCTAssertEqual(m.text, "")

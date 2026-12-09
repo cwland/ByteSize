@@ -244,6 +244,8 @@ final class TrackFoodModelTests: XCTestCase {
         XCTAssertEqual(body["quantity"] as? Double, 2.5)
         XCTAssertEqual(body["fraction"] as? Double, 1)
         XCTAssertEqual(body["unit"] as? String, "serving")
+        XCTAssertEqual(requests("GET", "/api/day/2026-11-17").count, reloadsBefore, "the add doesn't wait for the day (2026-12-09)")
+        await days.refreshing?.value
         XCTAssertEqual(requests("GET", "/api/day/2026-11-17").count, reloadsBefore + 1, "the day reloads")
     }
 

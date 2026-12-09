@@ -1,7 +1,7 @@
 import XCTest
 @testable import ByteSizeKit
 
-/// 2026-12-01: every add says "Added to <Meal>" in a pill that shows 1.5 s; the add buttons read "Add to <Meal>".
+/// 2026-12-01: every add says "Added to <Meal>" in a pill (2.5 s since 2026-12-09, was 1.5 s); the add buttons read "Add to <Meal>".
 @MainActor
 final class AddedNoticeTests: XCTestCase {
     /// A sleep the test finishes by hand, so the pill's time is under the test's control.
@@ -27,13 +27,13 @@ final class AddedNoticeTests: XCTestCase {
         XCTAssertEqual(AddedNotice.buttonTitle(meal: .snacks, count: 2), "Add 2 to Snacks")
     }
 
-    func testItShowsForOneAndAHalfSeconds() async {
-        XCTAssertEqual(AddedNotice.visible, .milliseconds(1500))
+    func testItShowsForTwoAndAHalfSeconds() async {
+        XCTAssertEqual(AddedNotice.visible, .milliseconds(2500))
         let sleeps = Sleeps()
         let notice = AddedNotice(sleep: sleeps.sleep)
         notice.show(meal: .lunch)
         await settle()
-        XCTAssertEqual(sleeps.asked, [.milliseconds(1500)])
+        XCTAssertEqual(sleeps.asked, [.milliseconds(2500)])
         notice.holdFor = .seconds(5) // the UI tests' setting
         notice.show(meal: .lunch)
         await settle()
