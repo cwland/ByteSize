@@ -3,20 +3,28 @@ import SwiftUI
 
 /// The + on every food row (2026-12-01): one tap adds it; the circle turns to a ✓ for a moment once it worked.
 /// `add` does the adding (and the "Added to …" message) and says whether it worked.
+/// 2026-12-09: the tap shows at once (a light tick, the + shrinks and fades, a spinner if the server is slow).
 struct QuickAddButton: View {
     let name: String
     let add: () async -> Bool
     @State private var added = false
     @State private var busy = false
+    @State private var slow = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         Button {
             guard !busy else { return }
             busy = true
+            Haptics.pressed()
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                if busy { slow = true }
+            }
             Task {
                 let ok = await add()
                 busy = false
+                slow = false
                 guard ok else { return }
                 added = true
                 try? await Task.sleep(for: AddedNotice.visible)
@@ -27,11 +35,30 @@ struct QuickAddButton: View {
                 .font(.title2)
                 .foregroundStyle(palette.color(added ? "success" : "primary"))
                 .contentTransition(.symbolEffect(.replace))
+                .opacity(slow ? 0 : busy ? 0.35 : 1)
+                .scaleEffect(busy ? 0.8 : 1)
+                .overlay { if slow { ProgressView().controlSize(.small) } }
+                .animation(.easeOut(duration: 0.12), value: busy)
                 .frame(width: 44, height: 44)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(added ? "Added \(name)" : "Add \(name)")
         .accessibilityIdentifier("quickAdd-\(name)")
+    }
+}
+
+/// The words on a full-width Add button; a spinner beside them while the add is on its way (2026-12-09).
+struct AddButtonLabel: View {
+    let title: String
+    let busy: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Spacer()
+            if busy { ProgressView().controlSize(.small) }
+            Text(title).bold()
+            Spacer()
+        }
     }
 }
 

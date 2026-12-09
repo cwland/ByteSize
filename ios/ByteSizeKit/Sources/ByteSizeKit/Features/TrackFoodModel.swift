@@ -189,8 +189,7 @@ public final class TrackFoodModel {
             try await send()
             message = nil
             lastLogged = name
-            await dayStore.reload()
-            await load() // Recent changes
+            dayStore.reloadSoon { await self.load() } // the day and the lists, after the ✓ (2026-12-09)
             return true
         } catch {
             message = (error as? APIError)?.message ?? error.localizedDescription
@@ -285,7 +284,7 @@ public final class TrackFoodModel {
             query = ""
             groups = []
             found = nil
-            await dayStore.reload()
+            dayStore.reloadSoon() // after the ✓ (2026-12-09)
             return true
         } catch {
             message = (error as? APIError)?.message ?? error.localizedDescription

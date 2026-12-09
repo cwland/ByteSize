@@ -3,6 +3,16 @@ import XCTest
 
 @MainActor
 final class EstimateModelTests: XCTestCase {
+    /// DayStores made by this test: their refresh after an add (2026-12-09) runs on its own, so it's let finish
+    /// before the next test, whose requests it would otherwise land among.
+    private var stores: [DayStore] = []
+    private func keep(_ days: DayStore) -> DayStore { stores.append(days); return days }
+    override func tearDown() async throws {
+        for days in stores { await days.refreshing?.value }
+        stores = []
+        try await super.tearDown()
+    }
+
     private let denver = TimeZone(identifier: "America/Denver")!
     private let api = APIClient(base: ServerAddress("https://h.test")!, token: { "t" }, session: HTTPStub.session)
     private let morning = ISO8601DateFormatter().date(from: "2026-11-19T15:00:00Z")!
@@ -33,7 +43,7 @@ final class EstimateModelTests: XCTestCase {
     }
 
     private func model() -> (EstimateModel, DayStore) {
-        let days = DayStore(api: api, timeZone: denver, now: { self.morning })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.morning }))
         return (EstimateModel(api: api, dayStore: days, now: { self.morning }), days)
     }
 
@@ -168,6 +178,8 @@ final class EstimateModelTests: XCTestCase {
         XCTAssertEqual(body["day"] as? String, "2026-11-18")
         XCTAssertEqual(body["meal"] as? String, "lunch")
         XCTAssertEqual((body["items"] as? [Any])?.count, 2)
+        XCTAssertEqual(requests("GET", "/api/day/2026-11-18").count, reloads, "the add doesn't wait for the day (2026-12-09)")
+        await days.refreshing?.value
         XCTAssertEqual(requests("GET", "/api/day/2026-11-18").count, reloads + 1)
         XCTAssertEqual(m.items, [])
         XCTAssertEqual(m.text, "")

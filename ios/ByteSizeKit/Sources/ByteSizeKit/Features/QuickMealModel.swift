@@ -59,7 +59,7 @@ public final class QuickMealModel {
         do {
             _ = try await api.send(MyFoodsAPI.logMeal(foodId: food.id, day: dayStore.selected, meal: meal, items: items.map(\.body)))
             message = nil
-            await dayStore.reload()
+            dayStore.reloadSoon() // after the ✓ (2026-12-09)
             return true
         } catch {
             message = FoodEditorModel.errorText(error)

@@ -149,7 +149,7 @@ public final class MyFoodsModel {
                 _ = try await api.send(FoodAPI.log(food: food, day: dayStore.selected, meal: meal, servingIndex: last.servingIndex, unit: AmountUnit(rawValue: last.unit) ?? .serving, quantity: last.quantity * last.fraction))
             }
             message = nil
-            await dayStore.reload()
+            dayStore.reloadSoon() // after the ✓ (2026-12-09)
             return true
         } catch {
             message = (error as? APIError)?.message ?? error.localizedDescription
@@ -161,7 +161,7 @@ public final class MyFoodsModel {
         do {
             _ = try await api.send(FoodAPI.log(food: food, day: dayStore.selected, meal: portion.meal, servingIndex: portion.servingIndex, unit: portion.unit, quantity: portion.quantity))
             message = nil
-            await dayStore.reload()
+            dayStore.reloadSoon() // after the ✓ (2026-12-09)
             return true
         } catch {
             message = (error as? APIError)?.message ?? error.localizedDescription

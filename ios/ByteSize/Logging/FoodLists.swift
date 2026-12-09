@@ -13,6 +13,7 @@ struct FoodLists: View {
     @Bindable var model: TrackFoodModel
     let units: Units
     @Binding var opened: OpenedFood?
+    @State private var addingAll = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -77,7 +78,21 @@ struct FoodLists: View {
                 HStack {
                     Text("Same as yesterday")
                     Spacer()
-                    Button("Add all") { Task { let n = model.yesterday.count; if await model.logAllYesterday() { Haptics.added(meal: model.meal, count: n) } } }
+                    Button {
+                        guard !addingAll else { return }
+                        addingAll = true
+                        Haptics.pressed()
+                        Task {
+                            let n = model.yesterday.count
+                            if await model.logAllYesterday() { Haptics.added(meal: model.meal, count: n) }
+                            addingAll = false
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if addingAll { ProgressView().controlSize(.mini) }
+                            Text("Add all")
+                        }
+                    }
                         .font(.subheadline.bold())
                         .textCase(nil)
                         .accessibilityLabel("Add all of yesterday's \(model.meal.title)")

@@ -3,6 +3,16 @@ import XCTest
 
 @MainActor
 final class TrackFoodModelTests: XCTestCase {
+    /// DayStores made by this test: their refresh after an add (2026-12-09) runs on its own, so it's let finish
+    /// before the next test, whose requests it would otherwise land among.
+    private var stores: [DayStore] = []
+    private func keep(_ days: DayStore) -> DayStore { stores.append(days); return days }
+    override func tearDown() async throws {
+        for days in stores { await days.refreshing?.value }
+        stores = []
+        try await super.tearDown()
+    }
+
     private let denver = TimeZone(identifier: "America/Denver")!
     private let api = APIClient(base: ServerAddress("https://h.test")!, token: { "t" }, session: HTTPStub.session)
     /// 8:00 in Denver: breakfast time.
@@ -39,7 +49,7 @@ final class TrackFoodModelTests: XCTestCase {
     }
 
     private func model() -> (TrackFoodModel, DayStore) {
-        let days = DayStore(api: api, timeZone: denver, now: { self.morning })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.morning }))
         return (TrackFoodModel(api: api, dayStore: days, now: { self.morning }), days)
     }
 
@@ -244,6 +254,8 @@ final class TrackFoodModelTests: XCTestCase {
         XCTAssertEqual(body["quantity"] as? Double, 2.5)
         XCTAssertEqual(body["fraction"] as? Double, 1)
         XCTAssertEqual(body["unit"] as? String, "serving")
+        XCTAssertEqual(requests("GET", "/api/day/2026-11-17").count, reloadsBefore, "the add doesn't wait for the day (2026-12-09)")
+        await days.refreshing?.value
         XCTAssertEqual(requests("GET", "/api/day/2026-11-17").count, reloadsBefore + 1, "the day reloads")
     }
 
@@ -322,7 +334,7 @@ final class TrackFoodModelTests: XCTestCase {
     }
 
     func testStartsOnTheMealFromThePersonsMealTimes() {
-        let days = DayStore(api: api, timeZone: denver, now: { self.morning })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.morning }))
         // With breakfast ending at 05:00, the morning is lunch
         days.mealWindows = MealWindows(breakfast: "05:00", lunch: "23:00", snacks: "23:30", dinner: "23:45")
         let m = TrackFoodModel(api: api, dayStore: days, now: { self.morning })

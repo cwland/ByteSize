@@ -106,6 +106,7 @@ struct EstimateItemsView: View {
                 Text("≈ \(model.totalCalories) cal").monospacedDigit()
             }
             Button {
+                Haptics.pressed()
                 Task {
                     let meal = isMeal ? model.mealName.trimmingCharacters(in: .whitespacesAndNewlines) : nil
                     let names = model.items.indices.filter { model.selected[$0] }.map { model.items[$0].food.name }
@@ -116,7 +117,7 @@ struct EstimateItemsView: View {
                     }
                 }
             } label: {
-                HStack { Spacer(); Text(AddedNotice.buttonTitle(meal: model.meal, count: isMeal ? 1 : model.selected.filter { $0 }.count)).bold(); Spacer() }
+                AddButtonLabel(title: AddedNotice.buttonTitle(meal: model.meal, count: isMeal ? 1 : model.selected.filter { $0 }.count), busy: model.busy)
             }
             .disabled(!model.canLog)
             .accessibilityIdentifier("logSelected")

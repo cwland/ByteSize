@@ -18,6 +18,16 @@ enum MyFoodFixtures {
 
 @MainActor
 final class MyFoodsModelTests: XCTestCase {
+    /// DayStores made by this test: their refresh after an add (2026-12-09) runs on its own, so it's let finish
+    /// before the next test, whose requests it would otherwise land among.
+    private var stores: [DayStore] = []
+    private func keep(_ days: DayStore) -> DayStore { stores.append(days); return days }
+    override func tearDown() async throws {
+        for days in stores { await days.refreshing?.value }
+        stores = []
+        try await super.tearDown()
+    }
+
     private let denver = TimeZone(identifier: "America/Denver")!
     private let api = APIClient(base: ServerAddress("https://h.test")!, token: { "t" }, session: HTTPStub.session)
     private let noon = ISO8601DateFormatter().date(from: "2026-11-19T19:00:00Z")!
@@ -36,7 +46,7 @@ final class MyFoodsModelTests: XCTestCase {
     }
 
     private func model() -> (MyFoodsModel, DayStore) {
-        let days = DayStore(api: api, timeZone: denver, now: { self.noon })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.noon }))
         return (MyFoodsModel(api: api, dayStore: days, now: { self.noon }), days)
     }
 
@@ -133,7 +143,7 @@ final class MyFoodsModelTests: XCTestCase {
 
     func testTheMealFollowsTheTimeOfDay() throws {
         let clock = Clock(ISO8601DateFormatter().date(from: "2026-11-19T15:00:00Z")!) // 8 am in Denver
-        let days = DayStore(api: api, timeZone: denver, now: { clock.now })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { clock.now }))
         let m = MyFoodsModel(api: api, dayStore: days, now: { clock.now })
         XCTAssertEqual(m.meal, .breakfast)
         clock.now = ISO8601DateFormatter().date(from: "2026-11-20T02:00:00Z")! // 7 pm in Denver
@@ -168,10 +178,38 @@ final class MyFoodsModelTests: XCTestCase {
         XCTAssertEqual(post["quantity"] as? Double, 1)
         XCTAssertEqual(post["unit"] as? String, "serving")
     }
+
+    /// 2026-12-09: My foods' + and Add answer as soon as the server has it; the day reloads after.
+    func testAddsAnswerBeforeTheDayReloads() async throws {
+        serve { _ in .json(200, MyFoodFixtures.list()) }
+        let (m, days) = model()
+        await days.select("2026-11-17")
+        let food = try JSONDecoder().decode(Food.self, from: Data(MyFoodFixtures.food(1, "Oat bars").utf8))
+        let dayGets = { HTTPStub.requests.filter { $0.request.httpMethod == "GET" && $0.request.url?.path() == "/api/day/2026-11-17" }.count }
+        let before = dayGets()
+        _ = await m.quickLog(food)
+        XCTAssertEqual(dayGets(), before)
+        await days.refreshing?.value
+        XCTAssertEqual(dayGets(), before + 1)
+        _ = await m.log(food, portion: PortionModel(food: food, meal: .lunch))
+        XCTAssertEqual(dayGets(), before + 1)
+        await days.refreshing?.value
+        XCTAssertEqual(dayGets(), before + 2)
+    }
 }
 
 @MainActor
 final class QuickMealModelTests: XCTestCase {
+    /// DayStores made by this test: their refresh after an add (2026-12-09) runs on its own, so it's let finish
+    /// before the next test, whose requests it would otherwise land among.
+    private var stores: [DayStore] = []
+    private func keep(_ days: DayStore) -> DayStore { stores.append(days); return days }
+    override func tearDown() async throws {
+        for days in stores { await days.refreshing?.value }
+        stores = []
+        try await super.tearDown()
+    }
+
     private let denver = TimeZone(identifier: "America/Denver")!
     private let api = APIClient(base: ServerAddress("https://h.test")!, token: { "t" }, session: HTTPStub.session)
     private let noon = ISO8601DateFormatter().date(from: "2026-11-19T19:00:00Z")!
@@ -198,9 +236,28 @@ final class QuickMealModelTests: XCTestCase {
     }
 
     private func model() throws -> QuickMealModel {
-        let days = DayStore(api: api, timeZone: denver, now: { self.noon })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.noon }))
         let food = try JSONDecoder().decode(Food.self, from: Data(MyFoodFixtures.food(90, "Usual breakfast", kind: "quick_meal", calories: 229).utf8))
         return QuickMealModel(api: api, dayStore: days, food: food, meal: .breakfast)
+    }
+
+    private func modelAndDays() throws -> (QuickMealModel, DayStore) {
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.noon }))
+        let food = try JSONDecoder().decode(Food.self, from: Data(MyFoodFixtures.food(90, "Usual breakfast", kind: "quick_meal", calories: 229).utf8))
+        return (QuickMealModel(api: api, dayStore: days, food: food, meal: .breakfast), days)
+    }
+
+    /// 2026-12-09: Log all answers as soon as the server has it; the day reloads after.
+    func testLogAllAnswersBeforeTheDayReloads() async throws {
+        serve()
+        let (m, days) = try modelAndDays()
+        await m.load()
+        HTTPStub.requests = []
+        let ok = await m.logAll()
+        XCTAssertTrue(ok)
+        XCTAssertFalse(HTTPStub.requests.contains { $0.request.url?.path().hasPrefix("/api/day/") == true })
+        await days.refreshing?.value
+        XCTAssertTrue(HTTPStub.requests.contains { $0.request.url?.path().hasPrefix("/api/day/") == true })
     }
 
     private var sent: [String: Any]? {
@@ -361,7 +418,7 @@ final class QuickMealModelTests: XCTestCase {
     }
 
     private func myFoods() -> MyFoodsModel {
-        MyFoodsModel(api: api, dayStore: DayStore(api: api, timeZone: denver, now: { self.noon }), now: { self.noon })
+        MyFoodsModel(api: api, dayStore: keep(DayStore(api: api, timeZone: denver, now: { self.noon })), now: { self.noon })
     }
 
     final class DeleteState: @unchecked Sendable {

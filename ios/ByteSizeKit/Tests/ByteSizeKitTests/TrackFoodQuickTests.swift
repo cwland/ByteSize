@@ -4,6 +4,16 @@ import XCTest
 /// L2 (SPEC-10): Same as yesterday, Favorites and Recently tracked; one-tap + logging; Log all; the bookmark.
 @MainActor
 final class TrackFoodQuickTests: XCTestCase {
+    /// DayStores made by this test: their refresh after an add (2026-12-09) runs on its own, so it's let finish
+    /// before the next test, whose requests it would otherwise land among.
+    private var stores: [DayStore] = []
+    private func keep(_ days: DayStore) -> DayStore { stores.append(days); return days }
+    override func tearDown() async throws {
+        for days in stores { await days.refreshing?.value }
+        stores = []
+        try await super.tearDown()
+    }
+
     private let denver = TimeZone(identifier: "America/Denver")!
     private let api = APIClient(base: ServerAddress("https://h.test")!, token: { "t" }, session: HTTPStub.session)
     /// 8:00 in Denver on 2026-11-19: breakfast time.
@@ -58,7 +68,7 @@ final class TrackFoodQuickTests: XCTestCase {
     }
 
     private func model(meal: Meal? = .lunch) -> (TrackFoodModel, DayStore) {
-        let days = DayStore(api: api, timeZone: denver, now: { self.morning })
+        let days = keep(DayStore(api: api, timeZone: denver, now: { self.morning }))
         return (TrackFoodModel(api: api, dayStore: days, meal: meal, now: { self.morning }), days)
     }
 
@@ -109,6 +119,31 @@ final class TrackFoodQuickTests: XCTestCase {
         XCTAssertEqual(sent["day"] as? String, "2026-11-19")
         XCTAssertEqual(sent["meal"] as? String, "lunch")
         XCTAssertEqual(m.lastLogged, "Prunes")
+    }
+
+    /// 2026-12-09: the ✓ comes as soon as the server has it; the day and the lists refresh after, not before.
+    func testPlusAnswersBeforeTheDayAndTheListsReload() async throws {
+        serve()
+        let (m, days) = model()
+        let ok = await m.quickLog(try food(Self.prunes))
+        XCTAssertTrue(ok)
+        XCTAssertEqual(requests("GET", "/api/day/2026-11-19").count, 0, "the day isn't waited for")
+        XCTAssertEqual(requests("GET", "/api/foods/recent").count, 0, "nor the lists")
+        await days.refreshing?.value
+        XCTAssertEqual(requests("GET", "/api/day/2026-11-19").count, 1, "then the day reloads")
+        XCTAssertEqual(requests("GET", "/api/foods/recent").count, 1, "and the lists")
+    }
+
+    func testCopyingYesterdayAnswersBeforeTheReloads() async throws {
+        serve()
+        let (m, days) = model()
+        await m.load()
+        HTTPStub.requests = []
+        let ok = await m.logAllYesterday()
+        XCTAssertTrue(ok)
+        XCTAssertEqual(requests("GET", "/api/day/2026-11-19").count, 0)
+        await days.refreshing?.value
+        XCTAssertEqual(requests("GET", "/api/day/2026-11-19").count, 1)
     }
 
     func testPlusLogsAScannedFoodAtItsPackageServing() async throws {

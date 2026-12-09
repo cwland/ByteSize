@@ -148,6 +148,17 @@ public final class DayStore {
     /// After a change: the day and its logged dots again.
     public func reload() async { await load(forceLogged: true) }
 
+    /// The refresh after an add (2026-12-09), running on its own so the add's ✓ doesn't wait for it.
+    @ObservationIgnored public private(set) var refreshing: Task<Void, Never>?
+
+    /// After an add: the day (and anything in `then`, e.g. a screen's lists) reloads without holding up the caller.
+    public func reloadSoon(then: (@MainActor @Sendable () async -> Void)? = nil) {
+        refreshing = Task {
+            await reload()
+            await then?()
+        }
+    }
+
     public func shiftWeek(_ weeks: Int) async { await select(DayMath.add(7 * weeks, to: selected)) }
 
     private func load(forceLogged: Bool = false) async {
