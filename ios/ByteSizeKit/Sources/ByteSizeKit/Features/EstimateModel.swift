@@ -288,7 +288,7 @@ public final class EstimateModel {
             text = ""
             assumedNote = nil
             message = nil
-            await dayStore.reload()
+            dayStore.reloadSoon() // after the ✓ (2026-12-09)
             return true
         } catch {
             message = Self.text(error)

@@ -38,12 +38,13 @@ struct QuickMealView: View {
                         Text("\(model.totalCalories) cal").monospacedDigit().contentTransition(.numericText())
                     }
                     Button {
+                        Haptics.pressed()
                         Task {
                             let meal = model.meal, count = model.items.count
                             if await model.logAll() { Haptics.added(meal: meal, count: count); dismiss() }
                         }
                     } label: {
-                        HStack { Spacer(); Text(AddedNotice.buttonTitle(meal: model.meal, count: model.items.count)).bold(); Spacer() }
+                        AddButtonLabel(title: AddedNotice.buttonTitle(meal: model.meal, count: model.items.count), busy: model.logging)
                     }
                     .disabled(!model.canLog)
                     .accessibilityIdentifier("logMeal")

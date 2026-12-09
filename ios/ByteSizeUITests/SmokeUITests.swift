@@ -1722,6 +1722,7 @@ final class SmokeUITests: XCTestCase {
         let pill = added()
         XCTAssertTrue(pill.waitForExistence(timeout: 2), "Added to … shows, over the Track Food sheet")
         XCTAssertEqual(pill.label, "Added to Dinner")
+        XCTAssertLessThan(pill.frame.minY, app.frame.height / 4, "at the top of the screen (2026-12-09)")
         XCTAssertTrue(waitUntil(timeout: 8) { !pill.exists }, "and fades away (UI tests hold it 5 s)")
     }
 

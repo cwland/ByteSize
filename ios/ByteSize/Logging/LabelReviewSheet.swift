@@ -60,6 +60,7 @@ struct LabelReview: View {
                 if let addTitle, let onAdd {
                     Button {
                         saving = true
+                        Haptics.pressed()
                         Task {
                             await onAdd(edited)
                             saving = false

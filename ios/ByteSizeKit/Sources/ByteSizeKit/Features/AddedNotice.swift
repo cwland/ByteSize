@@ -1,14 +1,14 @@
 import Foundation
 import Observation
 
-/// "✓ Added to Breakfast" after any add (2026-12-01): the app shows `text` in a pill above every screen for
+/// "✓ Added to Breakfast" after any add (2026-12-01): the app shows `text` in a pill at the top of every screen for
 /// `visible`, then clears it. A new add replaces the one showing and restarts its time. The add buttons read
 /// `buttonTitle` ("Add to Breakfast", "Add 3 to Lunch").
 @MainActor
 @Observable
 public final class AddedNotice {
     public static let shared = AddedNotice()
-    public static let visible: Duration = .milliseconds(1500)
+    public static let visible: Duration = .milliseconds(2500)
 
     public private(set) var text: String?
     /// Goes up with every add, so only the latest add's time clears the text.

@@ -40,7 +40,7 @@ struct PortionSheet: View {
         Button {
             if portion.isBig { askingBig = true } else { log() }
         } label: {
-            Text(AddedNotice.buttonTitle(meal: portion.meal)).bold().frame(maxWidth: .infinity)
+            AddButtonLabel(title: AddedNotice.buttonTitle(meal: portion.meal), busy: logging)
         }
         .disabled(!portion.canLog || logging)
         .accessibilityIdentifier("logButton")
@@ -48,6 +48,7 @@ struct PortionSheet: View {
 
     private func log() {
         logging = true
+        Haptics.pressed()
         Task {
             let ok = await onLog()
             logging = false
@@ -230,6 +231,8 @@ enum Haptics {
         AddedNotice.shared.show(meal: meal, count: count)
     }
     static func scanned() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+    /// The moment an add is pressed (2026-12-09): a light tick, before the server answers.
+    static func pressed() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
 }
 
 /// A food in a list: icon, name, brand and ≈ calories per serving.
