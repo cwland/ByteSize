@@ -15,6 +15,15 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.24.2",
+    date: "2026-12-09",
+    title: "Snappier adding on iPhone",
+    changed: [
+      "iPhone: every add button reacts the moment you tap it, and the ✓ shows as soon as the food is saved.",
+      "iPhone: the \"Added to …\" message shows at the top of the screen and stays a little longer.",
+    ],
+  },
+  {
     version: "0.24.1",
     date: "2026-12-08",
     title: "A calmer iPhone app",
