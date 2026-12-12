@@ -15,6 +15,12 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.24.3",
+    date: "2026-12-12",
+    title: "Food history from Weight Watchers",
+    added: ["Server tool import-ww: brings in your food log from a Weight Watchers export, each entry in its meal with its own nutrition (see the README)."],
+  },
+  {
     version: "0.24.2",
     date: "2026-12-09",
     title: "Snappier adding on iPhone",

@@ -237,6 +237,21 @@ docker compose exec -u node bytesize npm run seed-demo -- --replace
 cd backend && npm run seed-demo -- --replace
 ```
 
+### Bring in food history from Weight Watchers
+
+Adds the food log from a Weight Watchers export (the raw my-day and food details JSON) to one account. Each WW entry
+becomes one entry that keeps its own copy of the food, in breakfast, lunch, dinner or snacks; nothing is added to My
+Foods and weigh-ins are left alone. It stops if the account already logged food on any of those days (use `--from` /
+`--to` to leave them out), and won't import the same days twice unless `--replace` (which swaps only the earlier
+imported entries). `--dry-run` checks everything and writes nothing. Imported entries have `source = 'import'`.
+
+```
+# Docker (put the file where the container can read it)
+docker compose exec -u node bytesize npm run import-ww -- --file /data/ww-export.json --user <username> --to 2026-11-20 --dry-run
+# Mac
+cd backend && npm run import-ww -- --file ~/ww-export.json --user <username> --dry-run
+```
+
 Locked out by OAuth (OAuth only, and the provider is down)? Turn OAuth only and OAuth sign-in off:
 
 ```
