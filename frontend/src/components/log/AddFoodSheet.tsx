@@ -41,7 +41,7 @@ import FoodForm, {
   type FoodFormMode,
 } from "./FoodForm";
 import FoodDetail, { nutrientsFor, startingPortion } from "./FoodDetail";
-import FoodRow, { tagOf, useQuickAdd } from "./FoodRow";
+import FoodRow, { tagOf, useQuickAdd, type QuickAdd } from "./FoodRow";
 import { SavedCopyNote } from "./SavedCopy";
 import { TrackMeal } from "../myfoods/QuickMealEditor";
 import Pills from "./Pills";
@@ -53,7 +53,7 @@ import {
 } from "./SourcePills";
 import MealPlanView from "./MealPlanView";
 import CuluryTrack from "./CuluryTrack";
-import { addLabel, notifyAdded } from "../../added";
+import { addLabel, notifyAdded, retractAdded } from "../../added";
 import RestaurantsView, { newRestaurantsMemo } from "./RestaurantsView";
 import PhotoPicker, {
   MAX_NOTE,
@@ -146,7 +146,7 @@ function SameAsYesterday({
 }: {
   meal: Meal;
   children: ReactNode;
-  onAddAll: () => Promise<void>;
+  onAddAll: QuickAdd;
 }) {
   const quick = useQuickAdd(onAddAll);
   return (
@@ -651,27 +651,39 @@ export default function AddFoodSheet({
   const added = (out: { combined?: Combined | Combined[] } | null | undefined, count: number) => {
     if (!out?.combined || (Array.isArray(out.combined) && !out.combined.length)) notifyAdded(meal, count);
   };
-  // A quick meal logs one entry per food (its items as saved, or as adjusted)
-  const logMeal = async (food: FoodResult, items?: Item[]) => {
-    const out = await api<{ combined?: Combined[] }>("POST", "/api/log/meal", {
-      day,
-      meal,
-      foodId: food.id,
-      ...(items ? { items } : {}),
-    });
+  // A + (2026-12-13): its ✓ and "Added" show as it's clicked, and are taken back if the server says no
+  const send = async <T extends { combined?: Combined | Combined[] }>(started: (() => void) | undefined, count: number, save: () => Promise<T>) => {
+    started?.();
+    const token = started ? notifyAdded(meal, count) : null;
+    let out: T;
+    try {
+      out = await save();
+    } catch (e) {
+      if (token !== null) retractAdded(token);
+      throw e;
+    }
     announceCombined(out);
     notifyDayChanged();
-    added(out, items ? items.length : 1);
+    if (token === null) added(out, count);
   };
-  // estimate: per-serving AI nutrients for a RecipeHub recipe that has none
+  // A quick meal logs one entry per food (its items as saved, or as adjusted)
+  const logMeal = (food: FoodResult, items?: Item[], started?: () => void) =>
+    send(started, items ? items.length : 1, () =>
+      api<{ combined?: Combined[] }>("POST", "/api/log/meal", {
+        day,
+        meal,
+        foodId: food.id,
+        ...(items ? { items } : {}),
+      }),
+    );
+  // estimate: per-serving AI nutrients for a RecipeHub recipe that has none; started: a + (see send)
   const log = async (
     food: FoodResult,
     p: Portion,
-    estimate?: Nutrients,
-    treat = false,
+    { estimate, treat = false, started }: { estimate?: Nutrients; treat?: boolean; started?: () => void } = {},
   ) => {
-    if (food.foodKind === "quick_meal") return logMeal(food);
-    const out = await api<{ combined?: Combined }>("POST", "/api/log", {
+    if (food.foodKind === "quick_meal") return logMeal(food, undefined, started);
+    return send(started, 1, () => api<{ combined?: Combined }>("POST", "/api/log", {
         day,
         meal,
         food: { kind: food.kind, id: food.id },
@@ -681,22 +693,17 @@ export default function AddFoodSheet({
         fraction: p.fraction,
         ...(estimate ? { nutrients: estimate } : {}),
         ...(treat ? { treat: true } : {}),
-      });
-    announceCombined(out);
-    notifyDayChanged();
-    added(out, 1);
+      }));
   };
-  const copyYesterday = async (entries: LogEntry[]) => {
-    const out = await api<{ combined?: Combined[] }>("POST", "/api/log/move", {
-      ids: entries.map((e) => e.id),
-      day,
-      meal,
-      copy: true,
-    });
-    announceCombined(out);
-    notifyDayChanged();
-    added(out, entries.length);
-  };
+  const copyYesterday = (entries: LogEntry[], started?: () => void) =>
+    send(started, entries.length, () =>
+      api<{ combined?: Combined[] }>("POST", "/api/log/move", {
+        ids: entries.map((e) => e.id),
+        day,
+        meal,
+        copy: true,
+      }),
+    );
 
   // A kept copy checked for changes: the search results show it as it is now
   const checked = (food: FoodResult) =>
@@ -738,6 +745,7 @@ export default function AddFoodSheet({
           food={view.food}
           initial={view.initial}
           submitLabel={addLabel(meal)}
+          busyLabel="Adding…"
           note={
             <SavedCopyNote
               food={view.food}
@@ -756,7 +764,7 @@ export default function AddFoodSheet({
               : undefined
           }
           onSubmit={async (p, treat) => {
-            await log(view.food, p, undefined, treat);
+            await log(view.food, p, { treat });
             onClose();
           }}
         />
@@ -796,8 +804,9 @@ export default function AddFoodSheet({
           initial={view.initial}
           stale={view.stale}
           submitLabel={addLabel(meal)}
+          busyLabel="Adding…"
           onTrack={async (p, estimate) => {
-            await log(view.recipe.food, p, estimate);
+            await log(view.recipe.food, p, { estimate });
             onClose();
           }}
         />
@@ -814,7 +823,7 @@ export default function AddFoodSheet({
         memo={restaurantsMemo.current}
         onDescribe={() => setView({ k: "describe", from: "restaurants" })}
         onPick={(food) => pick(food, undefined, "restaurants")}
-        onAdd={(food) => log(food, startPortion(food))}
+        onAdd={(food, started) => log(food, startPortion(food), { started })}
       />
     );
   }
@@ -1060,11 +1069,11 @@ export default function AddFoodSheet({
           ? void openRow(f, saved).catch((e) => setMsg(errorMsg(e)))
           : pick(f, p);
       }}
-      onQuickAdd={() => {
+      onQuickAdd={(started) => {
         chosen?.();
         return culuryRow(f) && !Object.keys(f.nutrients).length
           ? openRow(f, saved)
-          : log(f, p);
+          : log(f, p, { started });
       }}
       note={saved ? undefined : <SavedCopyNote food={f} onChecked={checked} />}
       favorite={starOf(f)}
@@ -1102,7 +1111,7 @@ export default function AddFoodSheet({
               ? void openRow(food, food).catch((err) => setMsg(errorMsg(err)))
               : pick(food, food.last))
         }
-        onQuickAdd={() => copyYesterday([e])}
+        onQuickAdd={(started) => copyYesterday([e], started)}
         favorite={food && starOf(food)}
       />
     );
@@ -1251,7 +1260,7 @@ export default function AddFoodSheet({
             <SameAsYesterday
               key={meal}
               meal={meal}
-              onAddAll={() => copyYesterday(sameMeal)}
+              onAddAll={(started) => copyYesterday(sameMeal, started)}
             >
               {sameMeal.map(yesterdayRow)}
             </SameAsYesterday>

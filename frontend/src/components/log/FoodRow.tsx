@@ -36,8 +36,11 @@ export function Tag({ text }: { text: string }) {
 
 export const ADDED_MS = 2000; // how long the ✓ shows before the + comes back
 
-// Quick add: every tap logs (a second tap grows the same entry: the server combines them); each success shows ✓ for a moment, a failure says why
-export function useQuickAdd(add: () => Promise<void>) {
+// Quick add: every tap logs (a second tap grows the same entry: the server combines them); each success shows ✓ for a moment, a failure says why.
+// 2026-12-13: an add that calls started() shows its ✓ right then (the save goes on behind it) and takes it back if the save fails;
+// one that never does (a RecipeHub recipe opening) shows ✓ once it's done, as before.
+export type QuickAdd = (started: () => void) => Promise<void>;
+export function useQuickAdd(add: QuickAdd) {
   const [checks, setChecks] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const live = useRef(true);
@@ -47,12 +50,19 @@ export function useQuickAdd(add: () => Promise<void>) {
   }, []);
   const run = async () => {
     setError(null);
-    try {
-      await add();
-      if (!live.current) return;
+    let shown = false;
+    const show = () => {
+      if (shown || !live.current) return;
+      shown = true;
       setChecks((c) => c + 1);
-      setTimeout(() => live.current && setChecks((c) => c - 1), ADDED_MS);
+    };
+    const hide = () => live.current && setChecks((c) => c - 1);
+    try {
+      await add(show);
+      show();
+      setTimeout(hide, ADDED_MS);
     } catch (e) {
+      if (shown) hide();
       if (live.current) setError((e as Error)?.message || "Something went wrong");
     }
   };
@@ -109,7 +119,7 @@ export default function FoodRow({
   tag?: string | null;
   nutrients: Nutrients;
   onOpen?: () => void; // none: nothing to open (yesterday's estimate has no food behind it)
-  onQuickAdd: () => Promise<void>;
+  onQuickAdd: QuickAdd;
   busy?: boolean; // being opened (a RecipeHub recipe loading): disabled, "Opening…" for the amount
   favorite?: { on: boolean; toggle: () => void }; // none: can't be starred
   note?: ReactNode; // under the row (a kept copy's "Saved copy from …" with its own button)

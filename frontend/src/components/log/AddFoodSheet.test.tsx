@@ -1046,6 +1046,20 @@ describe("Add food: recipes, quick meals and My Foods", () => {
     ]);
   });
 
+  it("a meal's Add button reads Adding… until the server answers (2026-12-13)", async () => {
+    open({
+      "GET /api/foods/recent": () => ({ foods: [recentMeal] }),
+      "GET /api/my-foods/:id": () => ({ food: breakfastDetail }),
+      "POST /api/log/meal": () => new Promise(() => {}),
+    });
+    const user = userEvent.setup();
+    const sheet = await openSnacks(user);
+    await user.click(await within(sheet).findByRole("button", { name: /^Usual breakfast/ }));
+    await within(sheet).findByRole("list", { name: "Foods in this meal" });
+    await user.click(within(sheet).getByRole("button", { name: /^Add (\d+ )?to / }));
+    expect(within(sheet).getByRole("button", { name: "Adding…" })).toBeDisabled();
+  });
+
   it("has no My Foods button (the page is reached from the side rail and Log header)", async () => {
     open();
     const user = userEvent.setup();

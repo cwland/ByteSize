@@ -3,7 +3,7 @@ import { Sparkles, Star } from "lucide-react";
 import { api } from "../../api";
 import type { FoodResult, MenuHit, MenuSearch, RestaurantFavourites, RestaurantSource, RestaurantStatus } from "../../types";
 import FoodPic from "./FoodPic";
-import { QuickAddButton, useQuickAdd } from "./FoodRow";
+import { QuickAddButton, useQuickAdd, type QuickAdd } from "./FoodRow";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
 import { Sheet } from "../ui/Sheet";
 import { field, noAutofill, secondaryButton } from "../ui/styles";
@@ -32,7 +32,7 @@ function byChain(items: MenuHit[]) {
 
 const sectionTitle = "px-1 text-xs font-bold tracking-wide text-muted uppercase";
 
-function MenuRow({ name, calories, sourceLabel, imageUrl, starred, onOpen, onStar, onAdd }: { name: string; calories: number | null | undefined; sourceLabel?: string; imageUrl: string | null; starred: boolean; onOpen: () => void; onStar: () => void; onAdd?: () => Promise<void> }) {
+function MenuRow({ name, calories, sourceLabel, imageUrl, starred, onOpen, onStar, onAdd }: { name: string; calories: number | null | undefined; sourceLabel?: string; imageUrl: string | null; starred: boolean; onOpen: () => void; onStar: () => void; onAdd?: QuickAdd }) {
   const quick = useQuickAdd(onAdd ?? (async () => {}));
   return (
     <li className="flex flex-wrap items-center gap-2 rounded-2xl bg-pressed p-2">
@@ -84,7 +84,7 @@ export default function RestaurantsView({
   memo: RestaurantsMemo;
   onPick: (food: FoodResult) => void;
   /** The + on an item: one of it added to the meal (2026-12-01) */
-  onAdd?: (food: FoodResult) => Promise<void>;
+  onAdd?: (food: FoodResult, started: () => void) => Promise<void>;
   onDescribe: () => void;
 }) {
   const [q, setQ] = useState(memo.q);
@@ -254,7 +254,7 @@ export default function RestaurantsView({
                       starred={starred}
                       onOpen={() => void run(async () => onPick(await foodOf(h)))}
                       onStar={() => toggle(keyOf(h), async () => setStar(starred ? id! : (id ?? (await foodOf(h)).id), !starred))}
-                      onAdd={onAdd && (async () => onAdd(await foodOf(h)))}
+                      onAdd={onAdd && (async (started) => onAdd(await foodOf(h), started))}
                     />
                   );
                 })}
@@ -308,7 +308,7 @@ export default function RestaurantsView({
                         starred
                         onOpen={() => onPick(f)}
                         onStar={() => toggle(`cache:${f.id}`, () => setStar(f.id, false))}
-                        onAdd={onAdd && (() => onAdd(f))}
+                        onAdd={onAdd && ((started) => onAdd(f, started))}
                       />
                     ))}
                   </ul>

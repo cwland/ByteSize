@@ -124,7 +124,7 @@ export function TrackMeal({ id, onTrack, label = () => "Track" }: { id: number; 
       <Notice msg={msg} />
       {name !== null && (
         <button type="button" disabled={busy || !items.length} onClick={track} className={`${primaryButton} w-full py-3.5 text-lg`}>
-          {label(items.length)}
+          {busy ? "Adding…" : label(items.length)}
         </button>
       )}
     </div>

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import AddedToast from "../ui/AddedToast";
 import userEvent from "@testing-library/user-event";
 import FoodHost from "../../test/FoodHost";
 import AddFoodSheet from "./AddFoodSheet";
@@ -92,14 +93,64 @@ describe("Added, everywhere food is added", () => {
     await waitFor(() => expect(seen).toEqual(["Added 2 to Breakfast"]));
   });
 
-  it("an add the server refuses says nothing about being added", async () => {
+  it("an add the server refuses takes its ✓ and Added back and says why (2026-12-13)", async () => {
     open({ "POST /api/log": () => ({ status: 500, json: { error: "Database is down" } }) });
+    render(<AddedToast />);
     const user = userEvent.setup();
     const sheet = await openSnacks(user);
     const recents = await within(sheet).findByRole("region", { name: "Recently tracked" });
     await user.click(within(recents).getByRole("button", { name: "Quick add Peanut butter bar" }));
     expect(await within(sheet).findByText(/Database is down|went wrong/)).toBeInTheDocument();
+    expect(within(recents).queryByRole("img", { name: "Added" })).toBeNull();
+    expect(screen.queryByText("Added to Snacks")).toBeNull();
+  });
+});
+
+// 2026-12-13: a + says Added the moment it's clicked (the save goes on behind it); a big Add button waits,
+// reading "Adding…", and says Added once the server has it
+describe("Added at once", () => {
+  const never = () => new Promise(() => {}); // a server still working on it
+
+  it("a + shows ✓ and Added to Snacks before the server answers", async () => {
+    open({ "POST /api/log": never });
+    const user = userEvent.setup();
+    const sheet = await openSnacks(user);
+    const recents = await within(sheet).findByRole("region", { name: "Recently tracked" });
+    await user.click(within(recents).getByRole("button", { name: "Quick add Peanut butter bar" }));
+    expect(within(recents).getByRole("img", { name: "Added" })).toBeInTheDocument();
+    expect(seen).toEqual(["Added to Snacks"]);
+  });
+
+  it("Add all of yesterday's says Added before the server answers", async () => {
+    open({
+      "GET /api/foods/recent": () => ({ foods: [] }),
+      "GET /api/day/:date": (_b, path) =>
+        path.endsWith("2026-11-15")
+          ? dayJson({ day: "2026-11-15", entries: [entryJson({ id: 7, day: "2026-11-15", name: "Toast" }), entryJson({ id: 8, day: "2026-11-15", name: "Egg" })] })
+          : dayJson(),
+      "POST /api/log/move": never,
+    });
+    const user = userEvent.setup();
+    const card0 = await screen.findByRole("region", { name: "Breakfast" });
+    await user.click(within(card0).getByRole("button", { name: "Add Food" }));
+    const sheet = screen.getByRole("dialog", { name: "Add food to Breakfast" });
+    const card = await within(sheet).findByRole("region", { name: "Same as yesterday?" });
+    await user.click(within(card).getByRole("button", { name: "Add all of yesterday's Breakfast" }));
+    expect(seen).toEqual(["Added 2 to Breakfast"]);
+  });
+
+  it("the food's Add button reads Adding… until the server answers, then says Added", async () => {
+    let answer = (_v: unknown) => {};
+    open({ "POST /api/log": (b) => new Promise((r) => (answer = () => r({ entry: { id: 3, ...b } }))) });
+    const user = userEvent.setup();
+    const sheet = await openSnacks(user);
+    const recents = await within(sheet).findByRole("region", { name: "Recently tracked" });
+    await user.click(within(recents).getByRole("button", { name: /^Peanut butter bar/ }));
+    await user.click(within(sheet).getByRole("button", { name: "Add to Snacks" }));
+    expect(within(sheet).getByRole("button", { name: "Adding…" })).toBeDisabled();
     expect(seen).toEqual([]);
+    answer(null);
+    await waitFor(() => expect(seen).toEqual(["Added to Snacks"]));
   });
 });
 
