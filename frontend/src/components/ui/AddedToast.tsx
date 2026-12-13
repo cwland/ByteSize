@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
-import { ADDED_TOAST_MS, onAdded } from "../../added";
+import { ADDED_TOAST_MS, onAdded, onRetracted } from "../../added";
 import { useWindowHost } from "../CombinedNote";
 
 const FADE_MS = 200;
 
-// "✓ Added to Breakfast" after any add (2026-12-01). A new add replaces the one showing and restarts its time.
+// "✓ Added to Breakfast" after any add (2026-12-01); gone at once if that add is taken back (2026-12-13). A new add replaces the one showing and restarts its time.
 // Inside an open sheet when there is one, so screen readers in that window hear it (as CombinedNote does).
 export default function AddedToast() {
-  const [shown, setShown] = useState<{ text: string; n: number } | null>(null);
+  const [shown, setShown] = useState<{ text: string; n: number; token: number } | null>(null);
   const [visible, setVisible] = useState(false);
-  useEffect(() => onAdded((text) => setShown((s) => ({ text, n: (s?.n ?? 0) + 1 }))), []);
+  useEffect(() => onAdded((text, token) => setShown((s) => ({ text, token, n: (s?.n ?? 0) + 1 }))), []);
+  // An add the server then refused (a + says Added as it's clicked): its pill goes at once
+  useEffect(() => onRetracted((token) => setShown((s) => (s?.token === token ? null : s))), []);
   useEffect(() => {
     if (!shown) return;
     setVisible(true);

@@ -15,6 +15,15 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.24.4",
+    date: "2026-12-13",
+    title: "Snappier adding on the web",
+    changed: [
+      "Web: the + on a food shows ✓ and \"Added to …\" the moment you click it. If the save fails, both go away and the row says why.",
+      "Web: the Add button on a food, recipe or quick meal reads \"Adding…\" until the food is saved.",
+    ],
+  },
+  {
     version: "0.24.3",
     date: "2026-12-12",
     title: "Food history from Weight Watchers",

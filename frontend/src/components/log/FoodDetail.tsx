@@ -94,6 +94,7 @@ export default function FoodDetail({
   food,
   initial,
   submitLabel,
+  busyLabel,
   onSubmit,
   onEditFood,
   note,
@@ -102,6 +103,7 @@ export default function FoodDetail({
   food: DetailFood;
   initial: Portion;
   submitLabel: string;
+  busyLabel?: string; // the button while the server works on it ("Adding…", 2026-12-13); otherwise it keeps submitLabel
   onSubmit: (p: Portion, treat: boolean) => Promise<void>;
   onEditFood?: () => void;
   note?: ReactNode; // under the name (a kept copy's "Saved copy from …" with Check for changes)
@@ -244,7 +246,7 @@ export default function FoodDetail({
       )}
       {editable && !asking && (
         <button type="button" disabled={busy || empty} onClick={trySubmit} className={`${primaryButton} w-full py-3.5 text-lg`}>
-          {submitLabel}
+          {busy && busyLabel ? busyLabel : submitLabel}
         </button>
       )}
     </div>
