@@ -227,15 +227,19 @@ are not reachable there, so it is the one port you can publish to the internet. 
 - `MCP_HOST_PORT` in `.env` picks the published port (default 4101); `MCP_ENABLED=false` turns the server off. Running
   without Docker, `MCP_PORT` picks its port.
 - It uses your API keys, and the tools an assistant sees follow the key's level. No tool deletes anything. Make a
-  **Read, log and edit foods** key for an assistant (or **Admin** if you're the admin and want it to see everything).
+  **Read, log and edit foods** key for an assistant. An **Admin** key can read everyone's data, email addresses and
+  sign-in history: give one only to an assistant you run yourself, send it as a header, and never put it in an
+  address that another service stores.
 - Send the key as `Authorization: Bearer bs_…`, `X-API-Key: bs_…`, or `?key=bs_…` on the address (for clients that only
-  take an address; it's hidden in the logs).
+  take an address). ByteSize hides `?key=` in its own logs, but your reverse proxy or tunnel may log the whole address:
+  prefer the header, or turn off query logging there.
 - **Claude (web, phone, Desktop):** add a custom connector in Claude's settings with the address
   `https://<your MCP host>/mcp?key=bs_…`.
 - **Claude Code:** `claude mcp add --transport http bytesize https://<your MCP host>/mcp --header "Authorization: Bearer bs_…"`
 - **In front of it:** publish it on its own hostname through your reverse proxy or tunnel, and allow only your AI
   provider's addresses where you can (for Claude: Anthropic's published outbound IP ranges). Wrong keys count toward
-  the same per-address limit as the API, and every refusal is in Settings › Logs.
+  the same per-address limit as the API. Refused keys go in Settings › Logs (only the key's first characters) until an
+  address goes over the limit; then one warning, not a line per try.
 
 ### Locked out?
 

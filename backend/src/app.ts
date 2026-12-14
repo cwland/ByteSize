@@ -68,7 +68,7 @@ declare module "fastify" {
     wrongKeys: ReturnType<typeof wrongKeyLimiter> | null; // wrong API keys per address (REST and the MCP port)
   }
   interface FastifyRequest {
-    // keyId: the call came with a personal API key (sessionId is then 0, isAdmin always false)
+    // keyId: the call came with a personal API key (sessionId is then 0, isAdmin only for an Admin key, whose owner is an admin; lib/guards.ts requireAdmin still keeps keys to the admin views)
     auth?: { userId: number; sessionId: number; isAdmin: boolean; keyId?: number };
   }
 }

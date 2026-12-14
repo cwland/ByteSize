@@ -63,9 +63,14 @@ export async function buildMcpApp({ app, db, logger = false }: Options): Promise
         found = { userId: row.userId, name: row.name, access: row.access, isAdmin: row.isAdmin };
       }
     }
-    await logEvent(db, { category: "api", level: "warning", source: req.ip, event: `Refused MCP request: ${why}`, detail: `The key started with ${value.slice(0, PREFIX_LENGTH)}…`, userId: found?.userId ?? null });
+    // The limit first: once an address is over it, one warning (as for the API) and no line per try, so a flood
+    // from the internet can't fill the app log
     const r = app.wrongKeys?.failed(req.ip, app.now().getTime());
-    if (r?.over) return { status: 429, message: `Too many tries. Wait ${Math.ceil(r.waitMs / 1000)} seconds and try again.` };
+    if (r?.over) {
+      if (r.justOver) await logEvent(db, { category: "auth", level: "warning", source: "MCP server", event: "Too many wrong API keys from one address", detail: `${req.ip}: wrong keys answered 429 for a while (valid keys still work)` });
+      return { status: 429, message: `Too many tries. Wait ${Math.ceil(r.waitMs / 1000)} seconds and try again.` };
+    }
+    await logEvent(db, { category: "api", level: "warning", source: req.ip, event: `Refused MCP request: ${why}`, detail: `The key started with ${value.slice(0, PREFIX_LENGTH)}…`, userId: found?.userId ?? null });
     return { status: 401, message: NEEDS_KEY };
   }
 

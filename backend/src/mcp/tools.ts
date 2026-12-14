@@ -178,7 +178,8 @@ export function buildMcpServer(app: FastifyInstance, key: McpKey): McpServer {
     const tool = TOOLS[name];
     const reads = tool.level === "read";
     // Every read tool takes userId; the REST API refuses it for anything but an admin key (one place decides)
-    const input = reads ? { ...tool.input, userId } : tool.input;
+    // Write tools are strict: an unexpected argument (a userId above all) is an error, never silently dropped
+    const input = reads ? { ...tool.input, userId } : z.strictObject(tool.input);
     server.registerTool(name, { title: tool.title, description: tool.description, inputSchema: input, annotations: { readOnlyHint: tool.method === "GET" } }, async (args: Record<string, unknown>) => {
       const rest: Record<string, unknown> = { ...args };
       const actAs = reads ? (rest.userId as number | undefined) : undefined;

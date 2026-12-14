@@ -128,6 +128,16 @@ describe("wrong keys are limited per address, together with the REST API", () =>
     for (let i = 0; i < 4; i++) expect((await post(mcp2, "/mcp", INIT, { "x-api-key": missingKey })).statusCode).toBe(401);
     expect((await post(mcp2, "/mcp", INIT, { "x-api-key": missingKey })).statusCode).toBe(429);
   });
+
+  it("a flood of wrong keys doesn't flood the app log: lines stop once the address is over the limit", async () => {
+    await t2.reset();
+    // its own address (the limiter remembers the test before)
+    for (let i = 0; i < 40; i++) await mcp2.inject({ method: "POST", url: "/mcp", payload: INIT, remoteAddress: "10.9.9.9", headers: { ...HEADERS, "x-api-key": missingKey } });
+    await logsSettled();
+    const refused = (await t2.db.select().from(appLog)).filter((l) => /Refused MCP request/.test(l.event));
+    expect(refused.length).toBeLessThanOrEqual(10);
+    expect((await t2.db.select().from(appLog)).some((l) => /Too many wrong API keys/.test(l.event))).toBe(true);
+  });
 });
 
 describe("redactUrl", () => {

@@ -140,6 +140,14 @@ describe("calling tools", () => {
     expect(refused.isError).toBe(true);
   });
 
+  it("a write tool given userId refuses instead of writing to the key owner's day", async () => {
+    const { a } = await twoUsers(t);
+    const admin = await connect("admin");
+    const r = await admin.call("log_water", { day: DAY, ml: 250, userId: a.id });
+    expect(r.isError).toBe(true);
+    expect((await t.api("GET", `/api/day/${DAY}`)).body.entries ?? []).toHaveLength(0);
+  });
+
   it("a write tool never takes userId (writes are always as the key's owner)", async () => {
     const admin = await connect("admin");
     const tools = (await admin.client.listTools()).tools;
