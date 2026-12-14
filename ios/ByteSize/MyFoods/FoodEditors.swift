@@ -32,6 +32,28 @@ struct FoodEditorView: View {
             if let message = model.message {
                 Section { Text(message).foregroundStyle(palette.color("error")).accessibilityIdentifier("editorMessage") }
             }
+            // New food › Photo (2026-12-14): the nutrition label (US, UK or EU) fills the form; what was typed and the
+            // label lacks is kept
+            if model.isNew {
+                Section {
+                    if model.reading {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Reading the label…").foregroundStyle(palette.color("subtle"))
+                        }
+                        .accessibilityIdentifier("readingLabel")
+                    } else {
+                        PhotoButtons(takeTitle: "Take a new photo", chooseTitle: "Choose a photo") { jpeg in
+                            Task { await model.readLabel(jpeg: jpeg) }
+                        }
+                        .accessibilityIdentifier("labelPhoto")
+                    }
+                } header: {
+                    Text("Photo")
+                } footer: {
+                    Text("Fill this in from a photo of the nutrition label. Everything stays editable.")
+                }
+            }
             Section("Food") {
                 TextField("Name", text: $model.name).accessibilityIdentifier("foodName")
                 TextField("Brand (optional)", text: $model.brand)

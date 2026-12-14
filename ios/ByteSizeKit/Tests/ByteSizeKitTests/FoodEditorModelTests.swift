@@ -70,19 +70,87 @@ final class FoodEditorModelTests: XCTestCase {
         XCTAssertEqual(HTTPStub.requests.last?.request.httpMethod, "PATCH")
     }
 
-    func testNameAndServingRequired() async {
+    func testNameRequired() async {
         serve()
         let m = FoodEditorModel(api: api, food: nil)
         m.name = "  "
         var out = await m.save()
         XCTAssertNil(out)
         XCTAssertEqual(m.message, "Give the food a name")
-        m.name = "Granola"
-        m.servings[0].label = " "
-        out = await m.save()
-        XCTAssertNil(out)
-        XCTAssertEqual(m.message, "Name the serving size, like “1 cup”")
         XCTAssertTrue(HTTPStub.requests.isEmpty)
+    }
+
+    // Only a name is needed (2026-12-14): a blank serving size is sent blank and the server names it "1 serving"
+    func testNameAloneSaves() async throws {
+        serve()
+        let m = FoodEditorModel(api: api, food: nil)
+        m.name = "Plain bar"
+        m.servings[0].label = " "
+        let out = await m.save()
+        XCTAssertNotNil(out)
+        XCTAssertNil(m.message)
+        let body = try XCTUnwrap(sent("POST"))
+        XCTAssertEqual((body["servings"] as? [[String: Any]])?.first?["label"] as? String, "")
+    }
+
+    // New food › Photo (2026-12-14): a nutrition label fills the form; what was typed and the label lacks is kept
+    private nonisolated static let label = #"{"photoIds":["p-1"],"draft":{"name":"Protein Bar","brand":null,"icon":"🍫","category":"Snacks","barcode":null,"servings":[{"label":"1 bar","grams":45}],"nutrients":{"calories":190,"protein_g":20,"fiber_g":5},"aiFields":["calories","protein_g","fiber_g"],"photoId":"p-1"},"errors":[],"labelReading":true}"#
+
+    private func serveLabel(_ reply: HTTPStub.Reply) {
+        serve()
+        let saving = HTTPStub.handler
+        HTTPStub.handler = { req in
+            (req.httpMethod, req.url?.path()) == ("POST", "/api/photos/analyze") ? reply : saving(req)
+        }
+    }
+
+    func testLabelPhotoFillsTheForm() async throws {
+        serveLabel(.json(200, Self.label))
+        let m = FoodEditorModel(api: api, food: nil)
+        await m.readLabel(jpeg: Data([1, 2, 3]))
+        XCTAssertEqual(m.name, "Protein Bar")
+        XCTAssertEqual(m.servings.map(\.label), ["1 bar"])
+        XCTAssertEqual(m.servings[0].grams, "45")
+        XCTAssertEqual(m.values["calories"], "190")
+        XCTAssertEqual(m.values["protein_g"], "20")
+        XCTAssertEqual(m.values["fat_g"], "", "not on the label: left blank")
+        XCTAssertTrue(m.aiFields.contains("calories"))
+        XCTAssertNil(m.message)
+        XCTAssertFalse(m.reading)
+        m.name = "Protein Bar"
+        _ = await m.save()
+        let body = try XCTUnwrap(sent("POST"))
+        XCTAssertEqual(body["photoId"] as? String, "p-1", "the photo becomes the food's picture")
+        XCTAssertEqual(body["category"] as? String, "Snacks")
+    }
+
+    func testLabelPhotoKeepsWhatWasTyped() async throws {
+        serveLabel(.json(200, Self.label))
+        let m = FoodEditorModel(api: api, food: nil)
+        m.name = "My bar"
+        m.brand = "Tesco"
+        m.barcode = "5000128331814"
+        m.setValue("potassium_mg", "120")
+        m.setValue("calories", "150")
+        await m.readLabel(jpeg: Data([1]))
+        XCTAssertEqual(m.name, "My bar")
+        XCTAssertEqual(m.brand, "Tesco")
+        XCTAssertEqual(m.barcode, "5000128331814")
+        XCTAssertEqual(m.values["potassium_mg"], "120", "the label doesn't show it: what was typed stays")
+        XCTAssertEqual(m.values["calories"], "190", "the label's value wins")
+    }
+
+    func testLabelPhotoThatCantBeReadChangesNothing() async throws {
+        serveLabel(.json(200, #"{"photoIds":["p-1"],"errors":[{"source":"ai","message":"The AI couldn't read a nutrition label in that photo."}],"labelReading":true}"#))
+        let m = FoodEditorModel(api: api, food: nil)
+        m.name = "My bar"
+        await m.readLabel(jpeg: Data([1]))
+        XCTAssertEqual(m.message, "The AI couldn't read a nutrition label in that photo.")
+        XCTAssertEqual(m.name, "My bar")
+        XCTAssertEqual(m.values["calories"], "")
+        serveLabel(.json(200, #"{"photoIds":["p-1"],"errors":[],"labelReading":false}"#))
+        await m.readLabel(jpeg: Data([1]))
+        XCTAssertEqual(m.message, ScanModel.needsPhotoAI)
     }
 
     func testBlankNutrientsAndServingsAreNotSent() async throws {

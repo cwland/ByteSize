@@ -28,6 +28,11 @@ public final class FoodEditorModel {
     public private(set) var aiFields: Set<String>
     public private(set) var message: String?
     public private(set) var busy = false
+    /// A label photo is being read (New food › Photo).
+    public private(set) var reading = false
+    /// From a label photo: the photo (it becomes the food's picture on Save) and the kind of food it is.
+    public private(set) var photoId: String?
+    private var category: String?
     /// The food being edited (nil: a new one).
     public let food: Food?
 
@@ -92,10 +97,7 @@ public final class FoodEditorModel {
             message = "Give the food a name"
             return nil
         }
-        guard !rows[0].label.trimmingCharacters(in: .whitespaces).isEmpty else {
-            message = "Name the serving size, like “1 cup”"
-            return nil
-        }
+        // A blank serving size is sent blank: the server saves it as "1 serving" (only the name is required, 2026-12-14)
         var numbers: [String: Double] = [:]
         for (key, text) in values {
             let t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
@@ -107,7 +109,9 @@ public final class FoodEditorModel {
             barcode: Self.orNil(barcode),
             servings: rows.map { Serving(label: $0.label.trimmingCharacters(in: .whitespaces), grams: Self.number($0.grams), ml: Self.number($0.ml)) },
             nutrients: Nutrients(numbers),
-            aiFields: aiFields.filter { numbers[$0] != nil }.sorted()
+            aiFields: aiFields.filter { numbers[$0] != nil }.sorted(),
+            category: isNew ? category : nil,
+            photoId: isNew ? photoId : nil
         )
         busy = true
         defer { busy = false }
@@ -118,6 +122,40 @@ public final class FoodEditorModel {
         } catch {
             message = Self.errorText(error)
             return nil
+        }
+    }
+
+    /// New food › Photo (2026-12-14): reads a nutrition label (US, UK or EU) and fills the form. The label's serving and
+    /// values win; what was typed that the label lacks (name, brand, barcode, other nutrients) stays, read as it is when
+    /// the label arrives, so typing while it's read is kept. A photo that can't be read changes nothing and says why.
+    public func readLabel(jpeg: Data) async {
+        reading = true
+        message = nil
+        defer { reading = false }
+        do {
+            let result = try await api.send(FoodAPI.analyzePhoto(jpeg: jpeg, mode: .label))
+            guard let draft = result.draft else {
+                message = result.labelReading ? (result.errors.first?.message ?? ScanModel.unreadable) : ScanModel.needsPhotoAI
+                return
+            }
+            if name.trimmingCharacters(in: .whitespaces).isEmpty { name = draft.name }
+            if brand.trimmingCharacters(in: .whitespaces).isEmpty, let b = draft.brand { brand = b }
+            if barcode.trimmingCharacters(in: .whitespaces).isEmpty, let c = draft.barcode { barcode = c }
+            let rows = draft.servings.filter { $0.derived != true }.map { s in
+                ServingRow(label: s.label, grams: s.grams.map(Self.text) ?? "", ml: s.approx == true ? "" : s.ml.map(Self.text) ?? "")
+            }
+            if !rows.isEmpty { servings = rows }
+            for (key, v) in draft.nutrients.values {
+                values[key] = Self.text(v)
+                aiFields.remove(key)
+            }
+            aiFields.formUnion(draft.aiFields ?? [])
+            photoId = draft.photoId
+            category = draft.category
+        } catch APIError.server(503, _) {
+            message = ScanModel.needsPhotoAI
+        } catch {
+            message = Self.errorText(error)
         }
     }
 
