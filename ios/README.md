@@ -34,6 +34,10 @@ Set these once under the repository's Settings › Secrets and variables › Act
 | `ASC_KEY_ID` | secret | App Store Connect API key ID (Admin role) |
 | `ASC_ISSUER_ID` | secret | App Store Connect issuer ID |
 | `ASC_KEY_P8_BASE64` | secret | `base64 -i AuthKey_<id>.p8` |
+| `DIST_CERT_P12_BASE64` | secret | your Apple Distribution certificate with its private key: in Keychain Access, right-click "Apple Distribution: …" › Export, save as a `.p12` with a password, then `base64 -i <file>.p12` |
+| `DIST_CERT_PASSWORD` | secret | the password you gave that `.p12` |
+
+The build signs with that one Distribution certificate, so runs don't ask Apple for a new certificate each time (Apple allows only a few per account).
 | `PASSKEY_DOMAIN` | variable | your ByteSize server's host name |
 
 ```
