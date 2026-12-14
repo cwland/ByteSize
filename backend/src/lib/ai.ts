@@ -648,8 +648,14 @@ export function parseJsonReply(text: string): unknown {
 
 // Reading a nutrition label from a photo (task "photo"): what it says, not a guess
 export const LABEL_SYSTEM = [
-  "You read Nutrition Facts labels from photos of food packages sold in the United States.",
+  "You read nutrition labels from photos of food packages: US Nutrition Facts labels and UK or EU nutrition tables.",
   "Copy the values exactly as printed on the label, for one serving as the label states it. Do not estimate or invent values.",
+  "A US label: use its per-serving column and its serving size.",
+  "A UK or EU label (columns per 100 g or 100 ml, often per portion too; energy in kJ and kcal; salt instead of sodium): " +
+    "use the per portion column with that portion as the serving when the label has one, otherwise the per 100 g (or 100 ml) column with a \"100 g\" (or \"100 ml\") serving. " +
+    "Calories are the kcal value, never kJ. sodium_mg is salt in grams × 400 (salt ÷ 2.5, in mg). " +
+    "carbs_g is carbohydrate plus fibre (UK and EU carbohydrate leaves fibre out; this tracker counts carbs the US way, fibre included). " +
+    "\"of which sugars\" is sugar_g and \"of which saturates\" is saturated_fat_g.",
   `Nutrient keys: ${NUTRIENT_KEYS.join(", ")}. Units: calories in kcal, *_g in grams, *_mg in milligrams, water_ml in millilitres.`,
   "Leave out every key the label doesn't show. A label value of 0 is 0; a value that isn't on the label is left out, never 0.",
   "Values are plain numbers only (no units, no ranges, no strings). Answer with JSON only.",
