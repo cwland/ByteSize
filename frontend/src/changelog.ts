@@ -15,6 +15,16 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.26.0",
+    date: "2026-12-14",
+    title: "New food from a label photo",
+    added: [
+      "Web: My Foods › New food › Photo reads the nutrition label in a photo and fills in the serving and nutrients. Everything stays editable, and anything not on the label stays blank.",
+      "Labels from the UK and Europe are read too: salt becomes sodium, and fibre is added to carbs so they count the same way as US labels.",
+    ],
+    changed: ["A food only needs a name to be saved. With no serving size it's saved as \"1 serving\"."],
+  },
+  {
     version: "0.25.0",
     date: "2026-12-14",
     title: "MCP server for AI assistants",
