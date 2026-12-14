@@ -8,7 +8,7 @@ import { apiKeys, appLog, users } from "../src/db/schema.js";
 import { buildApp } from "../src/app.js";
 import { hashApiKey } from "../src/lib/auth.js";
 import { decryptSecret, encryptSecret } from "../src/lib/secrets.js";
-import { BAD_KEY, KEYS_CANT, KEY_LOG_ROUTES, KEY_READ_ROUTES, READ_ONLY_KEY, UNREADABLE_API_KEY } from "../src/lib/apiKeys.js";
+import { ADMIN_KEY_ONLY, BAD_KEY, CANT_EDIT_FOODS, KEYS_CANT, KEY_ADMIN_ROUTES, KEY_EDIT_ROUTES, KEY_LOG_ROUTES, KEY_READ_ROUTES, READ_ONLY_KEY, UNREADABLE_API_KEY } from "../src/lib/apiKeys.js";
 
 // Settings › API keys (§35): a person's own keys for their tools (Home Assistant, n8n, Shortcuts, scripts)
 let t: TestApp;
@@ -32,7 +32,7 @@ const KEY = /^bs_[0-9A-Za-z]{43}$/;
 const DAY = "2026-11-10"; // a past day, whatever the real date
 const logLines = async () => JSON.stringify(await t.db.select().from(appLog));
 
-async function newKey(name = "Home Assistant", access?: "read" | "log", as: (m: string, url: string, body?: unknown) => Promise<{ status: number; body: any }> = t.api) {
+async function newKey(name = "Home Assistant", access?: "read" | "log" | "edit" | "admin", as: (m: string, url: string, body?: unknown) => Promise<{ status: number; body: any }> = t.api) {
   const r = await as("POST", "/api/keys", access ? { name, access } : { name });
   expect(r.status).toBe(201);
   return r.body as { key: string; id: number; name: string; prefix: string; access: string };
@@ -77,7 +77,7 @@ describe("making and managing keys", () => {
     expect((await t.api("POST", "/api/keys", { name: "   " })).status).toBe(400);
     expect((await t.api("POST", "/api/keys", { name: "x".repeat(61) })).status).toBe(400);
     expect((await t.api("POST", "/api/keys", { name: "x".repeat(60) })).status).toBe(201);
-    expect((await t.api("POST", "/api/keys", { name: "a", access: "admin" })).status).toBe(400);
+    expect((await t.api("POST", "/api/keys", { name: "a", access: "superuser" })).status).toBe(400);
   });
 
   it("allows at most 20 keys a person", async () => {
@@ -280,12 +280,10 @@ describe("using a key", () => {
     expect((await withKey(made.key, "DELETE", `/api/weigh-ins/${DAY}`)).status).toBe(204);
   });
 
-  it("no key reaches admin, settings, keys, backups, export, reveal or sign-in routes, whatever its level (and the owner is an admin)", async () => {
-    const made = await newKey("everything", "log");
+  it.each(["log", "admin"] as const)("no %s key reaches admin changes, settings, keys, backups, export, reveal or sign-in routes (and the owner is an admin)", async (level) => {
+    const made = await newKey("everything", level);
     const forbidden = [
-      "GET /api/admin/users",
       "POST /api/admin/users",
-      "GET /api/admin/backups",
       "POST /api/admin/backups",
       "POST /api/admin/backups/restore",
       "GET /api/admin/food-sources/usda/key",
@@ -311,22 +309,22 @@ describe("using a key", () => {
       "POST /api/passkeys/register/options",
       "GET /api/passkeys",
       "PATCH /api/profile",
-      "GET /api/logs",
       "POST /api/weight/import",
-      "POST /api/my-foods",
     ];
-    for (const r of forbidden) {
+    // a log key is also kept off the edit and admin levels' routes, each with its own message
+    const levelled: [string, string][] = level === "log" ? [["GET /api/admin/users", ADMIN_KEY_ONLY], ["GET /api/admin/backups", ADMIN_KEY_ONLY], ["GET /api/logs", CANT_EDIT_FOODS], ["POST /api/my-foods", CANT_EDIT_FOODS]] : [];
+    for (const [r, error] of [...forbidden.map((f) => [f, KEYS_CANT] as [string, string]), ...levelled]) {
       const [m, url] = r.split(" ");
       const got = await withKey(made.key, m, url, m === "GET" || m === "DELETE" ? undefined : {});
-      expect([r, got.status, got.body.error]).toEqual([r, 403, KEYS_CANT]);
+      expect([r, got.status, got.body.error]).toEqual([r, 403, error]);
     }
     // the key still works and still has its name: nothing above ran
     expect((await t.api("GET", "/api/keys")).body.keys).toMatchObject([{ name: "everything" }]);
   });
 
-  it("default deny: every API route not on the key lists answers a key with 403", async () => {
-    const made = await newKey("everything", "log");
-    const allowed = new Set([...KEY_READ_ROUTES, ...KEY_LOG_ROUTES]);
+  it("default deny: every API route not on the key lists answers even an admin key with 403", async () => {
+    const made = await newKey("everything", "admin");
+    const allowed = new Set([...KEY_READ_ROUTES, ...KEY_LOG_ROUTES, ...KEY_EDIT_ROUTES, ...KEY_ADMIN_ROUTES]);
     const others = [...new Set(routes)].filter((r) => !allowed.has(r));
     expect(others.length).toBeGreaterThan(60);
     for (const r of others) {
@@ -390,8 +388,27 @@ describe("using a key", () => {
         "DELETE /api/workouts/:id",
       ].sort()
     );
+    // Read, log and edit foods: adds and changes foods (never deletes) and the owner's own app log lines
+    expect([...KEY_EDIT_ROUTES].sort()).toEqual(
+      [
+        "POST /api/my-foods",
+        "PATCH /api/my-foods/:id",
+        "POST /api/my-foods/override",
+        "POST /api/my-foods/:id/recalculate",
+        "POST /api/my-foods/recipes",
+        "PUT /api/my-foods/recipes/:id",
+        "POST /api/my-foods/meals",
+        "POST /api/my-foods/meals/from-entries",
+        "PUT /api/my-foods/meals/:id",
+        "GET /api/foods/favorites",
+        "PUT /api/foods/favorites",
+        "GET /api/logs",
+      ].sort()
+    );
+    // Admin: the admin views, read only
+    expect([...KEY_ADMIN_ROUTES].sort()).toEqual(["GET /api/admin/users", "GET /api/admin/backups", "GET /api/admin/food-sources", "GET /api/admin/saved-barcodes"].sort());
     // every listed route really exists
-    for (const r of [...KEY_READ_ROUTES, ...KEY_LOG_ROUTES]) expect(routes).toContain(r);
+    for (const r of [...KEY_READ_ROUTES, ...KEY_LOG_ROUTES, ...KEY_EDIT_ROUTES, ...KEY_ADMIN_ROUTES]) expect(routes).toContain(r);
   });
 
   it("an admin's key is not an admin: it acts as the person only", async () => {

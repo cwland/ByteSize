@@ -127,7 +127,7 @@ export const apiKeys = pgTable(
     prefix: text("prefix").notNull(), // the first characters, shown to tell keys apart ("bs_3f9aK2x…")
     keyHash: text("key_hash").notNull().unique(),
     keyEnc: text("key_enc").notNull(),
-    access: text("access").$type<"read" | "log">().notNull().default("read"), // Read only, or Read and log
+    access: text("access").$type<"read" | "log" | "edit" | "admin">().notNull().default("read"), // lib/apiKeys.ts KEY_ACCESS
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   },

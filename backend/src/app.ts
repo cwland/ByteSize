@@ -6,7 +6,7 @@ import type { Db } from "./db/index.js";
 import { apiKeys, users } from "./db/schema.js";
 import { HttpError } from "./lib/errors.js";
 import { hashApiKey, verifyToken } from "./lib/auth.js";
-import { BAD_KEY, DEFAULT_KEY_RATE_LIMIT, KEY_SHAPE, KEY_TOO_FAST, LAST_USED_EVERY_MS, isKeyLike, keyDenial, keyLimiter, sameHash, wrongKeyLimiter, type KeyRateLimit } from "./lib/apiKeys.js";
+import { ACT_AS_HEADER, BAD_KEY, DEFAULT_KEY_RATE_LIMIT, KEYS_CANT, KEY_READ_ROUTES, KEY_SHAPE, KEY_TOO_FAST, NO_SUCH_USER, LAST_USED_EVERY_MS, isKeyLike, keyDenial, keyLimiter, sameHash, wrongKeyLimiter, type KeyRateLimit } from "./lib/apiKeys.js";
 import apiKeyRoutes from "./routes/api-keys.js";
 import inviteRoutes from "./routes/invites.js";
 import { sessionForToken } from "./lib/sessions.js";
@@ -65,6 +65,7 @@ declare module "fastify" {
     mail: MailService; // Settings › Email: forgot-password codes
     oauthFetch?: typeof fetch; // the OAuth provider (tests swap in a pretend one)
     appOrigins: string[]; // the app's own addresses from .env (APP_URL, PASSKEY_ORIGINS)
+    wrongKeys: ReturnType<typeof wrongKeyLimiter> | null; // wrong API keys per address (REST and the MCP port)
   }
   interface FastifyRequest {
     // keyId: the call came with a personal API key (sessionId is then 0, isAdmin always false)
@@ -149,6 +150,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   // is never logged: only its first characters.
   const keyOverLimit = opts.keyRateLimit === false ? null : keyLimiter(opts.keyRateLimit ?? DEFAULT_KEY_RATE_LIMIT);
   const wrongKeys = opts.rateLimit === false ? null : wrongKeyLimiter(opts.rateLimit ?? DEFAULT_RATE_LIMIT);
+  app.decorate("wrongKeys", wrongKeys); // shared with the MCP port, so wrong keys there and here add up
   async function keyCaller(req: FastifyRequest, key: string) {
     // A wrong key: 401, or 429 once this address has sent too many (a valid key is looked up first and never blocked)
     const wrong = async () => {
@@ -162,18 +164,30 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     if (!KEY_SHAPE.test(key)) throw await wrong();
     const hash = hashApiKey(key);
     const [row] = await opts.db
-      .select({ id: apiKeys.id, userId: apiKeys.userId, keyHash: apiKeys.keyHash, access: apiKeys.access, prefix: apiKeys.prefix, lastUsedAt: apiKeys.lastUsedAt, disabled: users.disabled })
+      .select({ id: apiKeys.id, userId: apiKeys.userId, keyHash: apiKeys.keyHash, access: apiKeys.access, prefix: apiKeys.prefix, lastUsedAt: apiKeys.lastUsedAt, disabled: users.disabled, ownerIsAdmin: users.isAdmin })
       .from(apiKeys)
       .innerJoin(users, eq(users.id, apiKeys.userId))
       .where(eq(apiKeys.keyHash, hash));
-    if (!row || !sameHash(row.keyHash, hash) || row.disabled) throw await wrong();
+    // An admin key whose owner is no longer an admin is as good as no key
+    if (!row || !sameHash(row.keyHash, hash) || row.disabled || (row.access === "admin" && !row.ownerIsAdmin)) throw await wrong();
     // No such route (or only the web app's catch-all): the 404 handler answers, as nobody
     if (!req.routeOptions.url || req.routeOptions.url === "/*") return;
     const denial = keyDenial(row.access, req.method, req.routeOptions.url);
     if (denial) throw new HttpError(403, denial);
     const now = app.now();
     if (keyOverLimit?.(row.keyHash, now.getTime())) throw new HttpError(429, KEY_TOO_FAST);
-    req.auth = { userId: row.userId, sessionId: 0, isAdmin: false, keyId: row.id };
+    // An admin key reading someone else's data (read routes only): the person it names, if they exist and aren't turned off
+    let userId = row.userId;
+    const actAs = req.headers[ACT_AS_HEADER];
+    if (actAs !== undefined) {
+      const m = req.method === "HEAD" ? "GET" : req.method;
+      if (row.access !== "admin" || m !== "GET" || !KEY_READ_ROUTES.has(`GET ${req.routeOptions.url}`)) throw new HttpError(403, KEYS_CANT);
+      const id = Number(actAs);
+      const [person] = Number.isInteger(id) && id > 0 && id <= 2147483647 ? await opts.db.select({ id: users.id, disabled: users.disabled }).from(users).where(eq(users.id, id)) : [];
+      if (!person || person.disabled) throw new HttpError(404, NO_SUCH_USER);
+      userId = person.id;
+    }
+    req.auth = { userId, sessionId: 0, isAdmin: row.access === "admin", keyId: row.id };
     req.log.debug({ apiKey: row.prefix, keyId: row.id, userId: row.userId }, "API key used");
     // Last used: at most once a minute, and no write at all within the minute
     if (row.lastUsedAt && now.getTime() - row.lastUsedAt.getTime() < LAST_USED_EVERY_MS) return;

@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { and, asc, count, eq } from "drizzle-orm";
 import { apiKeys, users } from "../db/schema.js";
-import { KEY_ACCESS, KEY_ACCESS_LABELS, MAX_KEYS, TOO_MANY_KEYS, UNREADABLE_API_KEY, generateApiKey } from "../lib/apiKeys.js";
+import { ADMIN_MAKES_ADMIN_KEYS, KEY_ACCESS, KEY_ACCESS_LABELS, type KeyAccess, MAX_KEYS, TOO_MANY_KEYS, UNREADABLE_API_KEY, generateApiKey } from "../lib/apiKeys.js";
 import { logEvent } from "../lib/appLog.js";
 import { HttpError } from "../lib/errors.js";
 import { requireSignedIn } from "../lib/guards.js";
@@ -14,12 +14,12 @@ import { openSaved, revealRateLimit, sendSavedKey } from "../lib/savedKeys.js";
 // reach these routes (lib/apiKeys.ts), and requireSignedIn checks again.
 
 const name = z.string({ error: "Give the key a name" }).trim().min(1, "Give the key a name").max(60, "Keep the name to 60 characters");
-const access = z.enum(KEY_ACCESS, { error: "Choose Read only or Read and log" });
+const access = z.enum(KEY_ACCESS, { error: "Choose Read only, Read and log, Read, log and edit foods, or Admin" });
 const idParam = z.object({ id: z.coerce.number().int().positive().max(2147483647) });
 const NOT_FOUND = "API key not found";
 
 const listed = { id: apiKeys.id, name: apiKeys.name, prefix: apiKeys.prefix, access: apiKeys.access, createdAt: apiKeys.createdAt, lastUsedAt: apiKeys.lastUsedAt };
-const describe = (k: { name: string; prefix: string; access: "read" | "log" }) => `"${k.name}" (${k.prefix}…, ${KEY_ACCESS_LABELS[k.access]})`;
+const describe = (k: { name: string; prefix: string; access: KeyAccess }) => `"${k.name}" (${k.prefix}…, ${KEY_ACCESS_LABELS[k.access]})`;
 
 export default async function apiKeyRoutes(app: FastifyInstance) {
   const { db } = app;
@@ -33,6 +33,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
   app.post("/api/keys", async (req, reply) => {
     const userId = requireSignedIn(req);
     const body = z.object({ name, access: access.default("read") }).parse(req.body ?? {});
+    if (body.access === "admin" && !req.auth!.isAdmin) throw new HttpError(403, ADMIN_MAKES_ADMIN_KEYS);
     const { key, prefix, hash } = generateApiKey();
     const row = await db.transaction(async (tx) => {
       // One at a time per person, so two at once can't both be the 20th
@@ -54,6 +55,7 @@ export default async function apiKeyRoutes(app: FastifyInstance) {
     const userId = requireSignedIn(req);
     const { id } = idParam.parse(req.params);
     const body = z.object({ name: name.optional(), access: access.optional() }).parse(req.body ?? {});
+    if (body.access === "admin" && !req.auth!.isAdmin) throw new HttpError(403, ADMIN_MAKES_ADMIN_KEYS);
     const [row] = await db
       .update(apiKeys)
       .set({ ...(body.name !== undefined ? { name: body.name } : {}), ...(body.access ? { access: body.access } : {}) })
