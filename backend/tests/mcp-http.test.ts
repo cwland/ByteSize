@@ -54,7 +54,7 @@ describe("the MCP port", () => {
   });
 
   it("no key, a malformed key, an unknown key: 401 with WWW-Authenticate", async () => {
-    for (const headers of [{}, { "x-api-key": "nope" }, { "x-api-key": missingKey }]) {
+    for (const headers of [{}, { "x-api-key": "nope" }, { "x-api-key": missingKey }] as Record<string, string>[]) {
       const res = await post(mcp, "/mcp", INIT, headers);
       expect(res.statusCode).toBe(401);
       expect(res.headers["www-authenticate"]).toMatch(/Bearer realm="ByteSize"/);

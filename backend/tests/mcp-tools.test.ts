@@ -69,7 +69,7 @@ describe("which tools a key sees", () => {
   });
 
   it("no tool deletes anything", () => {
-    expect(Object.values(TOOL_ROUTES).filter((r) => r.method === "DELETE")).toEqual([]);
+    expect(Object.values(TOOL_ROUTES).filter((r) => (r.method as string) === "DELETE")).toEqual([]);
   });
 
   it("tools/list for a log key has no edit or admin tools", async () => {
