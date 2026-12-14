@@ -16,7 +16,7 @@ import { IconButton } from "../ui/IconButton";
 // Settings › API keys (everyone): the person's own keys for their tools (Home Assistant, n8n, Shortcuts,
 // scripts). A key is sent by the server only when it's made and when its owner presses the eye or copy.
 
-type Access = "read" | "log";
+type Access = "read" | "log" | "edit" | "admin";
 export interface ApiKey {
   id: number;
   name: string;
@@ -29,11 +29,20 @@ export interface ApiKey {
 const ACCESS: { value: Access; label: string }[] = [
   { value: "read", label: "Read only" },
   { value: "log", label: "Read and log" },
+  { value: "edit", label: "Read, log and edit foods" },
+  { value: "admin", label: "Admin" },
 ];
+// Admin keys are only for admins (the server refuses anyone else)
+const useAccessChoices = () => {
+  const { user } = useSession();
+  return user.isAdmin ? ACCESS : ACCESS.filter((o) => o.value !== "admin");
+};
 const accessLabel = (a: Access) => ACCESS.find((o) => o.value === a)?.label ?? a;
 const ACCESS_HINT: Record<Access, string> = {
   read: "Can look at your day, foods, weight, GLP-1, goals and trends. Can't change anything.",
   log: "Can also add, edit and delete log entries, weigh-ins, water and shots.",
+  edit: "Can also add and change My Foods, quick meals, recipes and favorites, and read your own app log.",
+  admin: "Everything above, plus the admin views (users, every app log line, backups list, food sources), and can read anyone's data. Only for your own AI assistant.",
 };
 const made = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 const fetchKey = (k: ApiKey) => api<{ key: string }>("GET", `/api/keys/${k.id}/key`).then((r) => r.key);
@@ -103,6 +112,7 @@ export default function ApiKeysSettings() {
 function NewKey({ onMade, onCancel }: { onMade: (k: ApiKey, key: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
   const [access, setAccess] = useState<Access>("read");
+  const choices = useAccessChoices();
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
 
@@ -124,7 +134,7 @@ function NewKey({ onMade, onCancel }: { onMade: (k: ApiKey, key: string) => void
       <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Home Assistant" maxLength={60} required />
       <p className="mt-3 text-sm font-medium text-subtle">What it can do</p>
       <div className="mt-1">
-        <Choice label="What it can do" value={access} options={ACCESS} onChange={setAccess} />
+        <Choice label="What it can do" value={access} options={choices} onChange={setAccess} />
       </div>
       <p className="mt-2 text-sm text-subtle">{ACCESS_HINT[access]}</p>
       <Notice msg={msg} />
@@ -144,6 +154,7 @@ function KeyRow({ k, onChanged, onDeleted }: { k: ApiKey; onChanged: (k: ApiKey)
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(k.name);
   const [changing, setChanging] = useState(false);
+  const choices = useAccessChoices();
   const [deleting, setDeleting] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
 
@@ -212,7 +223,7 @@ function KeyRow({ k, onChanged, onDeleted }: { k: ApiKey; onChanged: (k: ApiKey)
           <Choice
             label={`What ${k.name} can do`}
             value={k.access}
-            options={ACCESS}
+            options={choices}
             onChange={(access) => {
               if (access === k.access) return setChanging(false);
               void patch({ access }).then((ok) => ok && setChanging(false));

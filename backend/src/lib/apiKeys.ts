@@ -9,9 +9,10 @@ import { hashApiKey } from "./auth.js";
 // later - answers a key with 403. Adding a route to these lists is a decision: tests/api-keys.test.ts
 // lists them by hand.
 
-export const KEY_ACCESS = ["read", "log"] as const;
+// Four levels, each with everything the one before it has. "admin" is only for an admin's own keys (MCP server).
+export const KEY_ACCESS = ["read", "log", "edit", "admin"] as const;
 export type KeyAccess = (typeof KEY_ACCESS)[number];
-export const KEY_ACCESS_LABELS: Record<KeyAccess, string> = { read: "Read only", log: "Read and log" };
+export const KEY_ACCESS_LABELS: Record<KeyAccess, string> = { read: "Read only", log: "Read and log", edit: "Read, log and edit foods", admin: "Admin" };
 
 // Read only: the person's own data (day, log, foods, my foods, weight, GLP-1, goals/targets, trends, activity, app info,
 // insights). Goals (§40c) are read only for every key: they're made and changed in the app. Insights (§43): reading
@@ -68,9 +69,42 @@ export const KEY_LOG_ROUTES: ReadonlySet<string> = new Set([
   "DELETE /api/workouts/:id",
 ]);
 
+// Read, log and edit foods adds: making and changing My Foods, recipes, quick meals and favorites (nothing that
+// deletes), and the owner's own lines in Settings › Logs (kept off the read level: sign-in and error history)
+export const KEY_EDIT_ROUTES: ReadonlySet<string> = new Set([
+  "POST /api/my-foods",
+  "PATCH /api/my-foods/:id",
+  "POST /api/my-foods/override",
+  "POST /api/my-foods/:id/recalculate",
+  "POST /api/my-foods/recipes",
+  "PUT /api/my-foods/recipes/:id",
+  "POST /api/my-foods/meals",
+  "POST /api/my-foods/meals/from-entries",
+  "PUT /api/my-foods/meals/:id",
+  "GET /api/foods/favorites",
+  "PUT /api/foods/favorites",
+  "GET /api/logs",
+]);
+
+// Admin adds the admin views, read only (an admin key acts as an admin while its owner is one). Never: settings,
+// "show a saved key", backup download/restore/delete, invites, changing people, keys, sign-in.
+export const KEY_ADMIN_ROUTES: ReadonlySet<string> = new Set([
+  "GET /api/admin/users",
+  "GET /api/admin/backups",
+  "GET /api/admin/food-sources",
+  "GET /api/admin/saved-barcodes",
+]);
+
+// An admin key reading someone else's data: this header names the person (by id), on a person's read route only
+export const ACT_AS_HEADER = "x-bytesize-user";
+
 export const BAD_KEY = "That API key isn't valid.";
 export const READ_ONLY_KEY = "This key can only read";
 export const KEYS_CANT = "Keys can't do that";
+export const CANT_EDIT_FOODS = "This key can't edit foods";
+export const ADMIN_KEY_ONLY = "Only an admin key can do this";
+export const ADMIN_MAKES_ADMIN_KEYS = "Only an admin can make an admin key";
+export const NO_SUCH_USER = "No such user";
 export const KEY_TOO_FAST = "Too many requests with this key. Wait a minute and try again.";
 // The eye, after the server's JWT_SECRET changed: the key still works (it is found by its hash), it just can't be shown
 export const UNREADABLE_API_KEY = "This key can't be shown any more because the server's secret changed. It still works; make a new key if you need to see one.";
@@ -85,7 +119,9 @@ export function keyDenial(access: KeyAccess, method: string, route: string): str
   const m = method === "HEAD" ? "GET" : method;
   const r = `${m} ${route}`;
   if (KEY_READ_ROUTES.has(r)) return null;
-  if (KEY_LOG_ROUTES.has(r)) return access === "log" ? null : READ_ONLY_KEY;
+  if (KEY_LOG_ROUTES.has(r)) return access === "read" ? READ_ONLY_KEY : null;
+  if (KEY_EDIT_ROUTES.has(r)) return access === "edit" || access === "admin" ? null : CANT_EDIT_FOODS;
+  if (KEY_ADMIN_ROUTES.has(r)) return access === "admin" ? null : ADMIN_KEY_ONLY;
   return KEYS_CANT;
 }
 

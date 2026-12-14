@@ -14,12 +14,16 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       # Inside the container the app always listens on 4100; PORT in .env only picks the port on this server
       PORT: "4100"
+      # The MCP server for AI assistants is always on 4101 inside; MCP_HOST_PORT in .env picks the port on this server
+      MCP_PORT: "4101"
     depends_on:
       db:
         condition: service_healthy
     # Behind a reverse proxy on a shared Docker network you can drop ports: and set TRUST_PROXY (see README)
     ports:
       - "${PORT:-4100}:4100"
+      # The MCP server (only /mcp): publish this one to the internet if an assistant in the cloud needs it, never 4100
+      - "${MCP_HOST_PORT:-4101}:4101"
     volumes:
       - ./data/app:/app/data
 

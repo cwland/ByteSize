@@ -77,6 +77,35 @@ describe("Settings › API keys", () => {
     expect(server.writes()[0].body).toEqual({ name: "Logger", access: "log" });
   });
 
+  it("New key can be Read, log and edit foods (everyone)", async () => {
+    const server = fakeServer({
+      "GET /api/keys": () => ({ keys: [] }),
+      "POST /api/keys": (b) => ({ status: 201, json: { ...keyRow({ name: b.name, access: b.access }), key: NEW_KEY } }),
+    });
+    renderWithSession(<ApiKeysSettings />, { isAdmin: false });
+    await userEvent.click(await screen.findByRole("button", { name: "New key" }));
+    const form = screen.getByRole("form", { name: "New key" });
+    await userEvent.type(within(form).getByLabelText("Name"), "Claude");
+    await userEvent.click(within(form).getByRole("radio", { name: "Read, log and edit foods" }));
+    expect(within(form).getByText("Can also add and change My Foods, quick meals, recipes and favorites, and read your own app log.")).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole("button", { name: "Make key" }));
+    await screen.findByLabelText("Your new key");
+    expect(server.writes()[0].body).toEqual({ name: "Claude", access: "edit" });
+  });
+
+  it("Admin is offered only to admins", async () => {
+    fakeServer({ "GET /api/keys": () => ({ keys: [] }) });
+    const { unmount } = renderWithSession(<ApiKeysSettings />, { isAdmin: false });
+    await userEvent.click(await screen.findByRole("button", { name: "New key" }));
+    expect(within(screen.getByRole("form", { name: "New key" })).queryByRole("radio", { name: "Admin" })).not.toBeInTheDocument();
+    unmount();
+    renderWithSession(<ApiKeysSettings />, { isAdmin: true });
+    await userEvent.click(await screen.findByRole("button", { name: "New key" }));
+    const form = screen.getByRole("form", { name: "New key" });
+    await userEvent.click(within(form).getByRole("radio", { name: "Admin" }));
+    expect(within(form).getByText(/plus the admin views \(users, every app log line, backups list, food sources\), and can read anyone's data/)).toBeInTheDocument();
+  });
+
   it("shows the server's answer when a key can't be made (20 already)", async () => {
     fakeServer({
       "GET /api/keys": () => ({ keys: [] }),

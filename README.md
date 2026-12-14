@@ -67,7 +67,8 @@ paying and living with that, the goal was to build a replacement, **using AI to 
   Apple Health only exports XML: use an app that exports Health data as CSV (for example Health Auto Export, metric
   "Weight & Body Mass"), or use the iPhone app, which reads weight from Health directly.
 - **Self-hosting extras:** sign-in with passwords, passkeys or OAuth / OpenID Connect, Forgot password by email,
-  admin-managed accounts and email invites, daily backups and restore, personal API keys, activity logs.
+  admin-managed accounts and email invites, daily backups and restore, personal API keys, an MCP server for AI
+  assistants, activity logs.
 
 ## Data sources and how they're used
 
@@ -193,9 +194,17 @@ linked at that provider, and it turns itself off when you change the provider or
 
 ### API keys
 
-Settings › API keys lets each person make keys for their own tools (Home Assistant, n8n, Shortcuts, scripts), up
-to 20. A key works as its owner only, never as an admin. **Read only** reads your day, foods, My Foods, weight,
-GLP-1, goals and trends; **Read and log** can also add, edit and delete log entries, water, weigh-ins and shots.
+Settings › API keys lets each person make keys for their own tools (Home Assistant, n8n, Shortcuts, scripts, an AI
+assistant), up to 20. Each level has everything the one before it has:
+
+- **Read only** reads your day, foods, My Foods, weight, GLP-1, goals and trends.
+- **Read and log** can also add, edit and delete log entries, water, weigh-ins, shots, steps and workouts.
+- **Read, log and edit foods** can also add and change My Foods, recipes, quick meals and favorites (never delete
+  them), and read your own lines in Settings › Logs.
+- **Admin** (only an admin can make one) can also read the admin views (people, every app log line, the backup list,
+  food sources, saved barcodes) and read anyone's data: send `X-ByteSize-User: <user id>` on a read route. It stops
+  working if its owner stops being an admin.
+
 Send it as `Authorization: Bearer <key>`:
 
 ```sh
@@ -203,9 +212,34 @@ curl -H "Authorization: Bearer bs_…" https://<your ByteSize>/api/day/2026-11-1
 curl -X POST -H "Authorization: Bearer bs_…" -H "Content-Type: application/json" -d '{"water_ml": 250}' https://<your ByteSize>/api/log
 ```
 
-No key can reach admin, settings or integrations, API keys, backups or Download my data, any "show a saved key"
-route, or sign-in, devices, passkeys and passwords. A key gets 120 requests a minute. Keys are stored encrypted
-with `JWT_SECRET` (so the eye can show them again) and as a hash; a backup plus that `JWT_SECRET` can read them.
+No key can reach settings or integrations, API keys, changing people, invites, backups (making, downloading or
+restoring them) or Download my data, any "show a saved key" route, or sign-in, devices, passkeys and passwords. A key
+gets 120 requests a minute. Keys are stored encrypted with `JWT_SECRET` (so the eye can show them again) and as a hash;
+a backup plus that `JWT_SECRET` can read them.
+
+### MCP server for AI assistants
+
+ByteSize also runs an [MCP](https://modelcontextprotocol.io) server, so Claude and other AI assistants can read your
+log, log food, weight and workouts, add and change My Foods, and read the app log to work out where a number came
+from, just by asking. It has its own port, **4101**, which serves only `/mcp` (and `/health`): the web app and the API
+are not reachable there, so it is the one port you can publish to the internet. Leave 4100 inside your network.
+
+- `MCP_HOST_PORT` in `.env` picks the published port (default 4101); `MCP_ENABLED=false` turns the server off. Running
+  without Docker, `MCP_PORT` picks its port.
+- It uses your API keys, and the tools an assistant sees follow the key's level. No tool deletes anything. Make a
+  **Read, log and edit foods** key for an assistant. An **Admin** key can read everyone's data, email addresses and
+  sign-in history: give one only to an assistant you run yourself, send it as a header, and never put it in an
+  address that another service stores.
+- Send the key as `Authorization: Bearer bs_…`, `X-API-Key: bs_…`, or `?key=bs_…` on the address (for clients that only
+  take an address). ByteSize hides `?key=` in its own logs, but your reverse proxy or tunnel may log the whole address:
+  prefer the header, or turn off query logging there.
+- **Claude (web, phone, Desktop):** add a custom connector in Claude's settings with the address
+  `https://<your MCP host>/mcp?key=bs_…`.
+- **Claude Code:** `claude mcp add --transport http bytesize https://<your MCP host>/mcp --header "Authorization: Bearer bs_…"`
+- **In front of it:** publish it on its own hostname through your reverse proxy or tunnel, and allow only your AI
+  provider's addresses where you can (for Claude: Anthropic's published outbound IP ranges). Wrong keys count toward
+  the same per-address limit as the API. Refused keys go in Settings › Logs (only the key's first characters) until an
+  address goes over the limit; then one warning, not a line per try.
 
 ### Locked out?
 

@@ -258,7 +258,7 @@ export type AppInfo = {
     /** the same by the trend; missing from older servers */
     weightLostTrend?: { amount: number; unit: "lb" | "kg" } | null;
     shots: number | null; longestStreak: number; memberSince: string;
-    barcodesScanned: number; photosRead: number; aiEstimates: number; aiInsights?: number; lookupsSaved: number; outsideLookups: OutsideLookups;
+    barcodesScanned: number; photosRead: number; aiEstimates: number; aiInsights?: number; mcpCalls?: number; lookupsSaved: number; outsideLookups: OutsideLookups;
   };
   everyone?: { people: number; daysLogged: number; foodsLogged: number; barcodesScanned: number; outsideLookups: number; lookupsSaved: number };
   countingSince: string;
