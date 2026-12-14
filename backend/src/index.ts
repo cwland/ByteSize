@@ -1,5 +1,7 @@
 import "dotenv/config";
 import path from "node:path";
+import { buildMcpApp } from "./mcp/http.js";
+import { mcpListen } from "./lib/mcpConfig.js";
 import { createDb } from "./db/index.js";
 import { runMigrations } from "./db/migrate.js";
 import { buildApp } from "./app.js";
@@ -40,3 +42,10 @@ if (emergency) app.log.warn(`EMERGENCY_DISABLE_OAUTH: OAuth sign-in and OAuth on
 if (process.env.WEB_DIR) await serveWeb(app, path.resolve(process.env.WEB_DIR));
 const port = Number(process.env.PORT ?? 4100);
 await app.listen({ port, host: "0.0.0.0" });
+// The MCP server for AI assistants, on its own port so it can be published without the web app (README).
+// MCP_ENABLED=false turns it off (lib/mcpConfig.ts).
+const mcpConfig = mcpListen(process.env);
+if (mcpConfig.enabled) {
+  const mcp = await buildMcpApp({ app, db, logger: true });
+  await mcp.listen({ port: mcpConfig.port, host: "0.0.0.0" });
+} else app.log.info("MCP server is off (MCP_ENABLED=false)");

@@ -25,6 +25,7 @@ RUN npm run build
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production \
     PORT=4100 \
+    MCP_PORT=4101 \
     DATA_DIR=/app/data \
     WEB_DIR=/app/web
 WORKDIR /app
@@ -40,7 +41,8 @@ RUN mkdir -p /app/data && chown -R node:node /app/data
 # No USER line: the entrypoint starts as root only to fix the data folder's owner, then runs the
 # server as node. Server tools run as node too: docker compose exec -u node bytesize npm run reset-password -- <username>
 VOLUME ["/app/data"]
-EXPOSE 4100
+# 4101: the MCP server for AI assistants (only /mcp), the one port to publish to the internet, if any
+EXPOSE 4100 4101
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:4100/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 # Database migrations run automatically when the server starts
