@@ -49,6 +49,22 @@ export const draftOf = (f: Pick<FoodResult, "name" | "brand" | "barcode" | "serv
   ...(f.category ? { category: f.category } : {}),
 });
 
+// What a person has in the form so far (nutrients as typed, "" = blank)
+export type Typed = { name: string; brand: string; barcode: string; nutrients: Record<string, string> };
+
+// A label read over a half-filled New food: the label's values win, but what the label lacks is kept
+// (a typed name, brand, barcode, and nutrients the label doesn't show)
+export const mergeTyped = (label: FoodDraft, typed: Typed): FoodDraft => ({
+  ...label,
+  name: typed.name.trim() || label.name,
+  brand: typed.brand.trim() || label.brand,
+  barcode: typed.barcode.trim() || label.barcode,
+  nutrients: {
+    ...Object.fromEntries(Object.entries(typed.nutrients).filter(([, v]) => v !== "").map(([k, v]) => [k, Number(v)])),
+    ...label.nutrients,
+  },
+});
+
 // A label draft from a photo as the food form's draft: AI-estimated values, the photo to link on Save
 export const photoDraft = (d: PhotoDraft): FoodDraft => ({
   ...draftOf(d),
@@ -69,14 +85,14 @@ export default function FoodForm({
   fillRef,
   barcodeFill,
   onSaved,
-  onNameChange,
+  onTyped,
 }: {
   mode: FoodFormMode;
   draft: FoodDraft;
   fillRef?: { kind: "cache" | "user_food"; id: number };
   barcodeFill?: string;
   onSaved: (f: FoodResult) => void;
-  onNameChange?: (name: string) => void; // New food: the name typed so far (a label photo keeps it)
+  onTyped?: (typed: Typed) => void; // New food: what's in the form so far (a label photo keeps what the label lacks)
 }) {
   const [name, setName] = useState(draft.name);
   const [brand, setBrand] = useState(draft.brand ?? "");
@@ -89,6 +105,9 @@ export default function FoodForm({
   const [ai, setAi] = useState(() => new Set(draft.aiFields));
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onTyped?.({ name, brand, barcode, nutrients: values });
+  }, [onTyped, name, brand, barcode, values]);
 
   const setNutrient = (k: string, v: string) => {
     setValues((s) => ({ ...s, [k]: v }));
@@ -116,7 +135,7 @@ export default function FoodForm({
     e.preventDefault();
     const rows = servings.filter((r, i) => i === 0 || r.label.trim());
     if (!name.trim()) return setMsg({ ok: false, text: "Give the food a name" });
-    if (!rows[0].label.trim()) return setMsg({ ok: false, text: "Name the serving size, like “1 cup”" });
+    // A blank serving size is saved as "1 serving" by the server (only the name is required, 2026-12-14)
     const nutrients: Nutrients = Object.fromEntries(NUTRIENT_KEYS.filter((k) => values[k] !== "").map((k) => [k, Number(values[k])]));
     const common = { name: name.trim(), brand: brand.trim() || null, servings: rows.map(fromRow), nutrients };
     setBusy(true);
@@ -139,14 +158,7 @@ export default function FoodForm({
       {draft.imageUrl && <img src={draft.imageUrl} alt="Food photo" className="max-h-48 self-start rounded-xl object-contain" />}
       {mode.kind === "override" && <p className="text-sm text-subtle">Saved as your version of this food. Searching or typing its barcode finds yours from now on.</p>}
       {ai.size > 0 && <p className="text-sm text-subtle">Values marked AI estimate are guesses. Check them against the label if you can.</p>}
-      <Field
-        label="Name"
-        value={name}
-        onChange={(e) => {
-          setName(e.target.value);
-          onNameChange?.(e.target.value);
-        }}
-      />
+      <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       <Field label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)} />
       {mode.kind !== "override" && <Field label="Barcode" inputMode="numeric" value={barcode} onChange={(e) => setBarcode(e.target.value)} />}
 

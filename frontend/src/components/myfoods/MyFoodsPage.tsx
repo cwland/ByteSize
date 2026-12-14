@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Plus, Search, Trash2, X } from "lucide-react";
 import { api } from "../../api";
 import { myFoodsFrom, useHash } from "../../routes";
 import type { FoodResult } from "../../types";
-import FoodForm, { draftOf, emptyDraft, photoDraft, type FoodDraft } from "../log/FoodForm";
+import FoodForm, { draftOf, emptyDraft, mergeTyped, photoDraft, type FoodDraft, type Typed } from "../log/FoodForm";
 import NewFoodPhoto from "./NewFoodPhoto";
 import FoodPic from "../log/FoodPic";
 import { FavoriteButton, Tag, tagOf } from "../log/FoodRow";
@@ -277,11 +277,13 @@ export default function MyFoodsPage() {
   );
 }
 
-// My Foods › New food: typed in, or filled from a photo of the nutrition label (2026-12-14). A label read after a
-// name was typed keeps that name; the form starts again from the label for everything else.
+// My Foods › New food: typed in, or filled from a photo of the nutrition label (2026-12-14). The label's values fill
+// the form; what the person typed that the label lacks (name, brand, barcode, other nutrients) is kept, read when the
+// label arrives (they may type while it's read)
 function NewFood({ onSaved, onBack }: { onSaved: (f: FoodResult) => void; onBack: () => void }) {
   const [draft, setDraft] = useState<FoodDraft>(() => emptyDraft());
-  const [typedName, setTypedName] = useState("");
+  const typed = useRef<Typed>({ name: "", brand: "", barcode: "", nutrients: {} });
+  const onTyped = useCallback((t: Typed) => (typed.current = t), []);
   const [fills, setFills] = useState(0);
   return (
     <div className="pt-2">
@@ -289,11 +291,11 @@ function NewFood({ onSaved, onBack }: { onSaved: (f: FoodResult) => void; onBack
       <div className="mt-4 flex flex-col gap-4 rounded-2xl bg-container p-4">
         <NewFoodPhoto
           onDraft={(d) => {
-            setDraft({ ...photoDraft(d), name: typedName.trim() || d.name });
+            setDraft(mergeTyped(photoDraft(d), typed.current));
             setFills((n) => n + 1);
           }}
         />
-        <FoodForm key={fills} mode={{ kind: "create" }} draft={draft} onSaved={onSaved} onNameChange={setTypedName} />
+        <FoodForm key={fills} mode={{ kind: "create" }} draft={draft} onSaved={onSaved} onTyped={onTyped} />
       </div>
     </div>
   );

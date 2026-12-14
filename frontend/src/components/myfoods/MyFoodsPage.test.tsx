@@ -222,6 +222,38 @@ describe("My Foods", () => {
       expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("My bar");
     });
 
+    it("keeps a typed brand, barcode and nutrients the label doesn't show", async () => {
+      const { user } = await openNewFood({ "POST /api/photos/analyze": () => ({ photoIds: ["p-1"], draft: { ...labelDraft, brand: null }, errors: [], labelReading: true }) });
+      await user.type(screen.getByRole("textbox", { name: "Brand" }), "Tesco");
+      await user.type(screen.getByRole("textbox", { name: "Barcode" }), "5000128331814");
+      await user.type(screen.getByRole("spinbutton", { name: "Potassium (mg)" }), "120");
+      await user.upload(screen.getByLabelText("Photo file"), photo());
+      expect(await screen.findByRole("spinbutton", { name: "Calories" })).toHaveValue(190);
+      expect(screen.getByRole("textbox", { name: "Brand" })).toHaveValue("Tesco");
+      expect(screen.getByRole("textbox", { name: "Barcode" })).toHaveValue("5000128331814");
+      expect(screen.getByRole("spinbutton", { name: "Potassium (mg)" })).toHaveValue(120);
+    });
+
+    it("keeps a name typed while the label is being read", async () => {
+      let answer: (v: unknown) => void = () => {};
+      const { user } = await openNewFood({ "POST /api/photos/analyze": () => new Promise((r) => (answer = r)) });
+      await user.upload(screen.getByLabelText("Photo file"), photo());
+      await screen.findByText("Reading the label…");
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Mum's crackers");
+      answer({ photoIds: ["p-1"], draft: labelDraft, errors: [], labelReading: true });
+      await waitFor(() => expect(screen.getByRole("spinbutton", { name: "Calories" })).toHaveValue(190));
+      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Mum's crackers");
+    });
+
+    it("saves with only a name: a blank serving size is left for the server to call \"1 serving\"", async () => {
+      const { server, user } = await openNewFood({ "POST /api/my-foods": (b) => ({ food: { ...shake, id: 98, name: b.name } }) });
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Plain bar");
+      await user.clear(screen.getByRole("textbox", { name: "Serving size" }));
+      await user.click(screen.getByRole("button", { name: "Save food" }));
+      await waitFor(() => expect(server.sent.some((s) => s.method === "POST" && s.path === "/api/my-foods")).toBe(true));
+      expect(screen.queryByText("Name the serving size, like “1 cup”")).not.toBeInTheDocument();
+    });
+
     it("a failed read keeps the form and says why", async () => {
       const why = "The AI couldn't read a nutrition label in that photo. Try a clearer photo, or enter the food yourself.";
       const { user } = await openNewFood({ "POST /api/photos/analyze": () => ({ photoIds: ["p-1"], errors: [{ source: "ai", message: why }], labelReading: true }) });
