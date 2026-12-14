@@ -70,6 +70,9 @@ public enum MyFoodsAPI {
         public let servings: [Serving]
         public let nutrients: Nutrients
         public let aiFields: [String]
+        /// A new food read from a label photo (2026-12-14): what kind of food it is, and the photo that becomes its picture.
+        public var category: String? = nil
+        public var photoId: String? = nil
 
         public func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
@@ -79,8 +82,10 @@ public enum MyFoodsAPI {
             try c.encode(servings, forKey: .servings)
             try c.encode(nutrients, forKey: .nutrients)
             try c.encode(aiFields, forKey: .aiFields)
+            try c.encodeIfPresent(category, forKey: .category)
+            try c.encodeIfPresent(photoId, forKey: .photoId)
         }
-        enum CodingKeys: String, CodingKey { case name, brand, barcode, servings, nutrients, aiFields }
+        enum CodingKeys: String, CodingKey { case name, brand, barcode, servings, nutrients, aiFields, category, photoId }
     }
 
     public static func createFood(_ body: FoodBody) -> Endpoint<FoodResponse> { Endpoint("POST", "/api/my-foods", json: body) }
