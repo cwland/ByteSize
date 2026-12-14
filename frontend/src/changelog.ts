@@ -15,6 +15,17 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.25.0",
+    date: "2026-12-14",
+    title: "MCP server for AI assistants",
+    added: [
+      "An MCP server, so Claude and other AI assistants can read your log, log food, weight and workouts, and add and change My Foods for you. It has its own port that serves nothing else (see the README).",
+      "Settings › API keys: a new level, Read, log and edit foods, for adding and changing My Foods, recipes, quick meals and favorites and reading your own app log.",
+      "Settings › API keys (admins): an Admin level that can also read the admin views and anyone's data.",
+      "Settings › App info counts AI assistant tool calls.",
+    ],
+  },
+  {
     version: "0.24.4",
     date: "2026-12-13",
     title: "Snappier adding on the web",
