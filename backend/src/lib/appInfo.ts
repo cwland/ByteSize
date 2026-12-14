@@ -71,6 +71,7 @@ async function mine(app: FastifyInstance, userId: number) {
     photosRead: by.photos_read ?? 0,
     aiEstimates: by.ai_estimates ?? 0,
     aiInsights: by.ai_insights ?? 0, // §43: recaps, protein help and answers the AI wrote
+    mcpCalls: by.mcp_calls ?? 0, // tool calls from AI assistants through the MCP server
     lookupsSaved: by.lookups_saved ?? 0,
     outsideLookups: outsideTotals(by),
   };

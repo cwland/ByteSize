@@ -51,7 +51,7 @@ describe("GET /api/app-info", () => {
     expect(r.body.you).toEqual({
       daysLogged: 0, foodsLogged: 0, differentFoods: 0, myFoods: 0, weighIns: 0, weightLost: null, weightLostTrend: null, shots: null, longestStreak: 0,
       memberSince: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
-      barcodesScanned: 0, photosRead: 0, aiEstimates: 0, aiInsights: 0, lookupsSaved: 0,
+      barcodesScanned: 0, photosRead: 0, aiEstimates: 0, aiInsights: 0, mcpCalls: 0, lookupsSaved: 0,
       outsideLookups: { total: 0, off: 0, usda: 0, fatsecret: 0, spoonacular: 0, culury: 0 },
     });
     expect(r.body.version).toBe(APP_VERSION);

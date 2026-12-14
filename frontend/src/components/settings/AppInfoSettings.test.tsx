@@ -48,6 +48,18 @@ describe("Settings › App info", () => {
     expect(screen.queryByText(/Everyone on this server/)).not.toBeInTheDocument();
   });
 
+  it("counts AI assistant tool calls (MCP server), 0 when none yet", async () => {
+    fakeServer({ "GET /api/app-info": () => info({ you: { ...you, mcpCalls: 2345 } }) });
+    const { unmount } = renderWithSession(<AppInfoSettings />, { isAdmin: false });
+    await screen.findByRole("group", { name: "AI assistant tool calls" });
+    expect(value("AI assistant tool calls")).toBe("2,345");
+    unmount();
+    fakeServer({ "GET /api/app-info": () => info() });
+    renderWithSession(<AppInfoSettings />, { isAdmin: false });
+    await screen.findByRole("group", { name: "AI assistant tool calls" });
+    expect(value("AI assistant tool calls")).toBe("0");
+  });
+
   it("Shots logged shows with GLP-1 on, even at 0", async () => {
     fakeServer({ "GET /api/app-info": () => info({ you: { ...you, shots: 0 } }) });
     renderWithSession(<AppInfoSettings />, { isAdmin: false });
