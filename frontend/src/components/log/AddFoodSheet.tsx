@@ -37,6 +37,7 @@ import type {
 import FoodForm, {
   draftOf,
   emptyDraft,
+  photoDraft,
   type FoodDraft,
   type FoodFormMode,
 } from "./FoodForm";
@@ -287,11 +288,6 @@ function FocusedHeading({ children }: { children: ReactNode }) {
   );
 }
 
-// A label draft from a photo as the New food form's draft: AI-estimated values, the photo to link on Save
-const photoDraft = (d: PhotoDraft): FoodDraft => ({
-  ...draftOf(d),
-  photoId: d.photoId,
-});
 
 // "Not right? Tell the AI what it is" under a label read from a photo (2026-12-01): the same photos are read again
 // (mode label) with the person's note, and the form takes the new reading

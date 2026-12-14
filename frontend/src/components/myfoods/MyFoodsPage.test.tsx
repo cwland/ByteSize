@@ -182,6 +182,82 @@ describe("My Foods", () => {
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
   });
 
+  describe("New food from a label photo (2026-12-14)", () => {
+    const labelDraft = {
+      name: "Protein Bar",
+      brand: "Acme",
+      barcode: null,
+      category: "Snacks",
+      photoId: "p-1",
+      imageUrl: "/api/photos/p-1",
+      servings: [{ label: "1 bar", grams: 45 }],
+      nutrients: { calories: 190, protein_g: 20, carbs_g: 22, fat_g: 7, fiber_g: 5 },
+      aiFields: ["calories", "protein_g", "carbs_g", "fat_g", "fiber_g"],
+    };
+    const photo = () => new File(["x"], "label.jpg", { type: "image/jpeg" });
+    const openNewFood = async (routes: Record<string, (b: any, path: string) => unknown>) => {
+      const server = show(routes);
+      const user = userEvent.setup();
+      await screen.findByRole("list", { name: "My foods" });
+      await user.click(screen.getByRole("button", { name: "New food" }));
+      return { server, user };
+    };
+
+    it("has a Photo button that fills the form from the label", async () => {
+      const { user } = await openNewFood({ "POST /api/photos/analyze": () => ({ photoIds: ["p-1"], draft: labelDraft, errors: [], labelReading: true }) });
+      expect(screen.getByRole("button", { name: "Photo" })).toBeInTheDocument();
+      await user.upload(screen.getByLabelText("Photo file"), photo());
+      expect(await screen.findByDisplayValue("Protein Bar")).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Serving size" })).toHaveValue("1 bar");
+      expect(screen.getByRole("spinbutton", { name: "Calories" })).toHaveValue(190);
+      expect(screen.getByRole("spinbutton", { name: "Protein (g)" })).toHaveValue(20);
+      expect(screen.getByRole("spinbutton", { name: "Fiber (g)" })).toHaveValue(5);
+    });
+
+    it("keeps a name already typed", async () => {
+      const { user } = await openNewFood({ "POST /api/photos/analyze": () => ({ photoIds: ["p-1"], draft: labelDraft, errors: [], labelReading: true }) });
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "My bar");
+      await user.upload(screen.getByLabelText("Photo file"), photo());
+      expect(await screen.findByRole("spinbutton", { name: "Calories" })).toHaveValue(190);
+      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("My bar");
+    });
+
+    it("a failed read keeps the form and says why", async () => {
+      const why = "The AI couldn't read a nutrition label in that photo. Try a clearer photo, or enter the food yourself.";
+      const { user } = await openNewFood({ "POST /api/photos/analyze": () => ({ photoIds: ["p-1"], errors: [{ source: "ai", message: why }], labelReading: true }) });
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "My bar");
+      await user.upload(screen.getByLabelText("Photo file"), photo());
+      expect(await screen.findByText(why)).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("My bar");
+    });
+
+    it("says so when no AI service can read photos", async () => {
+      const { user } = await openNewFood({ "POST /api/photos/analyze": () => ({ photoIds: ["p-1"], errors: [], labelReading: false }) });
+      await user.upload(screen.getByLabelText("Photo file"), photo());
+      expect(await screen.findByText("Add an AI service that reads photos to read labels")).toBeInTheDocument();
+    });
+
+    it("saving sends the photo so it becomes the food's picture", async () => {
+      const { server, user } = await openNewFood({
+        "POST /api/photos/analyze": () => ({ photoIds: ["p-1"], draft: labelDraft, errors: [], labelReading: true }),
+        "POST /api/my-foods": (b) => ({ food: { ...shake, id: 99, name: b.name } }),
+      });
+      await user.upload(screen.getByLabelText("Photo file"), photo());
+      await screen.findByDisplayValue("Protein Bar");
+      await user.click(screen.getByRole("button", { name: "Save food" }));
+      await waitFor(() => expect(server.sent.some((s) => s.method === "POST" && s.path === "/api/my-foods")).toBe(true));
+      expect(server.sent.find((s) => s.method === "POST" && s.path === "/api/my-foods")!.body).toMatchObject({ name: "Protein Bar", photoId: "p-1" });
+    });
+
+    it("editing a food has no Photo button", async () => {
+      show({ "GET /api/my-foods/:id": () => ({ food: chiliDetail }) });
+      const user = userEvent.setup();
+      await user.click(within(await screen.findByRole("list", { name: "My foods" })).getByRole("button", { name: /^Peanut protein shake/ }));
+      expect(screen.getByRole("heading", { level: 1, name: "Edit food" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Photo" })).not.toBeInTheDocument();
+    });
+  });
+
   it("tapping a recipe opens it in the recipe editor; a plain food in the food form", async () => {
     show({ "GET /api/my-foods/:id": () => ({ food: chiliDetail }) });
     const user = userEvent.setup();

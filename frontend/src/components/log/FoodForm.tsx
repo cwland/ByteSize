@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../../api";
-import { NUTRIENT_KEYS, type FoodResult, type NutrientKey, type Nutrients, type Serving } from "../../types";
+import { NUTRIENT_KEYS, type FoodResult, type NutrientKey, type Nutrients, type PhotoDraft, type Serving } from "../../types";
 import { Field } from "../ui/Field";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
 import { field, label as labelClass, noAutofill, primaryButton, secondaryButton } from "../ui/styles";
@@ -49,6 +49,12 @@ export const draftOf = (f: Pick<FoodResult, "name" | "brand" | "barcode" | "serv
   ...(f.category ? { category: f.category } : {}),
 });
 
+// A label draft from a photo as the food form's draft: AI-estimated values, the photo to link on Save
+export const photoDraft = (d: PhotoDraft): FoodDraft => ({
+  ...draftOf(d),
+  photoId: d.photoId,
+});
+
 type ServingRow = { label: string; grams: string; ml: string };
 // An estimated volume (approx: 1 g ≈ 1 ml, worked out by the server) is not shown as a measured one,
 // so saving the food never turns the guess into a "real" ml
@@ -63,12 +69,14 @@ export default function FoodForm({
   fillRef,
   barcodeFill,
   onSaved,
+  onNameChange,
 }: {
   mode: FoodFormMode;
   draft: FoodDraft;
   fillRef?: { kind: "cache" | "user_food"; id: number };
   barcodeFill?: string;
   onSaved: (f: FoodResult) => void;
+  onNameChange?: (name: string) => void; // New food: the name typed so far (a label photo keeps it)
 }) {
   const [name, setName] = useState(draft.name);
   const [brand, setBrand] = useState(draft.brand ?? "");
@@ -131,7 +139,14 @@ export default function FoodForm({
       {draft.imageUrl && <img src={draft.imageUrl} alt="Food photo" className="max-h-48 self-start rounded-xl object-contain" />}
       {mode.kind === "override" && <p className="text-sm text-subtle">Saved as your version of this food. Searching or typing its barcode finds yours from now on.</p>}
       {ai.size > 0 && <p className="text-sm text-subtle">Values marked AI estimate are guesses. Check them against the label if you can.</p>}
-      <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+      <Field
+        label="Name"
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          onNameChange?.(e.target.value);
+        }}
+      />
       <Field label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)} />
       {mode.kind !== "override" && <Field label="Barcode" inputMode="numeric" value={barcode} onChange={(e) => setBarcode(e.target.value)} />}
 
