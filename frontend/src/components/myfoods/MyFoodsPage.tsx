@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Plus, Search, Trash2, X } from "lucide-react";
 import { api } from "../../api";
 import { myFoodsFrom, useHash } from "../../routes";
 import type { FoodResult } from "../../types";
-import FoodForm, { draftOf, emptyDraft } from "../log/FoodForm";
+import FoodForm, { draftOf, emptyDraft, mergeTyped, photoDraft, type FoodDraft, type Typed } from "../log/FoodForm";
+import NewFoodPhoto from "./NewFoodPhoto";
 import FoodPic from "../log/FoodPic";
 import { FavoriteButton, Tag, tagOf } from "../log/FoodRow";
 import { pillClass } from "../log/SourcePills";
@@ -144,12 +145,13 @@ export default function MyFoodsPage() {
 
   if (view.k === "recipe") return <RecipeEditor id={view.id} onDone={saved} onBack={() => toList()} />;
   if (view.k === "meal") return <QuickMealEditor id={view.id} onDone={saved} onBack={() => toList()} />;
-  if (view.k === "food") {
+  if (view.k === "food" && !view.food) return <NewFood onSaved={saved} onBack={() => toList()} />;
+  if (view.k === "food" && view.food) {
     return (
       <div className="pt-2">
-        <EditorHeader title={view.food ? "Edit food" : "New food"} onBack={() => toList()} />
+        <EditorHeader title="Edit food" onBack={() => toList()} />
         <div className="mt-4 rounded-2xl bg-container p-4">
-          <FoodForm mode={!view.food ? { kind: "create" } : view.food.kind === "cache" ? { kind: "override", cacheId: view.food.id } : { kind: "edit", id: view.food.id }} draft={view.food ? draftOf(view.food) : emptyDraft()} fillRef={view.food ? { kind: view.food.kind as "cache" | "user_food", id: view.food.id } : undefined} onSaved={saved} />
+          <FoodForm mode={view.food.kind === "cache" ? { kind: "override", cacheId: view.food.id } : { kind: "edit", id: view.food.id }} draft={draftOf(view.food)} fillRef={{ kind: view.food.kind as "cache" | "user_food", id: view.food.id }} onSaved={saved} />
         </div>
       </div>
     );
@@ -271,6 +273,30 @@ export default function MyFoodsPage() {
           onCancel={() => setDeleting(null)}
         />
       )}
+    </div>
+  );
+}
+
+// My Foods › New food: typed in, or filled from a photo of the nutrition label (2026-12-14). The label's values fill
+// the form; what the person typed that the label lacks (name, brand, barcode, other nutrients) is kept, read when the
+// label arrives (they may type while it's read)
+function NewFood({ onSaved, onBack }: { onSaved: (f: FoodResult) => void; onBack: () => void }) {
+  const [draft, setDraft] = useState<FoodDraft>(() => emptyDraft());
+  const typed = useRef<Typed>({ name: "", brand: "", barcode: "", nutrients: {} });
+  const onTyped = useCallback((t: Typed) => (typed.current = t), []);
+  const [fills, setFills] = useState(0);
+  return (
+    <div className="pt-2">
+      <EditorHeader title="New food" onBack={onBack} />
+      <div className="mt-4 flex flex-col gap-4 rounded-2xl bg-container p-4">
+        <NewFoodPhoto
+          onDraft={(d) => {
+            setDraft(mergeTyped(photoDraft(d), typed.current));
+            setFills((n) => n + 1);
+          }}
+        />
+        <FoodForm key={fills} mode={{ kind: "create" }} draft={draft} onSaved={onSaved} onTyped={onTyped} />
+      </div>
     </div>
   );
 }

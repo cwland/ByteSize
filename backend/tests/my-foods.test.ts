@@ -54,13 +54,35 @@ describe("my foods", () => {
     expect((await t.api("PATCH", `/api/my-foods/${id}`, { name: "Back" })).status).toBe(404);
   });
 
-  it("rejects foods without a serving or with made-up nutrients", async () => {
-    expect((await t.api("POST", "/api/my-foods", { ...shake, servings: [] })).status).toBe(400);
+  it("rejects foods with made-up nutrients or no name", async () => {
     expect((await t.api("POST", "/api/my-foods", { ...shake, nutrients: { calories: -5 } })).status).toBe(400);
     expect((await t.api("POST", "/api/my-foods", { ...shake, nutrients: { vitamin_q: 5 } })).status).toBe(400);
     expect((await t.api("POST", "/api/my-foods", { ...shake, name: " " })).status).toBe(400);
     const bad = await t.api("POST", "/api/my-foods", { ...shake, barcode: "12ab" });
     expect([bad.status, bad.body.error]).toEqual([400, "That doesn't look like a barcode"]);
+  });
+
+  describe("only a name is needed (New food from a label photo, 2026-12-14)", () => {
+    const servingsOf = async (body: object) => {
+      const r = await t.api("POST", "/api/my-foods", { name: "Oat bar", nutrients: {}, ...body });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body.food.servings;
+    };
+    it('no servings at all saves one "1 serving"', async () => {
+      expect(await servingsOf({ servings: [] })).toEqual([{ label: "1 serving" }]);
+      expect(await servingsOf({})).toEqual([{ label: "1 serving" }]);
+    });
+    it('a blank first serving becomes "1 serving" and keeps its grams', async () => {
+      expect(await servingsOf({ servings: [{ label: "  ", grams: 40 }] })).toEqual([{ label: "1 serving", grams: 40 }]);
+    });
+    it("renaming a food (no servings sent) keeps its servings", async () => {
+      const made = await t.api("POST", "/api/my-foods", shake);
+      const renamed = await t.api("PATCH", `/api/my-foods/${made.body.food.id}`, { name: "Shake" });
+      expect(renamed.body.food.servings).toEqual([{ label: "1 bottle", ml: 340 }]);
+    });
+    it("blank later servings are dropped", async () => {
+      expect(await servingsOf({ servings: [{ label: "1 bar", grams: 40 }, { label: "" }] })).toEqual([{ label: "1 bar", grams: 40 }]);
+    });
   });
 
   it("same barcode twice for one user is 409, but two users may each have one", async () => {

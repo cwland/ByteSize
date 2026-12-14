@@ -648,8 +648,14 @@ export function parseJsonReply(text: string): unknown {
 
 // Reading a nutrition label from a photo (task "photo"): what it says, not a guess
 export const LABEL_SYSTEM = [
-  "You read Nutrition Facts labels from photos of food packages sold in the United States.",
+  "You read nutrition labels from photos of food packages: US Nutrition Facts labels and UK or EU nutrition tables.",
   "Copy the values exactly as printed on the label, for one serving as the label states it. Do not estimate or invent values.",
+  "A US label: use its per-serving column and its serving size.",
+  "A UK or EU label (columns per 100 g or 100 ml, often per portion too; energy in kJ and kcal; salt instead of sodium): " +
+    "use the per portion column with that portion as the serving when it lists the nutrients (not only energy), otherwise the per 100 g (or 100 ml) column with a \"100 g\" serving of {\"grams\": 100} (or \"100 ml\" of {\"ml\": 100}). " +
+    "Calories are the kcal value, never kJ. sodium_mg is salt in grams × 400 (salt ÷ 2.5, in mg). " +
+    "carbs_g is carbohydrate plus fibre (UK and EU carbohydrate leaves fibre out; this tracker counts carbs the US way, fibre included). " +
+    "\"of which sugars\" is sugar_g and \"of which saturates\" is saturated_fat_g.",
   `Nutrient keys: ${NUTRIENT_KEYS.join(", ")}. Units: calories in kcal, *_g in grams, *_mg in milligrams, water_ml in millilitres.`,
   "Leave out every key the label doesn't show. A label value of 0 is 0; a value that isn't on the label is left out, never 0.",
   "Values are plain numbers only (no units, no ranges, no strings). Answer with JSON only.",
@@ -667,7 +673,7 @@ export const PLATE_ASK =
   `A packaged product (a can, box, bag, bottle, jar or canister) that isn't served out is quantity 1: one serving of it, never the servings in the package or container. ` +
   `If there is no food in the photo, answer {"items": []}.`;
 export const LABEL_ASK =
-  `Read the nutrition facts label in the photo. If another photo shows the front of the package, use it for the name and brand.\n\n` +
+  `Read the nutrition label in the photo (a US Nutrition Facts label or a UK or EU nutrition table). If another photo shows the front of the package, use it for the name and brand.\n\n` +
   `Answer as JSON: {"name": string, "brand": string | null, "category": string, "servings": [{"label": string, "grams"?: number, "ml"?: number}], "nutrients": {<key>: number}}. ` +
-  `name is the product name when a photo shows it, otherwise a short plain name for what the label is for (e.g. "Wheat crackers"). servings[0] is the label's serving size (its household measure as the label, e.g. "2 crackers", with its grams or ml) and the nutrients are for it. ` +
+  `name is the product name when a photo shows it, otherwise a short plain name for what the label is for (e.g. "Wheat crackers"). servings[0] is the label's serving size (its household measure as the label, e.g. "2 crackers", with its grams or ml; a per-100 g column is {"label": "100 g", "grams": 100}) and the nutrients are for it. ` +
   `If there is no nutrition label in the photos, answer {"nutrients": {}}.`;

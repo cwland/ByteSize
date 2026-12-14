@@ -1085,19 +1085,18 @@ export const foodFields = z.object({
   name: z.string().trim().min(1, "Give the food a name").max(200),
   brand: z.string().trim().max(200).nullable().optional(),
   barcode: z.string().trim().max(40).nullable().optional(),
-  // A unit worked out on lookup ("1 prune") is never saved: it's worked out again next time
+  // A unit worked out on lookup ("1 prune") is never saved: it's worked out again next time. Only the name is
+  // required (2026-12-14): no servings, or a first serving with no name, saves as "1 serving" (its grams/ml kept);
+  // later servings with no name are dropped
   servings: z.preprocess(
-    (v) =>
-      Array.isArray(v)
-        ? v.filter(
-            (s) =>
-              !(
-                s &&
-                typeof s === "object" &&
-                (s as { derived?: unknown }).derived === true
-              ),
-          )
-        : v,
+    (v) => {
+      if (v !== undefined && !Array.isArray(v)) return v;
+      const blank = (s: unknown) => !(s && typeof s === "object" && typeof (s as { label?: unknown }).label === "string" && (s as { label: string }).label.trim());
+      const rows = (v ?? []).filter((s) => !(s && typeof s === "object" && (s as { derived?: unknown }).derived === true));
+      const [first, ...rest] = rows;
+      const head = first && typeof first === "object" ? (blank(first) ? { ...(first as object), label: "1 serving" } : first) : { label: "1 serving" };
+      return [head, ...rest.filter((s) => !blank(s))];
+    },
     z.array(serving).min(1, "Add at least one serving").max(20),
   ),
   nutrients: nutrientsSchema,

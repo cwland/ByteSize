@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../../api";
-import { NUTRIENT_KEYS, type FoodResult, type NutrientKey, type Nutrients, type Serving } from "../../types";
+import { NUTRIENT_KEYS, type FoodResult, type NutrientKey, type Nutrients, type PhotoDraft, type Serving } from "../../types";
 import { Field } from "../ui/Field";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
 import { field, label as labelClass, noAutofill, primaryButton, secondaryButton } from "../ui/styles";
@@ -49,6 +49,28 @@ export const draftOf = (f: Pick<FoodResult, "name" | "brand" | "barcode" | "serv
   ...(f.category ? { category: f.category } : {}),
 });
 
+// What a person has in the form so far (nutrients as typed, "" = blank)
+export type Typed = { name: string; brand: string; barcode: string; nutrients: Record<string, string> };
+
+// A label read over a half-filled New food: the label's values win, but what the label lacks is kept
+// (a typed name, brand, barcode, and nutrients the label doesn't show)
+export const mergeTyped = (label: FoodDraft, typed: Typed): FoodDraft => ({
+  ...label,
+  name: typed.name.trim() || label.name,
+  brand: typed.brand.trim() || label.brand,
+  barcode: typed.barcode.trim() || label.barcode,
+  nutrients: {
+    ...Object.fromEntries(Object.entries(typed.nutrients).filter(([, v]) => v !== "").map(([k, v]) => [k, Number(v)])),
+    ...label.nutrients,
+  },
+});
+
+// A label draft from a photo as the food form's draft: AI-estimated values, the photo to link on Save
+export const photoDraft = (d: PhotoDraft): FoodDraft => ({
+  ...draftOf(d),
+  photoId: d.photoId,
+});
+
 type ServingRow = { label: string; grams: string; ml: string };
 // An estimated volume (approx: 1 g ≈ 1 ml, worked out by the server) is not shown as a measured one,
 // so saving the food never turns the guess into a "real" ml
@@ -63,12 +85,14 @@ export default function FoodForm({
   fillRef,
   barcodeFill,
   onSaved,
+  onTyped,
 }: {
   mode: FoodFormMode;
   draft: FoodDraft;
   fillRef?: { kind: "cache" | "user_food"; id: number };
   barcodeFill?: string;
   onSaved: (f: FoodResult) => void;
+  onTyped?: (typed: Typed) => void; // New food: what's in the form so far (a label photo keeps what the label lacks)
 }) {
   const [name, setName] = useState(draft.name);
   const [brand, setBrand] = useState(draft.brand ?? "");
@@ -81,6 +105,9 @@ export default function FoodForm({
   const [ai, setAi] = useState(() => new Set(draft.aiFields));
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onTyped?.({ name, brand, barcode, nutrients: values });
+  }, [onTyped, name, brand, barcode, values]);
 
   const setNutrient = (k: string, v: string) => {
     setValues((s) => ({ ...s, [k]: v }));
@@ -108,7 +135,7 @@ export default function FoodForm({
     e.preventDefault();
     const rows = servings.filter((r, i) => i === 0 || r.label.trim());
     if (!name.trim()) return setMsg({ ok: false, text: "Give the food a name" });
-    if (!rows[0].label.trim()) return setMsg({ ok: false, text: "Name the serving size, like “1 cup”" });
+    // A blank serving size is saved as "1 serving" by the server (only the name is required, 2026-12-14)
     const nutrients: Nutrients = Object.fromEntries(NUTRIENT_KEYS.filter((k) => values[k] !== "").map((k) => [k, Number(values[k])]));
     const common = { name: name.trim(), brand: brand.trim() || null, servings: rows.map(fromRow), nutrients };
     setBusy(true);
