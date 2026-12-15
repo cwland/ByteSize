@@ -20,7 +20,8 @@ public final class MyFoodsModel {
             }
         }
 
-        /// The server has no "corrections" kind: My edits asks for foods and keeps the overrides.
+        /// The server has no "corrections" kind: My edits asks for foods and keeps your corrections (overrides) and
+        /// the foods you created (custom), CR-4 R4.2. Foods keeps the foods you created only.
         var serverKind: String {
             switch self {
             case .all, .favorites: "all"
@@ -33,7 +34,7 @@ public final class MyFoodsModel {
         func keeps(_ food: Food) -> Bool {
             switch self {
             case .foods: food.foodKind != "override"
-            case .edits: food.foodKind == "override"
+            case .edits: food.foodKind == "override" || food.foodKind == "custom"
             default: true
             }
         }
