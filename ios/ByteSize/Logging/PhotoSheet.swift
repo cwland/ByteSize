@@ -17,6 +17,8 @@ struct PhotoSheet: View {
     @State private var labelNote = ""
     @State private var labelReads = 0
     @Environment(\.palette) private var palette
+    /// Add ingredient (CR-3): a food goes to Choose an amount and into the recipe; a plate's foods are saved as yours.
+    @Environment(\.ingredientPicker) private var picking
 
     var body: some View {
         Form {
@@ -94,11 +96,15 @@ struct PhotoSheet: View {
         .estimateAmount($editing, model: model)
         // Pushed, not a sheet (R1): a sheet over this one could close both
         .navigationDestination(item: $portionFood) { food in
-            FoodPortionView(food: food, meal: model.meal, pushed: true, message: track.message, favorites: track,
-                            again: PortionSheet.Again(title: "Take another photo") { portionFood = nil }) { food, portion in
-                let ok = await track.log(food, portion: portion)
-                if ok { onLogged(food.name) }
-                return ok
+            if let picking {
+                PickAmountView(food: food) { picking.add($0) }
+            } else {
+                FoodPortionView(food: food, meal: model.meal, pushed: true, message: track.message, favorites: track,
+                                again: PortionSheet.Again(title: "Take another photo") { portionFood = nil }) { food, portion in
+                    let ok = await track.log(food, portion: portion)
+                    if ok { onLogged(food.name) }
+                    return ok
+                }
             }
         }
     }
@@ -118,6 +124,18 @@ struct PhotoSheet: View {
     }
 
     private func openPortion(_ food: Food) {
+        if let picking {
+            guard picking.canUse(food) else {
+                notHere = "\(food.name) can't go in a recipe"
+                return
+            }
+            if food.isQuickMeal {
+                Task { await picking.addMeal(food) }
+                return
+            }
+            portionFood = food
+            return
+        }
         guard food.isLoggable else {
             notHere = "\(food.name): log quick meals from My Foods"
             return

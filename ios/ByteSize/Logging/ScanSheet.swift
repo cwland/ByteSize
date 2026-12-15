@@ -19,6 +19,8 @@ struct ScanSheet: View {
     @State private var labelNote = ""
     @Environment(\.palette) private var palette
     @Environment(\.foodLists) private var lists
+    /// Add ingredient (CR-3): a scanned food goes to Choose an amount and into the recipe; nothing is logged.
+    @Environment(\.ingredientPicker) private var picking
 
     var body: some View {
         Group {
@@ -27,10 +29,18 @@ struct ScanSheet: View {
                     if let message = model.message {
                         Section { Text(message).foregroundStyle(palette.color("error")) }
                     }
-                    // Save & add, or Save only (2026-12-01); a retake is a new label photo
-                    LabelReview(draft: draft, addTitle: AddedNotice.buttonTitle(meal: track.meal), onAdd: { edited in
-                        if await model.saveAndAdd(edited, add: { await track.quickLog($0) }) { Haptics.added(meal: track.meal) }
-                    }, saveTitle: "Save only") { edited in await model.save(edited) }
+                    if picking != nil {
+                        // Add ingredient (CR-3): saved as the person's food, then its amount for the recipe
+                        LabelReview(draft: draft, saveTitle: "Save & choose amount") { edited in
+                            await model.save(edited)
+                            if case .saved(let food) = model.step { portionFood = food }
+                        }
+                    } else {
+                        // Save & add, or Save only (2026-12-01); a retake is a new label photo
+                        LabelReview(draft: draft, addTitle: AddedNotice.buttonTitle(meal: track.meal), onAdd: { edited in
+                            if await model.saveAndAdd(edited, add: { await track.quickLog($0) }) { Haptics.added(meal: track.meal) }
+                        }, saveTitle: "Save only") { edited in await model.save(edited) }
+                    }
                     // 2026-12-01: the AI read it wrong — the same label photo again, with a note
                     RetryNoteSection(note: $labelNote, title: "Read the label again", busy: false) {
                         await model.readLabelAgain(note: labelNote)
@@ -96,11 +106,15 @@ struct ScanSheet: View {
         }
         // Pushed, not a sheet (R1). Logged or Scan again: the camera for the next barcode (SPEC-16); Back: the list
         .navigationDestination(item: $portionFood) { food in
-            FoodPortionView(food: food, meal: track.meal, pushed: true, message: track.message, favorites: track,
-                            again: PortionSheet.Again(title: "Scan again") { portionFood = nil; model.restart() }) { food, portion in
-                let ok = await track.log(food, portion: portion)
-                if ok { model.logged(food.name) }
-                return ok
+            if let picking {
+                PickAmountView(food: food) { picking.add($0) }
+            } else {
+                FoodPortionView(food: food, meal: track.meal, pushed: true, message: track.message, favorites: track,
+                                again: PortionSheet.Again(title: "Scan again") { portionFood = nil; model.restart() }) { food, portion in
+                    let ok = await track.log(food, portion: portion)
+                    if ok { model.logged(food.name) }
+                    return ok
+                }
             }
         }
     }
@@ -240,9 +254,9 @@ struct ScanSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(!food.isLoggable)
+            .disabled(!canOpen(food))
             .accessibilityIdentifier(id)
-            if food.isLoggable {
+            if food.isLoggable && picking == nil {
                 QuickAddButton(name: food.name) {
                     guard await quick() else { return false }
                     Haptics.added(meal: track.meal)
@@ -259,8 +273,15 @@ struct ScanSheet: View {
         return ok
     }
 
+    /// Can be opened: logged, or (Add ingredient) put in the recipe.
+    private func canOpen(_ food: Food) -> Bool { picking.map { $0.canUse(food) } ?? food.isLoggable }
+
     private func openPortion(_ food: Food) {
-        guard food.isLoggable else { return }
+        guard canOpen(food) else { return }
+        if let picking, food.isQuickMeal {
+            Task { await picking.addMeal(food) }
+            return
+        }
         portionFood = food
     }
 }

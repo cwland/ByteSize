@@ -44,6 +44,7 @@ struct MainTabView: View {
         .environment(\.dateLook, DateLook(format: today.days.dateFormat, today: today.days.today))
         .environment(\.amountEntry, profile.amountEntry) // Wheels or Type it, on every amount (Profile)
         .environment(\.foodLists, profile.foodLists) // Scan Food and Describe Food (Profile)
+        .environment(\.trackTools, TrackTools(units: today.units, sources: today.sources)) // Add ingredient's Track Food (CR-3)
         .task(id: ObjectIdentifier(today)) { // again when the account changes (units saved in Profile)
             await today.load()
             await today.syncHealth()

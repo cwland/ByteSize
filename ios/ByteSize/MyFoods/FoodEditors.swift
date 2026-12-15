@@ -203,7 +203,8 @@ private enum ItemsRoute: Hashable {
 /// The website's RecipeEditor.
 struct RecipeEditorView: View {
     @State var model: RecipeEditorModel
-    let picker: (@escaping (Food) -> Bool) -> FoodPickerModel
+    /// Add ingredient's tools (CR-3): what the editor allows, and where picked items go.
+    let ingredients: (@escaping (Food) -> Bool, @escaping ([EditItem]) -> Void) -> IngredientPicker
     let onSaved: () -> Void
     @State private var route: ItemsRoute?
     @Environment(\.dismiss) private var dismiss
@@ -248,7 +249,8 @@ struct RecipeEditorView: View {
             case .amount(let i) where model.items.indices.contains(i):
                 EditItemAmountView(item: model.items[i]) { s, u, q in model.setPortion(at: i, servingIndex: s, unit: u, quantity: q) }
             case .amount: EmptyView()
-            case .pick: ItemPickerView(title: "Add ingredient", model: picker(model.allows)) { model.add($0); route = nil }
+            case .pick:
+                AddIngredientView(title: "Add ingredient", make: { ingredients(model.allows) { items in items.forEach(model.add); route = nil } }) { route = nil }
             }
         }
         .toolbar {
@@ -271,7 +273,8 @@ struct RecipeEditorView: View {
 /// The website's QuickMealEditor.
 struct QuickMealEditorView: View {
     @State var model: QuickMealEditorModel
-    let picker: (@escaping (Food) -> Bool) -> FoodPickerModel
+    /// Add food's tools (CR-3): what the editor allows, and where picked items go.
+    let ingredients: (@escaping (Food) -> Bool, @escaping ([EditItem]) -> Void) -> IngredientPicker
     let onSaved: () -> Void
     @State private var route: ItemsRoute?
     @Environment(\.dismiss) private var dismiss
@@ -297,7 +300,8 @@ struct QuickMealEditorView: View {
             case .amount(let i) where model.items.indices.contains(i):
                 EditItemAmountView(item: model.items[i]) { s, u, q in model.setPortion(at: i, servingIndex: s, unit: u, quantity: q) }
             case .amount: EmptyView()
-            case .pick: ItemPickerView(title: "Add food", model: picker(model.allows)) { model.add($0); route = nil }
+            case .pick:
+                AddIngredientView(title: "Add food", make: { ingredients(model.allows) { items in items.forEach(model.add); route = nil } }) { route = nil }
             }
         }
         .toolbar {
@@ -404,8 +408,8 @@ struct ItemPickerView: View {
     }
 }
 
-/// The amount for a picked food; Add puts it in the editor.
-private struct PickAmountView: View {
+/// The amount for a picked food (Choose an amount); Add puts it in the editor.
+struct PickAmountView: View {
     let food: Food
     let onAdd: (EditItem) -> Void
     @State private var portion: PortionModel

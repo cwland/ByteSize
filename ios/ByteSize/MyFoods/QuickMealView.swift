@@ -180,7 +180,7 @@ private struct QuickItemView: View {
             case .food(let food):
                 FoodEditorView(model: model.foodEditor(food), onSaved: {}, onSavedFood: { saved in finish(saved) })
             case .recipe(let id):
-                RecipeEditorView(model: model.recipeEditor(id: id), picker: model.picker) { finish(nil) }
+                RecipeEditorView(model: model.recipeEditor(id: id), ingredients: model.ingredientPicker) { finish(nil) }
             }
         }
     }

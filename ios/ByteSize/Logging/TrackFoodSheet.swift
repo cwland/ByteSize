@@ -24,6 +24,8 @@ struct TrackFoodSheet: View {
     /// keyboard comes up for the next one (SPEC-16). Backing out without logging leaves it down (TF2 review).
     @State private var justLogged = false
     @Environment(\.palette) private var palette
+    /// Add ingredient (CR-3): the same screen, without the meal bar.
+    @Environment(\.ingredientPicker) private var picking
 
     var body: some View {
         List {
@@ -50,7 +52,7 @@ struct TrackFoodSheet: View {
         // Search and tools stay put at the top (as the mockup), snug under the title; results scroll beneath
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 8) {
-                MealPills(meal: $model.meal)
+                if picking == nil { MealPills(meal: $model.meal) }
                 searchField
                 hubButtons
             }
@@ -81,7 +83,8 @@ struct TrackFoodSheet: View {
                 searchFocused = false // back without logging: the keyboard stays down (TF2)
             }
         }
-        .navigationDestination(item: $hub) { action in hubScreen(action) }
+        // Handed on by hand: a pushed screen doesn't inherit Add ingredient's picker from here (CR-3)
+        .navigationDestination(item: $hub) { action in hubScreen(action).environment(\.ingredientPicker, picking) }
         // One meal for the whole hub: Photo and Describe use Track Food's, and a change there comes back
         .onChange(of: hub) { _, now in
             if now != nil { searchFocused = false } // leaving: SwiftUI would hand the focus back on return (TF2)

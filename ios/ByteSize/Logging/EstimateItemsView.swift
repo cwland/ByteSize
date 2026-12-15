@@ -14,11 +14,13 @@ struct EstimateItemsView: View {
     /// After logging: how many foods were logged ("2 foods"), the one food's name, or the meal's.
     let onLogged: (String) -> Void
     @Environment(\.palette) private var palette
+    /// Add ingredient (CR-3): the checked foods are saved as yours and go into the recipe at these amounts.
+    @Environment(\.ingredientPicker) private var picking
 
-    private var isMeal: Bool { model.showsSwitch && model.mode == .meal }
+    private var isMeal: Bool { picking == nil && model.showsSwitch && model.mode == .meal }
 
     var body: some View {
-        if model.showsSwitch {
+        if model.showsSwitch && picking == nil {
             Section {
                 Picker("Log as", selection: $model.mode) {
                     Text("One meal").tag(EstimateModel.LogMode.meal)
@@ -105,22 +107,34 @@ struct EstimateItemsView: View {
                 Spacer()
                 Text("≈ \(model.totalCalories) cal").monospacedDigit()
             }
-            Button {
-                Haptics.pressed()
-                Task {
-                    let meal = isMeal ? model.mealName.trimmingCharacters(in: .whitespacesAndNewlines) : nil
-                    let names = model.items.indices.filter { model.selected[$0] }.map { model.items[$0].food.name }
-                    let addedTo = model.meal
-                    if await model.logSelected() {
-                        Haptics.added(meal: addedTo, count: isMeal ? 1 : names.count)
-                        onLogged(meal ?? (names.count == 1 ? names[0] : "\(names.count) foods"))
-                    }
+            if let picking {
+                Button {
+                    Haptics.pressed()
+                    Task { await picking.addEstimates() }
+                } label: {
+                    let n = model.selected.filter { $0 }.count
+                    AddButtonLabel(title: n == 1 ? "Add 1 food" : "Add \(n) foods", busy: picking.busy)
                 }
-            } label: {
-                AddButtonLabel(title: AddedNotice.buttonTitle(meal: model.meal, count: isMeal ? 1 : model.selected.filter { $0 }.count), busy: model.busy)
+                .disabled(model.selected.filter { $0 }.isEmpty || picking.busy)
+                .accessibilityIdentifier("addEstimates")
+            } else {
+                Button {
+                    Haptics.pressed()
+                    Task {
+                        let meal = isMeal ? model.mealName.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+                        let names = model.items.indices.filter { model.selected[$0] }.map { model.items[$0].food.name }
+                        let addedTo = model.meal
+                        if await model.logSelected() {
+                            Haptics.added(meal: addedTo, count: isMeal ? 1 : names.count)
+                            onLogged(meal ?? (names.count == 1 ? names[0] : "\(names.count) foods"))
+                        }
+                    }
+                } label: {
+                    AddButtonLabel(title: AddedNotice.buttonTitle(meal: model.meal, count: isMeal ? 1 : model.selected.filter { $0 }.count), busy: model.busy)
+                }
+                .disabled(!model.canLog)
+                .accessibilityIdentifier("logSelected")
             }
-            .disabled(!model.canLog)
-            .accessibilityIdentifier("logSelected")
         }
     }
 }
