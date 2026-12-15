@@ -15,6 +15,17 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.27.0",
+    date: "2026-12-15",
+    title: "Recipes and My Foods in Add food; Add ingredient like Add food",
+    added: [
+      "Add food has Recipes and My Foods tabs (after Recents, Favorites and Quick meals), in a row of chips you can scroll. Recipes lists your saved recipes; My Foods the foods you made.",
+      "Add ingredient (recipes) and Add food (quick meals) now work like Add food: search or type a barcode, Photo, Describe it, and the same tabs. Pick a food, choose its amount, and it goes into the recipe. A quick meal puts in its foods; foods from Describe it are saved to My Foods first.",
+      "My Foods › My edits lists your corrections of database foods and the foods you made, as on the iPhone.",
+    ],
+    changed: ["My Foods › Foods lists only the foods you made; your corrections are under My edits."],
+  },
+  {
     version: "0.26.0",
     date: "2026-12-14",
     title: "New food from a label photo",

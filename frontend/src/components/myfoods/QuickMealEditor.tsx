@@ -5,7 +5,8 @@ import type { Item, MyFood } from "../../types";
 import { Field } from "../ui/Field";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
 import { primaryButton } from "../ui/styles";
-import { EditorHeader, FoodPicker, ItemList, Totals, addButton, itemBody, itemFromFood, itemFromView, sumNutrients, useItems } from "./items";
+import { EditorHeader, ItemList, Totals, addButton, itemBody, itemFromView, sumNutrients, useItems } from "./items";
+import AddIngredientSheet from "./AddIngredientSheet";
 
 // A quick meal can hold recipes and foods, but not another quick meal
 const allowed = (f: { foodKind: string }) => f.foodKind !== "quick_meal";
@@ -76,7 +77,7 @@ export default function QuickMealEditor({ id, onDone, onBack }: { id?: number; o
           </button>
         </form>
       )}
-      {picking && <FoodPicker title="Add food" allowed={allowed} onAdd={(f, p) => add(itemFromFood(f, p))} onClose={() => setPicking(false)} />}
+      {picking && <AddIngredientSheet title="Add food" allowed={allowed} onAdd={(items) => items.forEach(add)} onClose={() => setPicking(false)} />}
     </div>
   );
 }

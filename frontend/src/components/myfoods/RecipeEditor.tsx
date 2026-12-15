@@ -5,7 +5,8 @@ import type { MyFood } from "../../types";
 import { Field } from "../ui/Field";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
 import { field, label as labelClass, noAutofill, primaryButton, secondaryButton } from "../ui/styles";
-import { EditorHeader, FoodPicker, type EditItem, ItemList, Totals, addButton, divideNutrients, itemBody, itemFromFood, itemFromView, sumNutrients, useItems } from "./items";
+import { EditorHeader, type EditItem, ItemList, Totals, addButton, divideNutrients, itemBody, itemFromView, sumNutrients, useItems } from "./items";
+import AddIngredientSheet from "./AddIngredientSheet";
 
 // Everything the person can change, to tell whether the form differs from what was loaded
 const formKey = (name: string, servings: string, weight: string, notes: string, items: EditItem[]) => JSON.stringify([name, servings, weight, notes, items.map(itemBody)]);
@@ -141,11 +142,11 @@ export default function RecipeEditor({ id, onDone, onBack }: { id?: number; onDo
         </form>
       )}
       {picking && (
-        <FoodPicker
+        <AddIngredientSheet
           title="Add ingredient"
           // a recipe can't hold a quick meal, or itself
           allowed={(f) => f.foodKind !== "quick_meal" && !(f.kind === "user_food" && f.id === id)}
-          onAdd={(f, p) => add(itemFromFood(f, p))}
+          onAdd={(items) => items.forEach(add)}
           onClose={() => setPicking(false)}
         />
       )}

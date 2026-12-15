@@ -39,13 +39,13 @@ describe("Quick meal editor", () => {
     expect(total("Calories")).toHaveTextContent("325");
     expect(total("Protein")).toHaveTextContent("21.3 g");
 
-    // A quick meal can't hold another quick meal; a recipe is fine
+    // A quick meal is offered (its foods go in, CR-3); so is a recipe
     await user.click(screen.getByRole("button", { name: "Add food" }));
     const sheet = screen.getByRole("dialog", { name: "Add food" });
     const box = within(sheet).getByRole("searchbox", { name: "Search foods" });
     await user.type(box, "usual");
-    expect(await within(sheet).findByText(/No foods found/)).toBeInTheDocument();
-    expect(within(sheet).queryByRole("button", { name: /^Usual breakfast/ })).toBeNull();
+    // CR-3: a quick meal is offered, but it puts in its foods, never itself
+    expect(await within(sheet).findByRole("button", { name: /^Usual breakfast/ })).toBeInTheDocument();
     await user.clear(box);
     await user.type(box, "chili");
     expect(await within(sheet).findByRole("button", { name: /^Chili.*Recipe/ })).toBeInTheDocument();

@@ -62,13 +62,13 @@ describe("Recipe editor", () => {
     await user.type(servings, "6");
     expect(total("Calories")).toHaveTextContent("208");
 
-    // The quick meal isn't offered as an ingredient; the recipe is
+    // A quick meal is offered (its foods go in, CR-3); so is a recipe
     await user.click(screen.getByRole("button", { name: "Add ingredient" }));
     const sheet = screen.getByRole("dialog", { name: "Add ingredient" });
     const box = within(sheet).getByRole("searchbox", { name: "Search foods" });
     await user.type(box, "usual");
-    expect(await within(sheet).findByText(/No foods found/)).toBeInTheDocument();
-    expect(within(sheet).queryByRole("button", { name: /^Usual breakfast/ })).toBeNull();
+    // CR-3: a quick meal is offered, but it puts in its foods, never itself
+    expect(await within(sheet).findByRole("button", { name: /^Usual breakfast/ })).toBeInTheDocument();
     await user.clear(box);
     await user.type(box, "chili");
     expect(await within(sheet).findByRole("button", { name: /^Chili.*Recipe/ })).toBeInTheDocument();

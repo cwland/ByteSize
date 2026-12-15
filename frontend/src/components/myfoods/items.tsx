@@ -1,23 +1,18 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
-import { api } from "../../api";
 import { formatAmount } from "../../amounts";
 import { amountFactor } from "../../nutrition";
-import { useSession } from "../../session";
-import { NUTRIENT_KEYS, type FoodRef, type FoodResult, type Item, type ItemView, type Nutrients, type Portion, type SearchResult } from "../../types";
+import { NUTRIENT_KEYS, type FoodRef, type FoodResult, type Item, type ItemView, type Nutrients, type Portion } from "../../types";
 import { fmt } from "../../units";
 import AmountPicker from "../log/AmountPicker";
-import FoodDetail, { nutrientsFor, startingPortion } from "../log/FoodDetail";
+import { nutrientsFor } from "../log/FoodDetail";
 import FoodPic from "../log/FoodPic";
-import FoodRow, { Tag, tagOf } from "../log/FoodRow";
+import { Tag, tagOf } from "../log/FoodRow";
 import Pills from "../log/Pills";
-import { Notice, errorMsg, type Msg } from "../ui/Notice";
-import { Sheet } from "../ui/Sheet";
-import { field, noAutofill } from "../ui/styles";
 import { IconButton } from "../ui/IconButton";
 
 // The pieces the recipe and quick meal editors share (and Add Food's "Track meal"): an editable list of
-// foods with amounts, live totals, and a food search to add one.
+// foods with amounts and live totals (Add ingredient is Add food itself, CR-3).
 
 export type EditItem = Omit<ItemView, "nutrients" | keyof Portion> & { key: number; portion: Portion };
 
@@ -29,7 +24,7 @@ export const itemFromView = ({ nutrients: _saved, servingIndex, unit, quantity, 
 });
 export const itemFromFood = (f: FoodResult, portion: Portion): EditItem => ({
   key: nextKey++,
-  food: { kind: f.kind as FoodRef["kind"], id: f.id }, // FoodPicker never offers a RecipeHub recipe
+  food: { kind: f.kind as FoodRef["kind"], id: f.id }, // Add ingredient never offers a RecipeHub recipe
   foodKind: f.foodKind,
   name: f.name,
   brand: f.brand,
@@ -153,98 +148,6 @@ export function useItems(initial: EditItem[] = []) {
     change: (key: number, portion: Portion) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, portion } : x))),
     remove: (key: number) => setItems((xs) => xs.filter((x) => x.key !== key)),
   };
-}
-
-// A food search to add one item: tap a food to choose its amount, or + to add it at its usual amount.
-// `allowed` drops foods that can't go in (a quick meal can't hold a quick meal; nor can a recipe).
-export function FoodPicker({ title, allowed, onAdd, onClose }: { title: string; allowed: (f: FoodResult) => boolean; onAdd: (f: FoodResult, p: Portion) => void; onClose: () => void }) {
-  const units = useSession().user?.units ?? "imperial";
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<SearchResult | null>(null);
-  const [picked, setPicked] = useState<FoodResult | null>(null);
-  const [msg, setMsg] = useState<Msg>(null);
-
-  useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) return setFound(null);
-    let live = true;
-    const t = setTimeout(async () => {
-      try {
-        const out = await api<SearchResult>("GET", `/api/foods/search?q=${encodeURIComponent(q)}`);
-        if (live) {
-          setFound(out);
-          setMsg(null);
-        }
-      } catch (e) {
-        if (live) setMsg(errorMsg(e));
-      }
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [query]);
-
-  if (picked) {
-    return (
-      <Sheet tall label={title} heading="Choose an amount" onClose={onClose} onBack={() => setPicked(null)}>
-        <FoodDetail
-          food={picked}
-          initial={startingPortion(picked, units)}
-          submitLabel="Add"
-          onSubmit={async (p) => {
-            onAdd(picked, p);
-            onClose();
-          }}
-        />
-      </Sheet>
-    );
-  }
-
-  const groups = (found?.groups ?? []).map((g) => ({ ...g, foods: g.foods.filter((f) => f.kind !== "culury" && allowed(f)) })).filter((g) => g.foods.length);
-  return (
-    <Sheet
-      tall
-      label={title}
-      onClose={onClose}
-      bodyLabel="Foods"
-      top={
-        <>
-          <input {...noAutofill} type="search" aria-label="Search foods" autoFocus placeholder="Search foods" value={query} onChange={(e) => setQuery(e.target.value)} className={`${field} mt-0 rounded-full`} />
-          <Notice msg={msg} />
-        </>
-      }
-    >
-      {!found && <p className="mt-4 px-2 text-subtle">Search for a food to add.</p>}
-      {found &&
-        groups.map((g) => (
-          <section key={g.source} className="mt-3">
-            <h3 className="px-1 text-xs font-bold tracking-wide text-muted uppercase">{g.label}</h3>
-            <ul className="mt-2 flex flex-col gap-2">
-              {g.foods.map((f) => {
-                const p = startingPortion(f, units);
-                return (
-                  <FoodRow
-                    key={`${f.kind}${f.id}`}
-                    name={f.name}
-                    icon={f.icon}
-                    imageUrl={f.imageUrl}
-                    brand={f.brand}
-                    restaurant={f.restaurant}
-                    tag={tagOf(f.foodKind)}
-                    amount={formatAmount(f.servings, p.servingIndex, p.unit, p.quantity, p.fraction)}
-                    nutrients={nutrientsFor(f, p)}
-                    onOpen={() => setPicked(f)}
-                    onQuickAdd={async () => onAdd(f, p)}
-                  />
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-      {found && groups.length === 0 && <p className="mt-4 px-2 text-subtle">No foods found. Try other words.</p>}
-    </Sheet>
-  );
 }
 
 // A page inside My Foods: "‹ My Foods" and the page's title

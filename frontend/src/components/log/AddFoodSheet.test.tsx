@@ -1060,13 +1060,14 @@ describe("Add food: recipes, quick meals and My Foods", () => {
     expect(within(sheet).getByRole("button", { name: "Adding…" })).toBeDisabled();
   });
 
-  it("has no My Foods button (the page is reached from the side rail and Log header)", async () => {
+  it("has no My Foods page button (the page is reached from the side rail and Log header); My Foods is a tab", async () => {
     open();
     const user = userEvent.setup();
     const sheet = await openSnacks(user);
     await within(sheet).findByRole("button", { name: /Describe it/ });
-    expect(
-      within(sheet).queryByRole("button", { name: "My Foods" }),
-    ).toBeNull();
+    // the one "My Foods" button is the tab of the foods you made (CR-2)
+    expect(within(sheet).getAllByRole("button", { name: "My Foods" })).toEqual([
+      within(within(sheet).getByRole("group", { name: "Show" })).getByRole("button", { name: "My Foods" }),
+    ]);
   });
 });

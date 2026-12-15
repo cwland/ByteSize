@@ -63,13 +63,16 @@ export default function DescribeResult({
   day,
   meal,
   onLogged,
+  onSaveAsFoods,
 }: {
   result: ItemsEstimate;
   day: string;
   meal: Meal;
   onLogged: (what: string) => void;
+  // Add ingredient (CR-3): the checked foods go into the recipe (saved as yours first) instead of the day
+  onSaveAsFoods?: (lines: EstimateItem[]) => Promise<void>;
 }) {
-  const switchable = result.mealName !== null;
+  const switchable = result.mealName !== null && !onSaveAsFoods;
   const [mode, setMode] = useState<Mode>(switchable ? "meal" : "items");
   const [name, setName] = useState(result.mealName ?? "");
   const [save, setSave] = useState(false);
@@ -92,7 +95,9 @@ export default function DescribeResult({
     counted.length > 0 &&
     counted.every(valid) &&
     (mode === "items" || !!name.trim());
-  const logLabel = mode === "meal" ? addLabel(meal) : addLabel(meal, counted.length);
+  const logLabel = onSaveAsFoods
+    ? `Add ${counted.length} food${counted.length === 1 ? "" : "s"}`
+    : mode === "meal" ? addLabel(meal) : addLabel(meal, counted.length);
 
   const addFood = async () => {
     setMsg(null);
@@ -108,6 +113,15 @@ export default function DescribeResult({
   const log = async () => {
     setBusy(true);
     setMsg(null);
+    if (onSaveAsFoods) {
+      try {
+        await onSaveAsFoods(counted.map((l) => ({ food: l.food, servingIndex: l.servingIndex, quantity: qty(l) })));
+      } catch (e) {
+        setMsg(errorMsg(e));
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const items = counted.map((l) => ({
         name: l.food.name,

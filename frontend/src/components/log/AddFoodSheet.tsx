@@ -25,6 +25,7 @@ import type {
   Item,
   LogEntry,
   Meal,
+  MyFood,
   Nutrients,
   PhotoDraft,
   PhotoMode,
@@ -49,9 +50,11 @@ import Pills from "./Pills";
 import {
   NothingFrom,
   SourcePills,
+  pillClass,
   useSourceChoice,
   viewOf,
 } from "./SourcePills";
+import { itemFromFood, itemFromView, type EditItem } from "../myfoods/items";
 import MealPlanView from "./MealPlanView";
 import CuluryTrack from "./CuluryTrack";
 import { addLabel, notifyAdded, retractAdded } from "../../added";
@@ -68,6 +71,7 @@ import {
   useEstimate,
   worthAsking,
   type Estimate,
+  type EstimateItem,
   type ItemsEstimate,
 } from "./useEstimate";
 import DescribeResult from "./DescribeResult";
@@ -181,13 +185,32 @@ function SameAsYesterday({
   );
 }
 
-// What shows before a search: Recents (Same as yesterday, Recently tracked), Favorites or Quick meals
-type Tab = "recents" | "favorites" | "meals";
+// What shows before a search: Recents (Same as yesterday, Recently tracked), Favorites, Quick meals, and (CR-2,
+// 2026-12-15, as on the iPhone) Recipes and My Foods: the foods you made, not corrections
+type Tab = "recents" | "favorites" | "meals" | "recipes" | "mine";
 const TABS: { value: Tab; label: string }[] = [
   { value: "recents", label: "Recents" },
   { value: "favorites", label: "Favorites" },
   { value: "meals", label: "Quick meals" },
+  { value: "recipes", label: "Recipes" },
+  { value: "mine", label: "My Foods" },
 ];
+// Each list tab's own list from My Foods, asked for when it opens
+const TAB_KIND: Partial<Record<Tab, string>> = { meals: "meals", recipes: "recipes", mine: "foods" };
+const TAB_EMPTY: Partial<Record<Tab, string>> = {
+  meals: "No quick meals yet. Make one in My Foods.",
+  recipes: "No recipes yet. Make one in My Foods.",
+  mine: "No foods yet. Make one in My Foods.",
+};
+
+// Add ingredient (CR-3, 2026-12-15): Add food for a recipe or quick meal being edited. What's picked goes in after
+// Choose an amount instead of being logged: no meal, no + or Add all; a quick meal puts in its foods; Describe's
+// foods are saved as yours first (an ingredient must be a food).
+export type Ingredient = {
+  title: string;
+  allowed: (f: FoodResult) => boolean; // the editor's rule (no quick meal, not the recipe itself)
+  onAdd: (items: EditItem[]) => void;
+};
 
 function FoodSection({
   id,
@@ -378,12 +401,14 @@ export default function AddFoodSheet({
   photo,
   onClose,
   bank = null,
+  ingredient,
 }: {
   day: string;
   meal: Meal;
   photo?: File;
   onClose: () => void;
   bank?: number | null;
+  ingredient?: Ingredient;
 }) {
   const { user } = useSession();
   const units = user?.units ?? "imperial";
@@ -402,7 +427,8 @@ export default function AddFoodSheet({
   // The foods behind yesterday's entries, so a row can be opened or starred
   const [yesterdayFoods, setYesterdayFoods] = useState<RecentFood[]>([]);
   const [tab, setTab] = useState<Tab>("recents");
-  const [meals, setMeals] = useState<FoodResult[] | null>(null); // quick meals, asked for when their tab opens
+  // quick meals, recipes, the foods you made: each asked for when its tab opens
+  const [lists, setLists] = useState<Partial<Record<Tab, FoodResult[]>>>({});
   const [describe, setDescribe] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
   const favorites = useFavorites((e) => setMsg(errorMsg(e)));
@@ -464,10 +490,11 @@ export default function AddFoodSheet({
   }, [day, meal]);
 
   useEffect(() => {
-    if (tab !== "meals") return;
+    const kind = TAB_KIND[tab];
+    if (!kind) return;
     let live = true;
-    api<{ foods: FoodResult[] }>("GET", "/api/my-foods?kind=meals&sort=az").then(
-      (r) => live && setMeals(r.foods),
+    api<{ foods: FoodResult[] }>("GET", `/api/my-foods?kind=${kind}&sort=az`).then(
+      (r) => live && setLists((l) => ({ ...l, [tab]: tab === "mine" ? r.foods.filter((f) => f.foodKind === "custom") : r.foods })),
       (e) => live && setMsg(errorMsg(e)),
     );
     return () => void (live = false);
@@ -563,11 +590,54 @@ export default function AddFoodSheet({
       setOpening(null);
     }
   };
+  // Add ingredient: a database food or one of yours the editor allows, or a quick meal (its foods go in)
+  const canUse = (f: FoodResult) =>
+    !ingredient || ((f.kind === "cache" || f.kind === "user_food") && (f.foodKind === "quick_meal" || ingredient.allowed(f)));
+  const putIn = (items: EditItem[]) => {
+    ingredient!.onAdd(items);
+    onClose();
+  };
+  // A quick meal into a recipe: its foods, at the amounts saved in it (a food that's gone is left out)
+  const addMealFoods = async (food: FoodResult) => {
+    try {
+      const { food: meal } = await api<{ food: MyFood }>("GET", `/api/my-foods/${food.id}`);
+      const items = (meal.items ?? []).filter((i) => i.available && i.foodKind !== "quick_meal").map(itemFromView);
+      if (!items.length) return setMsg({ ok: false, text: `${food.name} has no foods that can go in` });
+      putIn(items);
+    } catch (e) {
+      setMsg(errorMsg(e));
+    }
+  };
+  // Describe's checked foods into a recipe: each saved as yours (its numbers marked the AI's), then in at its amount.
+  // A failure keeps what was already saved and says why.
+  const addDescribed = async (lines: EstimateItem[]) => {
+    const items: EditItem[] = [];
+    try {
+      for (const l of lines) {
+        const { food } = await api<{ food: FoodResult }>("POST", "/api/my-foods", {
+          name: l.food.name,
+          brand: l.food.brand,
+          barcode: null,
+          servings: l.food.servings,
+          nutrients: l.food.nutrients,
+          aiFields: Object.keys(l.food.nutrients),
+          ...(l.food.category ? { category: l.food.category } : {}),
+        });
+        items.push(itemFromFood(food, { servingIndex: l.servingIndex, unit: "serving", quantity: l.quantity, fraction: 1 }));
+      }
+    } catch (e) {
+      if (items.length) ingredient!.onAdd(items);
+      throw e;
+    }
+    putIn(items);
+  };
   const pick = (
     food: FoodResult,
     initial = startPortion(food),
     from?: "restaurants",
   ) => {
+    if (ingredient && !canUse(food)) return setMsg({ ok: false, text: `${food.name} can't go in a recipe` });
+    if (ingredient && food.foodKind === "quick_meal") return void addMealFoods(food);
     if (food.kind === "culury")
       return void openRow(food).catch((e) => setMsg(errorMsg(e)));
     // A FatSecret search summary: the whole food (fiber, the serving's weight…) is fetched once before it opens
@@ -716,7 +786,7 @@ export default function AddFoodSheet({
         : fd;
     });
 
-  const label = `Add food to ${MEAL_NAMES[meal]}`;
+  const label = ingredient ? ingredient.title : `Add food to ${MEAL_NAMES[meal]}`;
   // Back from Describe it while an estimate runs cancels it, as Cancel does (nothing opens when it would have come)
   const back = () => {
     estimating.cancel();
@@ -728,6 +798,18 @@ export default function AddFoodSheet({
     );
   };
 
+  if (view.k === "detail" && ingredient) {
+    return (
+      <Sheet tall label={label} heading="Choose an amount" onClose={onClose} onBack={back}>
+        <FoodDetail
+          food={view.food}
+          initial={view.initial}
+          submitLabel="Add"
+          onSubmit={async (p) => putIn([itemFromFood(view.food, p)])}
+        />
+      </Sheet>
+    );
+  }
   if (view.k === "detail") {
     return (
       <Sheet
@@ -934,6 +1016,7 @@ export default function AddFoodSheet({
           result={view.result}
           day={day}
           meal={meal}
+          onSaveAsFoods={ingredient && addDescribed}
           onLogged={(what) => {
             setMsg({ ok: true, text: `Logged ${what}` });
             setView({ k: "search" });
@@ -1047,7 +1130,7 @@ export default function AddFoodSheet({
     p: Portion,
     saved?: RecentFood,
     chosen?: () => void,
-  ) => (
+  ) => !canUse(f) ? null : (
     <FoodRow
       key={`${f.kind}${f.id}`}
       name={f.name}
@@ -1065,7 +1148,7 @@ export default function AddFoodSheet({
           ? void openRow(f, saved).catch((e) => setMsg(errorMsg(e)))
           : pick(f, p);
       }}
-      onQuickAdd={(started) => {
+      onQuickAdd={ingredient ? undefined : (started) => {
         chosen?.();
         return culuryRow(f) && !Object.keys(f.nutrients).length
           ? openRow(f, saved)
@@ -1083,6 +1166,7 @@ export default function AddFoodSheet({
         `${f.kind}:${f.id}` === e.sourceRef ||
         (f.baseCacheId && `cache:${f.baseCacheId}` === e.sourceRef),
     );
+    if (ingredient && (!food || !canUse(food))) return null;
     return (
       <FoodRow
         key={e.id}
@@ -1107,7 +1191,7 @@ export default function AddFoodSheet({
               ? void openRow(food, food).catch((err) => setMsg(errorMsg(err)))
               : pick(food, food.last))
         }
-        onQuickAdd={(started) => copyYesterday([e], started)}
+        onQuickAdd={ingredient ? undefined : (started) => copyYesterday([e], started)}
         favorite={food && starOf(food)}
       />
     );
@@ -1117,7 +1201,7 @@ export default function AddFoodSheet({
     <Sheet
       tall
       label={label}
-      heading={<MealTitle meal={meal} day={day} onPick={setMeal} />}
+      heading={ingredient ? ingredient.title : <MealTitle meal={meal} day={day} onPick={setMeal} />}
       onClose={onClose}
       bodyLabel="Foods"
       top={
@@ -1199,7 +1283,7 @@ export default function AddFoodSheet({
             >
               <Plus className="size-4" /> Create food
             </button>
-            {culury && (
+            {culury && !ingredient && (
               <button
                 type="button"
                 onClick={() => setView({ k: "plan" })}
@@ -1208,7 +1292,7 @@ export default function AddFoodSheet({
                 <CalendarDays className="size-4" /> Meal plan
               </button>
             )}
-            {!!restaurants?.sources.length && (
+            {!!restaurants?.sources.length && !ingredient && (
               <button
                 type="button"
                 onClick={() => setView({ k: "restaurants" })}
@@ -1218,7 +1302,7 @@ export default function AddFoodSheet({
               </button>
             )}
           </div>
-          {restaurants?.sources.length === 0 && (
+          {restaurants?.sources.length === 0 && !ingredient && (
             <p className="mt-2 px-1 text-xs text-muted">
               {restaurants.turnedOff
                 ? user?.isAdmin
@@ -1235,10 +1319,11 @@ export default function AddFoodSheet({
     >
       {!found && (
         <>
+          {/* Chips that scroll sideways, as My Foods' filters (CR-2) */}
           <div
             role="group"
             aria-label="Show"
-            className="mt-3 flex border-b border-line"
+            className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1"
           >
             {TABS.map((t) => (
               <button
@@ -1246,13 +1331,18 @@ export default function AddFoodSheet({
                 type="button"
                 aria-pressed={tab === t.value}
                 onClick={() => setTab(t.value)}
-                className={`-mb-px min-h-11 flex-1 border-b-2 px-2 text-sm font-semibold ${tab === t.value ? "border-brand text-ink" : "border-transparent text-subtle hover:text-ink"}`}
+                className={`${pillClass(tab === t.value)} h-9 shrink-0 px-3.5 text-sm`}
               >
                 {t.label}
               </button>
             ))}
           </div>
-          {tab === "recents" && sameMeal.length > 0 && (
+          {tab === "recents" && sameMeal.length > 0 && ingredient && (
+            <FoodSection id="same-as-yesterday" title="Same as yesterday?">
+              {sameMeal.map(yesterdayRow)}
+            </FoodSection>
+          )}
+          {tab === "recents" && sameMeal.length > 0 && !ingredient && (
             <SameAsYesterday
               key={meal}
               meal={meal}
@@ -1278,16 +1368,14 @@ export default function AddFoodSheet({
                 Tap the star on any food to keep it here.
               </p>
             ))}
-          {tab === "meals" &&
-            meals &&
-            (meals.length > 0 ? (
-              <FoodSection id="quick-meals" title="Quick meals">
-                {byName(meals).map((f) => row(f, startPortion(f)))}
+          {TAB_KIND[tab] &&
+            lists[tab] &&
+            (lists[tab]!.length > 0 ? (
+              <FoodSection id={`tab-${tab}`} title={TABS.find((t) => t.value === tab)!.label}>
+                {byName(lists[tab]!).map((f) => row(f, startPortion(f)))}
               </FoodSection>
             ) : (
-              <p className="mt-4 px-2 text-subtle">
-                No quick meals yet. Make one in My Foods.
-              </p>
+              <p className="mt-4 px-2 text-subtle">{TAB_EMPTY[tab]}</p>
             ))}
         </>
       )}
@@ -1393,6 +1481,8 @@ export default function AddFoodSheet({
       {found?.kind === "search" &&
         (() => {
           const seen = viewOf(found, sources.choice);
+          // Add ingredient: only what can go in (a group with nothing left goes too)
+          const groups = seen.groups.map((g) => ({ ...g, foods: g.foods.filter(canUse) })).filter((g) => g.foods.length);
           return (
             <>
               <SourcePills pills={seen.pills} onToggle={sources.toggle} />
@@ -1407,7 +1497,7 @@ export default function AddFoodSheet({
                   </button>
                 </p>
               )}
-              {seen.groups.map((g) => (
+              {groups.map((g) => (
                 <section key={g.source} className="mt-3">
                   <h3 className="px-1 text-xs font-bold tracking-wide text-muted uppercase">
                     {g.label}
@@ -1418,7 +1508,7 @@ export default function AddFoodSheet({
                 </section>
               ))}
               {seen.nothing && <NothingFrom nothing={seen.nothing} />}
-              {found.groups.length === 0 && (
+              {(ingredient ? groups.length === 0 : found.groups.length === 0) && (
                 <p className="mt-4 px-2 text-subtle">
                   No foods found. Try other words, or create it.
                 </p>

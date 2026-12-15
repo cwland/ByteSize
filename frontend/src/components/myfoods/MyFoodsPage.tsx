@@ -19,7 +19,7 @@ import QuickMealEditor from "./QuickMealEditor";
 import RecipeEditor from "./RecipeEditor";
 import { IconButton } from "../ui/IconButton";
 
-type Kind = "all" | "favorites" | "foods" | "recipes" | "meals";
+type Kind = "all" | "favorites" | "foods" | "edits" | "recipes" | "meals";
 type Sort = "recent" | "used" | "az";
 type View = { k: "list" } | { k: "food"; food?: FoodResult } | { k: "recipe"; id?: number } | { k: "meal"; id?: number };
 
@@ -27,6 +27,7 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: "all", label: "All" },
   { value: "favorites", label: "Favorites" },
   { value: "foods", label: "Foods" },
+  { value: "edits", label: "My edits" },
   { value: "recipes", label: "Recipes" },
   { value: "meals", label: "Meals" },
 ];
@@ -36,7 +37,10 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: "az", label: "A–Z" },
 ];
 
-const kindOf = (f: FoodResult): Exclude<Kind, "all" | "favorites"> => (f.foodKind === "recipe" ? "recipes" : f.foodKind === "quick_meal" ? "meals" : "foods");
+const kindOf = (f: FoodResult): Exclude<Kind, "all" | "favorites" | "edits"> => (f.foodKind === "recipe" ? "recipes" : f.foodKind === "quick_meal" ? "meals" : "foods");
+// As on the iPhone (CR-4 R4.2, 2026-12-15): Foods is the foods you made; My edits is those and your corrections
+const inKind = (f: FoodResult, kind: Kind) =>
+  kind === "edits" ? f.foodKind === "custom" || f.foodKind === "override" : kind === "foods" ? f.foodKind === "custom" : kindOf(f) === kind;
 
 // The type and sort choices are remembered per person on this device. Junk or blocked storage means the defaults.
 const keyFor = (userId: number) => `bytesize.myFoods.${userId}`;
@@ -115,9 +119,9 @@ export default function MyFoodsPage() {
   // Every starred food, A–Z: database foods too, not only the person's own
   const words = query.trim().toLowerCase();
   const starred = byName(favorites.foods.filter((f) => `${f.name} ${f.brand ?? ""}`.toLowerCase().includes(words)));
-  const counts = { all: foods?.length ?? 0, favorites: starred.length, foods: 0, recipes: 0, meals: 0 };
-  for (const f of foods ?? []) counts[kindOf(f)]++;
-  const shown = kind === "favorites" ? starred : foods && (kind === "all" ? foods : foods.filter((f) => kindOf(f) === kind));
+  const counts = { all: foods?.length ?? 0, favorites: starred.length, foods: 0, edits: 0, recipes: 0, meals: 0 };
+  for (const f of foods ?? []) for (const k of ["foods", "edits", "recipes", "meals"] as const) if (inKind(f, k)) counts[k]++;
+  const shown = kind === "favorites" ? starred : foods && (kind === "all" ? foods : foods.filter((f) => inKind(f, kind)));
   const sortValue = sort ?? (query.trim() ? "match" : "recent");
 
   const toList = (text?: string) => {
