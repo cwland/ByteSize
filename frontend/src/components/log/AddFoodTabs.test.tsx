@@ -103,6 +103,50 @@ describe("Add food: Recents, Favorites, Quick meals", () => {
     expect(within(region).queryByRole("button", { name: "Add Egg to favorites" })).not.toBeInTheDocument(); // an estimate: no food behind it
   });
 
+  // CR-2 (2026-12-15), as on the iPhone: Recipes and My Foods in a row of chips that scrolls sideways
+  it("the tabs run Recents, Favorites, Quick meals, Recipes, My Foods", async () => {
+    open();
+    await screen.findByRole("region", { name: "Recently tracked" });
+    expect(within(screen.getByRole("group", { name: "Show" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Recents", "Favorites", "Quick meals", "Recipes", "My Foods"]);
+  });
+
+  it("Recipes lists your saved recipes A–Z, and + logs one", async () => {
+    const recipe = (id: number, name: string) => food(id, name, { kind: "user_food", foodKind: "recipe" });
+    const server = open({
+      "GET /api/my-foods": (_b, path) => ({ foods: path.includes("kind=recipes") ? [recipe(61, "Granola with Yoghurt"), recipe(60, "Chili")] : [breakfastMeal] }),
+      "POST /api/log": () => ({ entry: entryJson() }),
+    });
+    const user = userEvent.setup();
+    await user.click(tab("Recipes"));
+    const region = await screen.findByRole("region", { name: "Recipes" });
+    expect(names(region)).toEqual(["Chili", "Granola with Yoghurt"]);
+    expect(server.sent.some((s) => s.path === "/api/my-foods?kind=recipes&sort=az")).toBe(true);
+    await user.click(within(region).getByRole("button", { name: "Quick add Chili" }));
+    await waitFor(() => expect(server.writes().at(-1)).toMatchObject({ path: "/api/log", body: { meal: "lunch", food: { kind: "user_food", id: 60 } } }));
+  });
+
+  it("My Foods lists the foods you made, not corrections", async () => {
+    const server = open({
+      "GET /api/my-foods": (_b, path) => ({
+        foods: path.includes("kind=foods")
+          ? [food(71, "Protein bar", { kind: "user_food", foodKind: "custom" }), food(72, "Banana (mine)", { kind: "user_food", foodKind: "override" }), food(70, "Oat bake", { kind: "user_food", foodKind: "custom" })]
+          : [breakfastMeal],
+      }),
+    });
+    await userEvent.setup().click(tab("My Foods"));
+    expect(names(await screen.findByRole("region", { name: "My Foods" }))).toEqual(["Oat bake", "Protein bar"]);
+    expect(server.sent.some((s) => s.path === "/api/my-foods?kind=foods&sort=az")).toBe(true);
+  });
+
+  it("Recipes and My Foods with none say where to make one", async () => {
+    open({ "GET /api/my-foods": () => ({ foods: [] }) });
+    const user = userEvent.setup();
+    await user.click(tab("Recipes"));
+    expect(await screen.findByText("No recipes yet. Make one in My Foods.")).toBeInTheDocument();
+    await user.click(tab("My Foods"));
+    expect(await screen.findByText("No foods yet. Make one in My Foods.")).toBeInTheDocument();
+  });
+
   it("a search takes the tabs' place", async () => {
     open({ "GET /api/foods/search": () => ({ groups: [{ source: "off", label: "Open Food Facts", foods: [food(5, "Oats")] }], errors: [], searched: ["off"] }) });
     await userEvent.setup().type(screen.getByRole("searchbox", { name: "Search foods" }), "oats");

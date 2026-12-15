@@ -94,7 +94,7 @@ describe("My Foods", () => {
     await screen.findByRole("list", { name: "My foods" });
     const group = screen.getByRole("group", { name: "Show" });
     const names = () => within(group).getAllByRole("button").map((b) => b.textContent);
-    expect(names()).toEqual(["All 3", "Favorites 0", "Foods 1", "Recipes 1", "Meals 1"]);
+    expect(names()).toEqual(["All 3", "Favorites 0", "Foods 1", "My edits 1", "Recipes 1", "Meals 1"]);
     expect(screen.getByRole("button", { name: "All 3" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "Meals 1" }));
@@ -103,11 +103,27 @@ describe("My Foods", () => {
     expect(within(screen.getByRole("list", { name: "My foods" })).getAllByRole("listitem")).toHaveLength(1);
 
     await user.type(screen.getByRole("searchbox", { name: "Search my foods" }), "chi");
-    await waitFor(() => expect(names()).toEqual(["All 1", "Favorites 0", "Foods 0", "Recipes 1", "Meals 0"]));
+    await waitFor(() => expect(names()).toEqual(["All 1", "Favorites 0", "Foods 0", "My edits 0", "Recipes 1", "Meals 0"]));
     expect(screen.getByText("Nothing here matches.")).toBeInTheDocument(); // Meals is still the chosen pill
     await user.click(screen.getByRole("button", { name: "Recipes 1" }));
     expect(within(screen.getByRole("list", { name: "My foods" })).getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getAllByRole("button", { pressed: true })).toHaveLength(1);
+  });
+
+  // CR-4 R4.2, as on the iPhone: My edits holds your corrections and the foods you made; Foods only the foods you made
+  it("My edits lists corrections and the foods you made; Foods only the foods you made", async () => {
+    const fixed = { ...shake, id: 6, name: "Banana (mine)", foodKind: "override" };
+    show({ "GET /api/my-foods": () => ({ foods: [chili, breakfastMeal, shake, fixed] }) });
+    const user = userEvent.setup();
+    await screen.findByRole("list", { name: "My foods" });
+    const listed = () => within(screen.getByRole("list", { name: "My foods" })).getAllByRole("listitem").map((li) => li.textContent);
+    await user.click(screen.getByRole("button", { name: "Foods 1" }));
+    expect(listed()).toHaveLength(1);
+    expect(listed()[0]).toContain("Peanut protein shake");
+    await user.click(screen.getByRole("button", { name: "My edits 2" }));
+    expect(listed()).toHaveLength(2);
+    expect(listed().join()).toContain("Banana (mine)");
+    expect(listed().join()).toContain("Peanut protein shake");
   });
 
   it("the search box has a clear button that empties it", async () => {
