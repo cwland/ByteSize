@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-/// What Track Food shows before a search (2026-12-07): the same tabs as the web app's Add food.
+/// What Track Food shows before a search (2026-12-07), plus Recipes and My Foods (CR-2, 2026-12-15).
 public enum FoodTab: String, CaseIterable, Identifiable, Sendable {
-    case recents, favorites, meals
+    case recents, favorites, meals, recipes, mine
 
     public var id: String { rawValue }
     public var title: String {
@@ -11,6 +11,8 @@ public enum FoodTab: String, CaseIterable, Identifiable, Sendable {
         case .recents: "Recents"
         case .favorites: "Favorites"
         case .meals: "Quick meals"
+        case .recipes: "Recipes"
+        case .mine: "My Foods"
         }
     }
 }

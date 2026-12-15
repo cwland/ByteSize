@@ -7,8 +7,8 @@ struct OpenedFood: Identifiable, Hashable {
     var id: String { food.ref }
 }
 
-/// Recents · Favorites · Quick meals and the chosen one's foods, A–Z (2026-12-07): the same on Track, Scan, Photo and
-/// Describe. Sections, for a List or Form. The meal is the screen's meal bar.
+/// Recents · Favorites · Quick meals · Recipes · My Foods and the chosen one's foods, A–Z (2026-12-07; CR-2): the same
+/// on Track, Scan, Photo and Describe. Sections, for a List or Form. The meal is the screen's meal bar.
 struct FoodLists: View {
     @Bindable var model: TrackFoodModel
     let units: Units
@@ -25,7 +25,7 @@ struct FoodLists: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-                .task(id: model.tab) { if model.tab == .meals { await model.loadQuickMeals() } }
+                .task(id: model.tab) { await model.loadTabFoods() }
         }
         switch model.tab {
         case .recents:
@@ -38,6 +38,12 @@ struct FoodLists: View {
         case .meals:
             FoodSection(title: "Quick meals", foods: model.quickMeals ?? [], model: model, opened: $opened)
             if model.quickMeals?.isEmpty == true { empty("No quick meals yet. Make one in My Foods.") }
+        case .recipes:
+            FoodSection(title: "Recipes", foods: model.recipes ?? [], model: model, opened: $opened)
+            if model.recipes?.isEmpty == true { empty("No recipes yet. Make one in My Foods.") }
+        case .mine:
+            FoodSection(title: "My Foods", foods: model.myFoods ?? [], model: model, opened: $opened)
+            if model.myFoods?.isEmpty == true { empty("No foods yet. Make one in My Foods.") }
         }
     }
 
