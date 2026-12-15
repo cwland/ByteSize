@@ -82,31 +82,32 @@ struct FavoriteButton: View {
     }
 }
 
-/// Recents · Favorites · Quick meals, the chosen one underlined.
+/// Recents · Favorites · Quick meals · Recipes · My Foods: a row of chips that scrolls sideways, in the My Foods
+/// filter style (CR-2 R2.1); the chosen one is filled.
 struct FoodTabs: View {
     @Binding var tab: FoodTab
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(FoodTab.allCases) { t in
-                let on = t == tab
-                Button { tab = t } label: {
-                    Text(t.title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .foregroundStyle(palette.color(on ? "ink" : "subtle"))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .overlay(alignment: .bottom) { Rectangle().fill(on ? palette.color("brand") : .clear).frame(height: 3) }
-                        .contentShape(Rectangle())
+        ScrollViewReader { scroller in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(FoodTab.allCases) { t in
+                        let on = t == tab
+                        Button(t.title) { tab = t }
+                            .buttonStyle(.bordered)
+                            .tint(on ? palette.color("primary") : palette.color("subtle"))
+                            .lineLimit(1)
+                            .id(t)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                            .accessibilityIdentifier("foodTab-\(t.rawValue)")
+                    }
                 }
-                .buttonStyle(.borderless)
-                .accessibilityAddTraits(on ? .isSelected : [])
-                .accessibilityIdentifier("foodTab-\(t.rawValue)")
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
             }
+            .onChange(of: tab) { _, now in withAnimation { scroller.scrollTo(now, anchor: .center) } }
         }
-        .overlay(alignment: .bottom) { Rectangle().fill(palette.color("line")).frame(height: 1) }
     }
 }
 

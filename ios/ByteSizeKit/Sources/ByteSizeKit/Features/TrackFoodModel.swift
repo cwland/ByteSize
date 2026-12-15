@@ -28,6 +28,10 @@ public final class TrackFoodModel {
     public var tab: FoodTab = .recents
     /// The person's quick meals, A–Z (nil until their tab first opens).
     public private(set) var quickMeals: [Food]?
+    /// The person's saved recipes, A–Z (nil until their tab first opens; CR-2 R2.2).
+    public private(set) var recipes: [Food]?
+    /// The foods the person created, not corrections of database foods, A–Z (nil until their tab first opens; CR-2 R2.3).
+    public private(set) var myFoods: [Food]?
     public private(set) var recent: [Food] = []
     public private(set) var groups: [FoodGroup] = []
     /// The last answer whole (with the sources it asked), for the source chips to filter; nil when nothing's found.
@@ -86,9 +90,27 @@ public final class TrackFoodModel {
     }
 
     /// The Quick meals tab opened (or came back after a change).
-    public func loadQuickMeals() async {
+    public func loadQuickMeals() async { await loadTabFoods(.meals) }
+
+    /// The tab shown (or `which`) has its own list from My Foods (Quick meals, Recipes, My Foods): asked for each
+    /// time it opens. Recents and Favorites come with `load()`.
+    public func loadTabFoods(_ which: FoodTab? = nil) async {
+        let shown = which ?? tab
+        let kind: String
+        switch shown {
+        case .meals: kind = "meals"
+        case .recipes: kind = "recipes"
+        case .mine: kind = "foods"
+        case .recents, .favorites: return
+        }
         do {
-            quickMeals = try await api.send(MyFoodsAPI.list(q: "", kind: "meals", sort: "az")).foods.byName(\.name)
+            let foods = try await api.send(MyFoodsAPI.list(q: "", kind: kind, sort: "az")).foods.byName(\.name)
+            switch shown {
+            case .meals: quickMeals = foods
+            case .recipes: recipes = foods
+            case .mine: myFoods = foods.filter { $0.foodKind == "custom" }
+            case .recents, .favorites: break
+            }
         } catch is CancellationError {
             return // left the tab
         } catch {

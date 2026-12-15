@@ -51,7 +51,12 @@ final class TrackFoodQuickTests: XCTestCase {
             case ("PUT", "/api/foods/favorites"): return favoritePut
             case ("DELETE", _) where path.hasPrefix("/api/foods/favorites/"): return .json(200, #"{"refs":[]}"#)
             case ("POST", "/api/log"): return .json(200, #"{"entry":\#(Self.entry(80, "2026-11-19", "lunch", "Prunes", sourceRef: "cache:42"))}"#)
-            case ("GET", "/api/my-foods"): return .json(200, MyFoodFixtures.list(MyFoodFixtures.food(91, "Usual lunch", kind: "quick_meal"), MyFoodFixtures.food(90, "Big breakfast", kind: "quick_meal")))
+            case ("GET", "/api/my-foods"):
+                switch req.url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) })?.queryItems?.first(where: { $0.name == "kind" })?.value {
+                case "recipes": return .json(200, MyFoodFixtures.list(MyFoodFixtures.food(93, "Granola with Yoghurt", kind: "recipe"), MyFoodFixtures.food(92, "Chili", kind: "recipe")))
+                case "foods": return .json(200, MyFoodFixtures.list(MyFoodFixtures.food(95, "Protein bar"), MyFoodFixtures.food(96, "Banana (mine)", kind: "override"), MyFoodFixtures.food(94, "Oat bake")))
+                default: return .json(200, MyFoodFixtures.list(MyFoodFixtures.food(91, "Usual lunch", kind: "quick_meal"), MyFoodFixtures.food(90, "Big breakfast", kind: "quick_meal")))
+                }
             case ("POST", "/api/log/meal"): return .json(200, MyFoodFixtures.entries)
             case ("POST", "/api/log/move"): return .json(200, #"{"entries":[]}"#)
             default: return .json(404, #"{"error":"Not found"}"#)
@@ -196,13 +201,43 @@ final class TrackFoodQuickTests: XCTestCase {
         serve(favorites: [Self.prunes, FoodFixtures.banana])
         let (m, _) = model()
         XCTAssertEqual(m.tab, .recents)
-        XCTAssertEqual(FoodTab.allCases.map(\.title), ["Recents", "Favorites", "Quick meals"])
+        XCTAssertEqual(FoodTab.allCases.map(\.title), ["Recents", "Favorites", "Quick meals", "Recipes", "My Foods"], "CR-2 R2.1; CR-3 R3.4's order")
         await m.load()
         XCTAssertEqual(m.favorites.map(\.name), ["Banana", "Prunes"])
         XCTAssertNil(m.quickMeals, "asked for when their tab opens")
         await m.loadQuickMeals()
         XCTAssertEqual(m.quickMeals?.map(\.name), ["Big breakfast", "Usual lunch"])
         XCTAssertEqual(requests("GET", "/api/my-foods").first?.request.url?.query(), "kind=meals&sort=az")
+    }
+
+    func testRecipesTabListsYourRecipesAToZ() async {
+        serve()
+        let (m, _) = model()
+        XCTAssertNil(m.recipes, "asked for when their tab opens")
+        m.tab = .recipes
+        await m.loadTabFoods()
+        XCTAssertEqual(m.recipes?.map(\.name), ["Chili", "Granola with Yoghurt"])
+        XCTAssertEqual(requests("GET", "/api/my-foods").first?.request.url?.query(), "kind=recipes&sort=az")
+    }
+
+    func testMyFoodsTabListsTheFoodsYouCreatedNotCorrections() async {
+        serve()
+        let (m, _) = model()
+        XCTAssertNil(m.myFoods, "asked for when their tab opens")
+        m.tab = .mine
+        await m.loadTabFoods()
+        XCTAssertEqual(m.myFoods?.map(\.name), ["Oat bake", "Protein bar"], "custom foods only, A–Z (CR-2 R2.3)")
+        XCTAssertEqual(requests("GET", "/api/my-foods").first?.request.url?.query(), "kind=foods&sort=az")
+    }
+
+    func testTabsWithoutTheirOwnListAskForNothing() async {
+        serve()
+        let (m, _) = model()
+        for tab in [FoodTab.recents, .favorites] {
+            m.tab = tab
+            await m.loadTabFoods()
+        }
+        XCTAssertTrue(requests("GET", "/api/my-foods").isEmpty)
     }
 
     func testPlusOnAQuickMealLogsAllOfIt() async throws {

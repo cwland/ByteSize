@@ -992,6 +992,27 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(reveal(app.staticTexts["Coffee"]).waitForExistence(timeout: 5))
     }
 
+    /// CR-2: Recipes and My Foods tabs in Track Food. A recipe opens the usual Track screen and logs to the meal; My
+    /// Foods lists the foods you created, not corrections.
+    func testRecipesAndMyFoodsTabs() {
+        signedIn()
+        openDinnerFromTheFoodLog()
+        XCTAssertTrue(app.buttons["foodTab-recents"].waitForExistence(timeout: 5))
+        app.buttons["foodTab-mine"].tap()
+        XCTAssertTrue(app.buttons["food-Oat bars"].waitForExistence(timeout: 5), "a food you created")
+        XCTAssertFalse(app.buttons["food-Banana (mine)"].exists, "a correction isn't a food you created")
+        shot("17b-my-foods-tab")
+        app.buttons["foodTab-recipes"].tap()
+        let chili = app.buttons["food-Chili"]
+        XCTAssertTrue(chili.waitForExistence(timeout: 5))
+        shot("17c-recipes-tab")
+        chili.tap()
+        let log = app.buttons["logButton"]
+        XCTAssertTrue(log.waitForExistence(timeout: 5), "the usual Track screen, with Add")
+        log.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
+    }
+
     func testAFailedQuickLogSaysSo() {
         signedIn()
         app.buttons["Food Log"].tap()
