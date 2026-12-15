@@ -118,8 +118,8 @@ struct MyFoodsView: View {
             let saved = { Task { await model.saved() } }
             switch route {
             case .food(let food): FoodEditorView(model: model.foodEditor(food)) { _ = saved() }
-            case .recipe(let id): RecipeEditorView(model: model.recipeEditor(id: id), picker: model.picker) { _ = saved() }
-            case .meal(let id): QuickMealEditorView(model: model.mealEditor(id: id), picker: model.picker) { _ = saved() }
+            case .recipe(let id): RecipeEditorView(model: model.recipeEditor(id: id), ingredients: model.ingredientPicker) { _ = saved() }
+            case .meal(let id): QuickMealEditorView(model: model.mealEditor(id: id), ingredients: model.ingredientPicker) { _ = saved() }
             }
         }
         .navigationDestination(item: $opened) { food in

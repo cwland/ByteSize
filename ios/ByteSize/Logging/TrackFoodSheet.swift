@@ -24,6 +24,8 @@ struct TrackFoodSheet: View {
     /// keyboard comes up for the next one (SPEC-16). Backing out without logging leaves it down (TF2 review).
     @State private var justLogged = false
     @Environment(\.palette) private var palette
+    /// Add ingredient (CR-3): the same screen, without the meal bar.
+    @Environment(\.ingredientPicker) private var picking
 
     var body: some View {
         List {
@@ -50,7 +52,7 @@ struct TrackFoodSheet: View {
         // Search and tools stay put at the top (as the mockup), snug under the title; results scroll beneath
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 8) {
-                MealPills(meal: $model.meal)
+                if picking == nil { MealPills(meal: $model.meal) }
                 searchField
                 hubButtons
             }

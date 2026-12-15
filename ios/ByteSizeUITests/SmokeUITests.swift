@@ -1949,14 +1949,71 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["New recipe"].waitForExistence(timeout: 5))
         type("recipeName", "Banana bowl")
         app.buttons["addItem"].tap()
-        type("pickerSearch", "ban")
-        XCTAssertTrue(app.buttons["pick-Banana"].waitForExistence(timeout: 5))
-        app.buttons["pick-Banana"].tap()
+        type("trackSearch", "ban") // CR-3: Track Food's search
+        XCTAssertTrue(app.buttons["food-Banana"].waitForExistence(timeout: 5))
+        app.buttons["food-Banana"].tap()
         XCTAssertTrue(app.buttons["addPicked"].waitForExistence(timeout: 5))
         app.buttons["addPicked"].tap()
         XCTAssertTrue(app.buttons["editItem-Banana"].waitForExistence(timeout: 5), "back on the recipe with the ingredient")
         app.buttons["saveRecipe"].tap()
         XCTAssertTrue(app.staticTexts["Banana bowl"].waitForExistence(timeout: 5))
+    }
+
+    /// CR-3: Add ingredient is Track Food for a recipe. A food from Recents goes in without searching; no meal bar,
+    /// no + (it would log).
+    func testAddIngredientFromRecentsWithoutSearching() {
+        signedInMyFoods()
+        newFromMenu("New recipe")
+        XCTAssertTrue(app.navigationBars["New recipe"].waitForExistence(timeout: 5))
+        app.buttons["addItem"].tap()
+        XCTAssertTrue(app.buttons["foodTab-recents"].waitForExistence(timeout: 5), "Track Food's tabs")
+        XCTAssertTrue(app.buttons["hub-scan"].exists && app.buttons["hub-photo"].exists && app.buttons["hub-describe"].exists)
+        XCTAssertFalse(app.buttons["mealPill-lunch"].exists, "no meal for an ingredient")
+        let banana = app.buttons["food-Banana"]
+        XCTAssertTrue(banana.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["quickAdd-Banana"].exists, "no + : it would log")
+        shot("36-add-ingredient")
+        banana.tap()
+        XCTAssertTrue(app.buttons["addPicked"].waitForExistence(timeout: 5), "Choose an amount")
+        app.buttons["addPicked"].tap()
+        XCTAssertTrue(app.buttons["editItem-Banana"].waitForExistence(timeout: 5), "back on the recipe with the ingredient")
+    }
+
+    /// CR-3: scanning a barcode in Add ingredient puts the product in after its amount.
+    func testAddIngredientByScanningABarcode() {
+        signedInMyFoods()
+        newFromMenu("New recipe")
+        app.buttons["addItem"].tap()
+        XCTAssertTrue(app.buttons["hub-scan"].waitForExistence(timeout: 5))
+        app.buttons["hub-scan"].tap()
+        let field = app.textFields["barcodeField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("0012345678905")
+        app.buttons["lookUpBarcode"].tap()
+        XCTAssertTrue(app.buttons["scanned-Banana"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["quickAdd-Banana"].exists, "no + : it would log")
+        app.buttons["scanned-Banana"].tap()
+        XCTAssertTrue(app.buttons["addPicked"].waitForExistence(timeout: 5), "Choose an amount")
+        app.buttons["addPicked"].tap()
+        XCTAssertTrue(app.buttons["editItem-Banana"].waitForExistence(timeout: 5), "in the recipe")
+    }
+
+    /// CR-3: Describe's foods are saved as yours and go in at the amounts in the list.
+    func testAddIngredientsByDescribing() {
+        signedInMyFoods()
+        newFromMenu("New recipe")
+        app.buttons["addItem"].tap()
+        XCTAssertTrue(app.buttons["hub-describe"].waitForExistence(timeout: 5))
+        app.buttons["hub-describe"].tap()
+        type("describeField", "2 eggs and toast")
+        app.buttons["estimateButton"].tap()
+        let add = app.buttons["addEstimates"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["logSelected"].exists, "nothing logged to the day")
+        add.tap()
+        XCTAssertTrue(app.buttons["editItem-Egg"].waitForExistence(timeout: 5), "in the recipe")
+        XCTAssertTrue(app.buttons["editItem-Toast"].exists)
     }
 
     func testEditQuickMealRemovesAFood() {

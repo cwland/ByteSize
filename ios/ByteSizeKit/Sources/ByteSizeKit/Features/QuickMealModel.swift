@@ -155,4 +155,8 @@ public final class QuickMealModel {
     public func foodEditor(_ food: Food) -> FoodEditorModel { FoodEditorModel(api: api, food: food) }
     public func recipeEditor(id: Int) -> RecipeEditorModel { RecipeEditorModel(api: api, id: id) }
     public func picker(allowed: @escaping (Food) -> Bool) -> FoodPickerModel { FoodPickerModel(api: api, allowed: allowed) }
+    /// A recipe's Add ingredient, opened from here (CR-3).
+    public func ingredientPicker(allows: @escaping (Food) -> Bool, onAdd: @escaping ([EditItem]) -> Void) -> IngredientPicker {
+        IngredientPicker(api: api, dayStore: dayStore, allows: allows, onAdd: onAdd)
+    }
 }
