@@ -52,6 +52,22 @@ public struct EditItem: Identifiable, Equatable, Sendable {
         fraction = 1
     }
 
+    /// A food at an amount already chosen elsewhere (an AI estimate's list, CR-3): `quantity` of its servings[servingIndex].
+    public init(food: Food, servingIndex: Int, quantity: Double) {
+        self.food = FoodRef(kind: food.kind, id: food.id)
+        foodKind = food.foodKind
+        name = food.name
+        brand = food.brand
+        icon = food.icon
+        servings = food.servings
+        perServing = food.nutrients
+        available = true
+        self.servingIndex = servingIndex
+        unit = AmountUnit.serving.rawValue
+        self.quantity = quantity
+        fraction = 1
+    }
+
     /// The wheel's choice (its fraction is part of the quantity).
     public mutating func setPortion(servingIndex: Int, unit: String, quantity: Double) {
         guard quantity > 0, quantity.isFinite else { return }
