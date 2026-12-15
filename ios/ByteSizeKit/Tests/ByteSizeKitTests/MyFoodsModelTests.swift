@@ -94,15 +94,15 @@ final class MyFoodsModelTests: XCTestCase {
         XCTAssertNil(m.message)
     }
 
-    func testFoodsAndMyEditsSplitOverrides() async {
+    func testMyEditsListsCorrectionsAndTheFoodsYouCreated() async {
         serve { _ in .json(200, MyFoodFixtures.list(MyFoodFixtures.food(1, "Oat bars"), MyFoodFixtures.food(2, "Banana (mine)", kind: "override"))) }
         let (m, _) = model()
         m.filter = .foods
         await m.load()
-        XCTAssertEqual(m.foods.map(\.name), ["Oat bars"])
+        XCTAssertEqual(m.foods.map(\.name), ["Oat bars"], "Foods: the foods you created, not corrections")
         m.filter = .edits
         await m.load()
-        XCTAssertEqual(m.foods.map(\.name), ["Banana (mine)"])
+        XCTAssertEqual(m.foods.map(\.name), ["Oat bars", "Banana (mine)"], "My edits: a food you created (CR-4 R4.2) and a correction")
         m.filter = .all
         await m.load()
         XCTAssertEqual(m.foods.count, 2)
