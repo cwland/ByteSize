@@ -198,13 +198,27 @@ extension View {
     /// The screen of a food opened from a list: its amount, or a quick meal's foods. Pushed, not a sheet: iOS won't
     /// open a sheet over an active search. `onLogged`: its amount was logged (the screen then goes back by itself).
     func openedFood(_ opened: Binding<OpenedFood?>, model: TrackFoodModel, onLogged: @escaping () -> Void = {}) -> some View {
-        navigationDestination(item: opened) { pick in
-            OpenedFoodScreen(pick: pick, model: model, onLogged: onLogged)
-        }
+        modifier(OpenedFoodDestination(opened: opened, model: model, onLogged: onLogged))
     }
 
     /// The meal bar at the top of a screen that adds food.
     func mealBar(_ meal: Binding<Meal>) -> some View { modifier(MealBarOnTop(meal: meal)) }
+}
+
+/// A pushed screen takes its environment from the navigation stack, not from where it was pushed: Add ingredient's
+/// picker is handed on by hand (CR-3).
+private struct OpenedFoodDestination: ViewModifier {
+    @Binding var opened: OpenedFood?
+    let model: TrackFoodModel
+    let onLogged: () -> Void
+    @Environment(\.ingredientPicker) private var picking
+
+    func body(content: Content) -> some View {
+        content.navigationDestination(item: $opened) { pick in
+            OpenedFoodScreen(pick: pick, model: model, onLogged: onLogged)
+                .environment(\.ingredientPicker, picking)
+        }
+    }
 }
 
 /// What a list opened: Choose an amount for the recipe being edited (CR-3), a quick meal's foods, or the food's amount.

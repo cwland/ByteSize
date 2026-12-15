@@ -83,7 +83,8 @@ struct TrackFoodSheet: View {
                 searchFocused = false // back without logging: the keyboard stays down (TF2)
             }
         }
-        .navigationDestination(item: $hub) { action in hubScreen(action) }
+        // Handed on by hand: a pushed screen doesn't inherit Add ingredient's picker from here (CR-3)
+        .navigationDestination(item: $hub) { action in hubScreen(action).environment(\.ingredientPicker, picking) }
         // One meal for the whole hub: Photo and Describe use Track Food's, and a change there comes back
         .onChange(of: hub) { _, now in
             if now != nil { searchFocused = false } // leaving: SwiftUI would hand the focus back on return (TF2)
