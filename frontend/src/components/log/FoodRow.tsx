@@ -94,7 +94,7 @@ export function FavoriteButton({ name, on, onClick }: { name: string; on: boolea
   );
 }
 
-// A food to add: icon, name, amount, pills; tap to open it, + to log it as shown
+// A food to add: icon, name, amount, pills; tap to open it, + to log it as shown (no + in Add ingredient: it would log)
 export default function FoodRow({
   name,
   icon,
@@ -119,12 +119,12 @@ export default function FoodRow({
   tag?: string | null;
   nutrients: Nutrients;
   onOpen?: () => void; // none: nothing to open (yesterday's estimate has no food behind it)
-  onQuickAdd: QuickAdd;
+  onQuickAdd?: QuickAdd;
   busy?: boolean; // being opened (a RecipeHub recipe loading): disabled, "Opening…" for the amount
   favorite?: { on: boolean; toggle: () => void }; // none: can't be starred
   note?: ReactNode; // under the row (a kept copy's "Saved copy from …" with its own button)
 }) {
-  const quick = useQuickAdd(onQuickAdd);
+  const quick = useQuickAdd(onQuickAdd ?? (async () => {}));
   return (
     <li className="rounded-2xl bg-pressed">
       <div className="flex items-center gap-2 p-2">
@@ -145,7 +145,7 @@ export default function FoodRow({
           </span>
         </button>
         {favorite && <FavoriteButton name={name} on={favorite.on} onClick={favorite.toggle} />}
-        <QuickAddButton label={`Quick add ${name}`} added={quick.added} onClick={quick.run} />
+        {onQuickAdd && <QuickAddButton label={`Quick add ${name}`} added={quick.added} onClick={quick.run} />}
       </div>
       {note && <div className="-mt-1 px-4 pb-2">{note}</div>}
       {quick.error && (
