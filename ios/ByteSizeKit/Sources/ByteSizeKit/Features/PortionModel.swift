@@ -38,6 +38,7 @@ public final class PortionModel {
 
     public convenience init(food: Food, meal: Meal) {
         self.init(name: food.name, icon: food.icon, servings: food.servings, nutrients: food.nutrients, meal: meal)
+        showsCore = food.isOwnRecipe
         // Recent, favorites, same as yesterday: the amount it was last logged at; else its package serving
         if food.last != nil || food.start != nil, case let last = food.startingAmount, let unit = AmountUnit(rawValue: last.unit) {
             if unit == .serving {
@@ -152,10 +153,15 @@ public final class PortionModel {
     }
 
     /// Every nutrient the food has, for the amount chosen, in the usual order.
+    /// A saved recipe (CR-1 R1.7): Calories, Protein, Fiber, Carbs and Fat always listed, as the recipe editor's
+    /// totals (a value no ingredient gives is 0).
+    public var showsCore = false
+    private static let core: Set<String> = ["calories", "protein_g", "fiber_g", "carbs_g", "fat_g"]
+
     public var facts: [Fact] {
         let f = factor ?? 0
         return Nutrients.keys.compactMap { k in
-            guard let v = nutrients.values[k.key] else { return nil }
+            guard let v = nutrients.values[k.key] ?? (showsCore && Self.core.contains(k.key) ? 0 : nil) else { return nil }
             // "Protein (g)" → "Protein", "g"; "Calories" has no unit
             var label = k.label
             var unit = ""

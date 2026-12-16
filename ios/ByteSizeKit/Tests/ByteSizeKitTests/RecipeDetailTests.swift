@@ -33,6 +33,7 @@ final class RecipeDetailTests: XCTestCase {
         XCTAssertEqual(m.items?.map(\.amountText), ["100 g", "48 g", "2 × 1 cup"])
         XCTAssertEqual(m.items?.map(\.calories), [59, 220, 168])
         XCTAssertNil(m.message)
+        XCTAssertEqual(m.food?.nutrients["calories"], 279, "the saved recipe itself, for its Track screen after an edit")
     }
 
     func testAFailedLoadSaysWhy() async {
