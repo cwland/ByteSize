@@ -7,10 +7,10 @@ import XCTest
 final class RecipeDetailTests: XCTestCase {
     private let api = APIClient(base: ServerAddress("https://h.test")!, token: { "t" }, session: HTTPStub.session)
 
-    private static func item(_ id: Int, _ name: String, unit: String, quantity: Double, servings: String, perServing: String) -> String {
+    private nonisolated static func item(_ id: Int, _ name: String, unit: String, quantity: Double, servings: String, perServing: String) -> String {
         #"{"food":{"kind":"cache","id":\#(id)},"foodKind":"custom","name":"\#(name)","brand":null,"icon":"🥣","imageUrl":null,"servingIndex":0,"unit":"\#(unit)","quantity":\#(quantity),"fraction":1,"servings":\#(servings),"perServing":\#(perServing),"nutrients":{},"available":true}"#
     }
-    private static let granolaBowl = #"{"food":{"kind":"user_food","id":32,"name":"Granola with Yoghurt","brand":null,"icon":"🥣","barcode":null,"servings":[{"label":"1 serving"}],"nutrients":{"calories":279},"aiFields":[],"source":"mine","foodKind":"recipe","notes":null,"items":[\#(item(1, "Greek yogurt", unit: "g", quantity: 100, servings: #"[{"label":"1 cup","grams":245}]"#, perServing: #"{"calories":144.55}"#)),\#(item(2, "Granola", unit: "g", quantity: 48, servings: #"[{"label":"1/2 cup","grams":60}]"#, perServing: #"{"calories":275}"#)),\#(item(3, "Blueberries", unit: "serving", quantity: 2, servings: #"[{"label":"1 cup","grams":148}]"#, perServing: #"{"calories":84}"#))],"recipeServings":1,"servingGrams":null}}"#
+    private nonisolated static let granolaBowl = #"{"food":{"kind":"user_food","id":32,"name":"Granola with Yoghurt","brand":null,"icon":"🥣","barcode":null,"servings":[{"label":"1 serving"}],"nutrients":{"calories":279},"aiFields":[],"source":"mine","foodKind":"recipe","notes":null,"items":[\#(item(1, "Greek yogurt", unit: "g", quantity: 100, servings: #"[{"label":"1 cup","grams":245}]"#, perServing: #"{"calories":144.55}"#)),\#(item(2, "Granola", unit: "g", quantity: 48, servings: #"[{"label":"1/2 cup","grams":60}]"#, perServing: #"{"calories":275}"#)),\#(item(3, "Blueberries", unit: "serving", quantity: 2, servings: #"[{"label":"1 cup","grams":148}]"#, perServing: #"{"calories":84}"#))],"recipeServings":1,"servingGrams":null}}"#
 
     private func serve() {
         HTTPStub.requests = []
