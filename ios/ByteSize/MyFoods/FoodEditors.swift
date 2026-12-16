@@ -358,7 +358,7 @@ private struct EditItemAmountView: View {
             }
             Section("Amount") { AmountInput(portion: portion) }
         }
-        .navigationTitle("Amount")
+        .navigationTitle("Choose an amount") // CR-1 R1.4: opens on the ingredient's current amount
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

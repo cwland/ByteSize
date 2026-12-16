@@ -126,7 +126,10 @@ struct MyFoodsView: View {
             if food.foodKind == "quick_meal" {
                 QuickMealView(model: model.quickMeal(food))
             } else {
-                FoodPortionView(food: food, meal: model.meal, pushed: true, message: model.message) { food, portion in
+                FoodPortionView(food: food, meal: model.meal, pushed: true, message: model.message,
+                                recipe: RecipeTools(detail: { model.recipeDetail(id: $0) }, editor: { model.recipeEditor(id: $0) }, ingredients: model.ingredientPicker) {
+                                    Task { await model.saved() }
+                                }) { food, portion in
                     await model.log(food, portion: portion)
                 }
             }

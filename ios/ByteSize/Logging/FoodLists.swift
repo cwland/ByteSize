@@ -234,7 +234,11 @@ private struct OpenedFoodScreen: View {
         } else if pick.food.isQuickMeal {
             QuickMealView(model: model.quickMeal(pick.food))
         } else {
-            FoodPortionView(food: pick.food, meal: model.meal, pushed: true, message: model.message, favorites: model) { food, portion in
+            // A saved recipe lists its ingredients and has Edit (CR-1); a save reloads the Recipes tab
+            FoodPortionView(food: pick.food, meal: model.meal, pushed: true, message: model.message, favorites: model,
+                            recipe: RecipeTools(detail: { model.recipeDetail(id: $0) }, editor: { model.recipeEditor(id: $0) }, ingredients: model.ingredientPicker) {
+                                Task { await model.loadTabFoods() }
+                            }) { food, portion in
                 let ok = await model.log(food, portion: portion)
                 if ok { onLogged() }
                 return ok

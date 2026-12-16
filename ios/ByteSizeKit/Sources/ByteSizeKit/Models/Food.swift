@@ -37,6 +37,8 @@ public struct Food: Codable, Identifiable, Hashable, Sendable {
     /// A quick meal has no amount screen (its + logs the whole meal, its row opens its foods); everything else, RecipeHub recipes included, logs here.
     public var isLoggable: Bool { !isQuickMeal }
     public var isQuickMeal: Bool { foodKind == "quick_meal" }
+    /// One of the person's saved recipes (not RecipeHub's): its Track screen lists the ingredients and has Edit (CR-1).
+    public var isOwnRecipe: Bool { kind == "user_food" && foodKind == "recipe" }
     public var isCulury: Bool { kind == "culury" }
     public var calories: Double { nutrients["calories"] }
 }

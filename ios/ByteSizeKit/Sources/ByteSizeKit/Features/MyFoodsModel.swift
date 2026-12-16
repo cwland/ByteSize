@@ -196,6 +196,9 @@ public final class MyFoodsModel {
     public func recipeEditor(id: Int?) -> RecipeEditorModel { RecipeEditorModel(api: api, id: id) }
     public func mealEditor(id: Int?) -> QuickMealEditorModel { QuickMealEditorModel(api: api, id: id) }
     public func picker(allowed: @escaping (Food) -> Bool) -> FoodPickerModel { FoodPickerModel(api: api, allowed: allowed) }
+    /// A saved recipe's ingredients on its Track screen (CR-1).
+    public func recipeDetail(id: Int) -> RecipeDetailModel { RecipeDetailModel(api: api, id: id) }
+
     /// Add ingredient / Add food in the recipe and quick meal editors (CR-3): Track Food's tools, putting into the editor.
     public func ingredientPicker(allows: @escaping (Food) -> Bool, onAdd: @escaping ([EditItem]) -> Void) -> IngredientPicker {
         IngredientPicker(api: api, dayStore: dayStore, allows: allows, onAdd: onAdd)

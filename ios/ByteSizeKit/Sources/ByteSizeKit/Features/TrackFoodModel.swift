@@ -89,6 +89,13 @@ public final class TrackFoodModel {
         recent = (recentList?.foods ?? []).byName(\.name)
     }
 
+    /// A saved recipe's ingredients and editor, opened from its Track screen (CR-1).
+    public func recipeDetail(id: Int) -> RecipeDetailModel { RecipeDetailModel(api: api, id: id) }
+    public func recipeEditor(id: Int) -> RecipeEditorModel { RecipeEditorModel(api: api, id: id) }
+    public func ingredientPicker(allows: @escaping (Food) -> Bool, onAdd: @escaping ([EditItem]) -> Void) -> IngredientPicker {
+        IngredientPicker(api: api, dayStore: dayStore, allows: allows, onAdd: onAdd)
+    }
+
     /// The Quick meals tab opened (or came back after a change).
     public func loadQuickMeals() async { await loadTabFoods(.meals) }
 

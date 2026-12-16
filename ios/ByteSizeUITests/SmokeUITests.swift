@@ -1481,6 +1481,36 @@ final class SmokeUITests: XCTestCase {
         return waitUntil { self.reveal(entry).exists }
     }
 
+    /// CR-1: a saved recipe's Track screen lists its ingredients and Fiber; Edit opens the recipe editor, an
+    /// ingredient's amount is chosen on "Choose an amount", and after Save the Track screen shows the new numbers.
+    func testARecipesTrackScreenListsItsIngredientsAndEdits() {
+        signedIn()
+        openMyFoods()
+        app.buttons["filter-recipes"].tap()
+        let chili = app.buttons["myFood-203"]
+        XCTAssertTrue(chili.waitForExistence(timeout: 5))
+        chili.tap()
+        let beans = app.descendants(matching: .any)["ingredient-Beans"]
+        XCTAssertTrue(beans.waitForExistence(timeout: 5), "the ingredients are listed")
+        XCTAssertTrue(beans.label.contains("2 × 1 cup") && beans.label.contains("410 cal"), "with amount and calories (got \(beans.label))")
+        XCTAssertTrue(app.descendants(matching: .any)["fact-fiber_g"].exists, "Fiber shows, as on New recipe")
+        XCTAssertEqual(app.staticTexts["previewCalories"].label, "About 410 calories")
+        shot("37-recipe-track")
+        app.buttons["editRecipe"].tap()
+        XCTAssertTrue(app.navigationBars["Edit recipe"].waitForExistence(timeout: 5), "the recipe editor")
+        let row = app.buttons["editItem-Beans"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Choose an amount"].waitForExistence(timeout: 5))
+        let wheel = app.pickerWheels.element(boundBy: 0)
+        XCTAssertTrue(wheel.waitForExistence(timeout: 3))
+        wheel.adjust(toPickerWheelValue: "1")
+        app.buttons["itemAmountDone"].tap()
+        app.buttons["saveRecipe"].tap()
+        XCTAssertTrue(waitUntil { self.app.staticTexts["previewCalories"].label == "About 205 calories" }, "the Track screen's totals follow the edit")
+        XCTAssertTrue(waitUntil { self.app.descendants(matching: .any)["ingredient-Beans"].label.contains("205 cal") }, "and so do its ingredients")
+    }
+
     func testMyFoodsFiltersAndLogsARecipe() {
         signedIn()
         openMyFoods()

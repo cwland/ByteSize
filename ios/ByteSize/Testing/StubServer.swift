@@ -128,6 +128,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         private var myFoods = StubData.seedFoods
         /// Usual breakfast's foods (indexes into breakfastItems): a saved change drops the deleted ones.
         private var breakfastLeft = [0, 1, 2]
+        /// Cups of beans in the Chili recipe (203): an edit's amount sticks, and the recipe's calories follow (CR-1).
+        private var chiliBeans = 2.0
         private var nextFoodId = 500
         /// Barcodes given to a food saved in the app (Create custom food): code → the food's JSON.
         private var customBarcodes: [String: String] = [:]
@@ -394,13 +396,17 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                 let id = Int(parts.last ?? "") ?? 0
                 guard let i = myFoods.firstIndex(where: { $0.id == id }) else { return (404, #"{"error":"Food not found"}"#) }
                 if let name = body["name"] as? String { myFoods[i].name = name }
+                if id == 203, let beans = (body["items"] as? [[String: Any]])?.first?["quantity"] as? Double {
+                    chiliBeans = beans
+                    myFoods[i].calories = 205 * beans
+                }
                 if id == 204, let items = body["items"] as? [[String: Any]] {
                     breakfastLeft = items.compactMap { ($0["food"] as? [String: Any])?["id"] as? Int }.map { $0 - 300 }.filter(Self.breakfastItems.indices.contains)
                 }
                 return (200, #"{"food":\#(Self.myFoodJSON(myFoods[i]))}"#)
             case ("GET", "/api/my-foods/203"):
-                let item = #"{"food":{"kind":"cache","id":310},"foodKind":"custom","name":"Beans","brand":null,"icon":"🫘","imageUrl":null,"servingIndex":0,"unit":"serving","quantity":2,"fraction":1,"servings":[{"label":"1 cup","grams":170}],"perServing":{"calories":205},"nutrients":{"calories":410},"available":true}"#
-                let base = String(Self.myFoodJSON(StubData.seedFoods[2]).dropLast())
+                let item = #"{"food":{"kind":"cache","id":310},"foodKind":"custom","name":"Beans","brand":null,"icon":"🫘","imageUrl":null,"servingIndex":0,"unit":"serving","quantity":\#(chiliBeans),"fraction":1,"servings":[{"label":"1 cup","grams":170}],"perServing":{"calories":205},"nutrients":{"calories":\#(205 * chiliBeans)},"available":true}"#
+                let base = String(Self.myFoodJSON(myFoods.first { $0.id == 203 } ?? StubData.seedFoods[2]).dropLast())
                 return (200, #"{"food":\#(base),"notes":"Freezes well","items":[\#(item)],"recipeServings":1,"servingGrams":null}}"#)
             case ("POST", "/api/log") where body["food"] != nil:
                 nextId += 1
