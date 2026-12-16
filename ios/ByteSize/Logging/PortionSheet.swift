@@ -27,6 +27,14 @@ struct PortionSheet: View {
     /// The food's brand under its name; a restaurant's as its tag.
     var brand: String? = nil
     var restaurant = false
+    /// A saved recipe (CR-1): its ingredients (nil while loading) and Edit, which opens the recipe editor.
+    struct Recipe {
+        let items: [EditItem]?
+        let message: String?
+        let editor: () -> AnyView
+    }
+    var recipe: Recipe?
+    @State private var editingRecipe = false
     /// Room for the tab bar under a screen pushed inside a tab (My Foods): Log and the pills sit above the raised (+).
     @Environment(\.tabBarClearance) private var tabBarClearance
     @State private var estimating = false
@@ -111,6 +119,7 @@ struct PortionSheet: View {
                 Section {
                     ServingRow(portion: portion, open: $wheelOpen)
                 }
+                if let recipe { RecipeIngredientsSection(recipe: recipe) }
                 NutritionSection(portion: portion)
                 if let message {
                     Section { Text(message).foregroundStyle(palette.color("error")) }
@@ -122,7 +131,13 @@ struct PortionSheet: View {
             }
             .navigationTitle("Track")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $editingRecipe) { recipe?.editor() }
             .toolbar {
+                if recipe != nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Edit") { editingRecipe = true }.accessibilityIdentifier("editRecipe")
+                    }
+                }
                 if !pushed {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 }
@@ -277,8 +292,20 @@ struct FoodRow: View {
 }
 
 /// The portion screen for a food: makes (and keeps) its own portion, so it never opens empty.
+/// What a saved recipe's Track screen needs for its ingredients and Edit (CR-1).
+struct RecipeTools {
+    let detail: (Int) -> RecipeDetailModel
+    let editor: (Int) -> RecipeEditorModel
+    let ingredients: (@escaping (Food) -> Bool, @escaping ([EditItem]) -> Void) -> IngredientPicker
+    /// After a save: lists showing the recipe reload.
+    var saved: () -> Void = {}
+}
+
 struct FoodPortionView: View {
     @State private var food: Food
+    /// A saved recipe's tools (CR-1); nil keeps the plain Track screen.
+    var recipeTools: RecipeTools?
+    @State private var recipeDetail: RecipeDetailModel?
     var pushed = false
     var message: String?
     /// Where the bookmark lives (Track Food's favorites); nil hides it.
@@ -288,8 +315,10 @@ struct FoodPortionView: View {
     @State private var portion: PortionModel
     private let meal: Meal
 
-    init(food: Food, meal: Meal, pushed: Bool = false, message: String? = nil, favorites: TrackFoodModel? = nil, again: PortionSheet.Again? = nil, log: @escaping (Food, PortionModel) async -> Bool) {
+    init(food: Food, meal: Meal, pushed: Bool = false, message: String? = nil, favorites: TrackFoodModel? = nil, again: PortionSheet.Again? = nil,
+         recipe: RecipeTools? = nil, log: @escaping (Food, PortionModel) async -> Bool) {
         self.again = again
+        recipeTools = food.isOwnRecipe ? recipe : nil
         _food = State(initialValue: food)
         self.meal = meal
         self.pushed = pushed
@@ -322,6 +351,66 @@ struct FoodPortionView: View {
         // The model's message read here, so a failed bookmark or log shows while this screen is open
         PortionSheet(portion: portion, onLog: { await log(food, portion) }, message: favorites?.message ?? message, pushed: pushed, bookmark: bookmark,
                      note: food.isCulury ? favorites?.recipeNote : nil, estimate: estimate, again: again,
-                     brand: food.brand, restaurant: food.isRestaurant)
+                     brand: food.brand, restaurant: food.isRestaurant, recipe: recipe)
+            .task {
+                guard let recipeTools, recipeDetail == nil else { return }
+                let detail = recipeTools.detail(food.id)
+                recipeDetail = detail
+                await detail.load()
+            }
+    }
+
+    /// A saved recipe's ingredients and Edit (CR-1); after a save its ingredients and numbers reload here.
+    private var recipe: PortionSheet.Recipe? {
+        guard let recipeTools else { return nil }
+        return PortionSheet.Recipe(items: recipeDetail?.items, message: recipeDetail?.message) {
+            AnyView(RecipeEditorView(model: recipeTools.editor(food.id), ingredients: recipeTools.ingredients) {
+                recipeTools.saved()
+                Task { await reload() }
+            })
+        }
+    }
+
+    private func reload() async {
+        guard let recipeDetail else { return }
+        await recipeDetail.load()
+        guard let saved = recipeDetail.food else { return }
+        let next = PortionModel(food: saved, meal: portion.meal)
+        next.choice = portion.choice
+        next.whole = portion.whole
+        next.fraction = portion.fraction
+        food = saved
+        portion = next
+    }
+}
+
+/// A saved recipe's ingredients on its Track screen (CR-1 R1.1): name, amount and calories each.
+private struct RecipeIngredientsSection: View {
+    let recipe: PortionSheet.Recipe
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Section("Ingredients") {
+            if let items = recipe.items {
+                ForEach(items) { item in
+                    HStack(spacing: 12) {
+                        Text(item.icon).font(.title3)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name).foregroundStyle(palette.color(item.available ? "ink" : "subtle"))
+                            Text(item.amountText).font(.caption).foregroundStyle(palette.color("subtle"))
+                        }
+                        Spacer()
+                        Text("\(item.calories) cal").monospacedDigit().foregroundStyle(palette.color("subtle"))
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("ingredient-\(item.name)")
+                }
+                if items.isEmpty { Text("No ingredients yet").foregroundStyle(palette.color("subtle")) }
+            } else if let message = recipe.message {
+                Text(message).foregroundStyle(palette.color("error"))
+            } else {
+                ProgressView()
+            }
+        }
     }
 }
