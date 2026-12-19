@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { and, asc, desc, eq, gte, isNull, lte, ne, or } from "drizzle-orm";
+import { and, desc, eq, gte, lte, ne } from "drizzle-orm";
 import type { Db } from "../db/index.js";
-import { activitySteps, glp1Settings, glp1Shots, goals, logEntries, userBody, users, workouts } from "../db/schema.js";
+import { activitySteps, glp1Settings, glp1Shots, logEntries, userBody, users, workouts } from "../db/schema.js";
 import { requireUser } from "../lib/guards.js";
 import { addDays, DAY, daysBetween, todayFor } from "../lib/days.js";
 import { weekStartOf } from "../lib/trends.js";
@@ -11,6 +11,7 @@ import { daySteps, earnedOf } from "../lib/activity.js";
 import { nextDueDay } from "../lib/glp1.js";
 import { sumNutrients, type Nutrients } from "../lib/nutrients.js";
 import { macroShares, MORE_IS_FINE, meanOf, monthDays, roundStat, STAT_NUTRIENTS, statusOf, stepsGoalPerDay } from "../lib/stats.js";
+import { activeStepsGoalOn } from "../lib/goalsData.js";
 import { targetsOn } from "./body-plans.js";
 
 // The chart widgets' numbers (0.28.0 design) and the Home Screen widgets' "today" call: worked out here so the web and
@@ -155,18 +156,6 @@ async function macros(app: FastifyInstance, userId: number, day: string | undefi
   };
 }
 
-/** The steps goal that holds `day`, as the steps-per-day maths takes it: the newest one not ended or kept. */
-async function stepsGoalOn(db: Db, userId: number, day: string) {
-  const [g] = await db
-    .select({ target: goals.target, period: goals.period, measure: goals.measure })
-    .from(goals)
-    .where(and(eq(goals.userId, userId), eq(goals.type, "steps"), isNull(goals.result), isNull(goals.endedAt), lte(goals.startDay, day), or(isNull(goals.endDay), gte(goals.endDay, day))))
-    .orderBy(desc(goals.createdAt), desc(goals.id))
-    .limit(1);
-  if (!g) return null;
-  return { target: g.target, period: g.period === "stretch" ? ("all" as const) : g.period, measure: g.measure === "average" ? ("avg" as const) : ("total" as const) };
-}
-
 async function stepsWeek(app: FastifyInstance, userId: number, day: string | undefined) {
   const { db } = app;
   const today = await todayFor(app, userId);
@@ -176,9 +165,9 @@ async function stepsWeek(app: FastifyInstance, userId: number, day: string | und
   const [stepRows, workoutRows, goal] = await Promise.all([
     db.select({ day: activitySteps.day, source: activitySteps.source, steps: activitySteps.steps }).from(activitySteps).where(and(eq(activitySteps.userId, userId), gte(activitySteps.day, weekStart), lte(activitySteps.day, through))),
     db.select({ day: workouts.day, calories: workouts.calories }).from(workouts).where(and(eq(workouts.userId, userId), gte(workouts.day, weekStart), lte(workouts.day, through))),
-    stepsGoalOn(db, userId, picked),
+    activeStepsGoalOn(db, userId, picked),
   ]);
-  const perDay = stepsGoalPerDay(goal, picked);
+  const perDay = stepsGoalPerDay(goal && { target: goal.target, period: goal.period, measure: goal.measure === "average" ? "avg" : "total" }, picked);
   const goalPerDay = perDay === null ? null : Math.round(perDay);
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(weekStart, i);
@@ -197,7 +186,7 @@ async function stepsWeek(app: FastifyInstance, userId: number, day: string | und
     days,
     summary: {
       avgSteps: avg === null ? null : Math.round(avg),
-      daysHit: goalPerDay === null ? 0 : counted.filter((s) => s >= goalPerDay).length,
+      daysHit: perDay === null ? 0 : counted.filter((s) => s >= perDay!).length,
       fullDays: full.length,
       workouts: days.reduce((a, d) => a + d.workouts, 0),
       workoutCalories: days.reduce((a, d) => a + d.workoutCalories, 0),

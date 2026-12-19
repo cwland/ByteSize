@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestApp, type TestApp } from "./helpers.js";
-import { targets, userBody } from "../src/db/schema.js";
+import { goals, targets, userBody } from "../src/db/schema.js";
 
 // The chart widgets' calls (0.28.0 design). Today is Saturday 2026-12-19, noon in Denver; weeks start Monday unless said.
 let t: TestApp;
@@ -106,16 +106,19 @@ describe("GET /api/stats/nutrient-week", () => {
     expect(JSON.stringify(empty)).not.toContain("NaN");
   });
 
-  it("rejects an unknown nutrient, counts food only (water alone isn't a logged day), and ignores other people's entries", async () => {
+  it("rejects an unknown nutrient or day, counts food only (water alone isn't a logged day), ignores other people's entries and needs sign-in", async () => {
     await plan();
     expect((await t.api("GET", "/api/stats/nutrient-week?nutrient=sodium")).status).toBe(400);
     expect((await t.api("POST", "/api/log", { day: "2026-12-14", water_ml: 500 })).status).toBe(200);
     expect((await get("nutrient-week")).days[0].logged).toBe(false);
     await eat("2026-12-15", { calories: 900 });
+    expect((await t.api("GET", "/api/stats/nutrient-week?day=2026-12-32")).status).toBe(400);
     const blair = await t.createUser("blair");
     t.setToken(blair.token);
     const w = await get("nutrient-week");
     expect(w.days.every((d: any) => !d.logged && d.total === 0)).toBe(true);
+    t.setToken("");
+    expect((await t.api("GET", "/api/stats/nutrient-week")).status).toBe(401);
   });
 });
 
@@ -162,12 +165,14 @@ describe("GET /api/stats/calories-month", () => {
     expect(none.days[8]).toMatchObject({ logged: true, total: 1700, status: null });
   });
 
-  it("rejects a bad month, needs sign-in and only counts the person's own entries", async () => {
+  it("rejects a bad month, only counts the person's own entries and needs sign-in", async () => {
     expect((await t.api("GET", "/api/stats/calories-month?month=2026-13")).status).toBe(400);
     await eat("2026-12-05", { calories: 1800 });
     const blair = await t.createUser("blair");
     t.setToken(blair.token);
     expect((await get("calories-month")).summary.notLogged).toBe(19);
+    t.setToken("");
+    expect((await t.api("GET", "/api/stats/calories-month")).status).toBe(401);
   });
 });
 
@@ -250,6 +255,29 @@ describe("GET /api/stats/steps-week", () => {
     expect(w.goalPerDay).toBeNull();
     expect(w.summary.daysHit).toBe(0);
     expect(w.summary.fullDays).toBe(5);
+  });
+
+  it("takes the active average goal over a newer weekly total, as Activity does; a stretch total gives none", async () => {
+    await logSteps();
+    // The goals call keeps one steps goal at a time, so older rows are put in directly
+    const row = (over: Partial<typeof goals.$inferInsert>) =>
+      t.db.insert(goals).values({ userId, type: "steps", name: "Steps", target: 8000, period: "week", measure: "average", startDay: "2026-12-01", createdAt: new Date("2026-12-01T00:00:00Z"), ...over });
+    await row({});
+    await row({ measure: "total", target: 35000, createdAt: new Date("2026-12-10T00:00:00Z") });
+    expect((await get("steps-week")).goalPerDay).toBe(8000);
+    expect((await t.api("GET", "/api/activity/2026-12-19")).body.stepGoal).toBe(8000);
+    await fresh();
+    await row({ measure: "total", target: 350000, period: "stretch", endDay: "2027-01-31" });
+    expect((await get("steps-week")).goalPerDay).toBeNull();
+  });
+
+  it("counts a day as hit against the exact per-day goal, not the rounded one", async () => {
+    await t.api("PUT", "/api/steps/2026-12-14", { steps: 8000 });
+    await t.api("PUT", "/api/steps/2026-12-15", { steps: 8001 });
+    expect((await goal({ measure: "total", target: 248012, period: "month", start: "2026-12-01", end: "2026-12-31" })).status).toBe(200);
+    const w = await get("steps-week"); // 248012 / 31 = 8000.39
+    expect(w.goalPerDay).toBe(8000);
+    expect(w.summary.daysHit).toBe(1);
   });
 
   it("an empty week has no average and no NaN; Sunday weeks start on the 13th", async () => {
