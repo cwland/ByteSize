@@ -73,6 +73,7 @@ function Backups() {
   // A finished restore; warning: the data was restored but something after it (the photos) wasn't
   const [restored, setRestored] = useState<{ unreadableKeys: string[]; warning?: string } | null>(null);
   const [restoreError, setRestoreError] = useState<Msg>(null);
+  const [showAll, setShowAll] = useState(false); // the list starts on the newest backup only
   const picks = useRef(0);
 
   const load = useCallback(async () => {
@@ -162,41 +163,49 @@ function Backups() {
       ) : list.backups.length === 0 ? (
         <p className="mt-4 text-muted">No backups yet.</p>
       ) : (
-        <ul className="mt-4 divide-y divide-line">
-          {list.backups.map((b) => (
-            <li key={b.name} className="py-3">
-              <p className="font-semibold">{new Date(b.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: user.timezone })}</p>
-              <p className="text-sm text-muted">
-                {sizeText(b.size)}
-                {isSafetyBackup(b.name) && <span className="ml-2 rounded-full bg-pressed px-2 py-0.5 text-xs font-semibold text-subtle">before restore</span>}
-              </p>
-              {deleting === b.name ? (
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                  <span className="font-semibold">Delete this backup?</span>
-                  <button type="button" onClick={() => void remove(b.name)} disabled={busy} className={`${linkButton} text-error`}>
-                    Yes, delete
-                  </button>
-                  <button type="button" onClick={() => setDeleting(null)} disabled={busy} className={linkButton}>
-                    Keep it
-                  </button>
-                </div>
-              ) : (
-                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                  <button type="button" onClick={() => void get(b.name)} disabled={busy} className={linkButton}>
-                    Download
-                  </button>
-                  <button type="button" onClick={() => startRestore({ kind: "server", name: b.name })} disabled={busy} className={linkButton}>
-                    Restore
-                  </button>
-                  <button type="button" onClick={() => setDeleting(b.name)} disabled={busy} className={linkButton}>
-                    Delete
-                  </button>
-                </div>
-              )}
-              {restoring?.kind === "server" && restoring.name === b.name && panel(restoring)}
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="mt-4 divide-y divide-line">
+            {/* the API lists newest first */}
+            {list.backups.slice(0, showAll ? list.backups.length : 1).map((b) => (
+              <li key={b.name} className="py-3">
+                <p className="font-semibold">{new Date(b.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: user.timezone })}</p>
+                <p className="text-sm text-muted">
+                  {sizeText(b.size)}
+                  {isSafetyBackup(b.name) && <span className="ml-2 rounded-full bg-pressed px-2 py-0.5 text-xs font-semibold text-subtle">before restore</span>}
+                </p>
+                {deleting === b.name ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                    <span className="font-semibold">Delete this backup?</span>
+                    <button type="button" onClick={() => void remove(b.name)} disabled={busy} className={`${linkButton} text-error`}>
+                      Yes, delete
+                    </button>
+                    <button type="button" onClick={() => setDeleting(null)} disabled={busy} className={linkButton}>
+                      Keep it
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    <button type="button" onClick={() => void get(b.name)} disabled={busy} className={linkButton}>
+                      Download
+                    </button>
+                    <button type="button" onClick={() => startRestore({ kind: "server", name: b.name })} disabled={busy} className={linkButton}>
+                      Restore
+                    </button>
+                    <button type="button" onClick={() => setDeleting(b.name)} disabled={busy} className={linkButton}>
+                      Delete
+                    </button>
+                  </div>
+                )}
+                {restoring?.kind === "server" && restoring.name === b.name && panel(restoring)}
+              </li>
+            ))}
+          </ul>
+          {list.backups.length > 1 && (
+            <button type="button" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)} className={`${secondaryButton} mt-3`}>
+              {showAll ? "Show fewer" : `Show all ${list.backups.length} backups`}
+            </button>
+          )}
+        </>
       )}
       <div className="mt-5 border-t border-line pt-4">
         <label className={labelClass}>

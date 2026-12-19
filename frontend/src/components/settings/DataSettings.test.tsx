@@ -67,6 +67,7 @@ describe("DataSettings", () => {
     fakeServer({ "GET /api/admin/backups": () => backupList });
     renderWithSession(<DataSettings />);
     expect(await screen.findByText("ByteSize backs up everything each night and keeps the newest 14.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all 3 backups" }));
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(3);
     expect(within(rows[0]).getByText("2.4 MB")).toBeInTheDocument();
@@ -76,6 +77,40 @@ describe("DataSettings", () => {
     // Denver is UTC-7 in November: 09:00 UTC is 2:00 AM
     expect(within(rows[0]).getByText(/2:00\s?AM/)).toBeInTheDocument();
     for (const name of ["Download", "Restore", "Delete"]) expect(within(rows[0]).getByRole("button", { name })).toBeInTheDocument();
+  });
+
+  it("with several backups only the newest shows until Show all is clicked", async () => {
+    fakeServer({ "GET /api/admin/backups": () => backupList });
+    renderWithSession(<DataSettings />);
+    const toggle = await screen.findByRole("button", { name: "Show all 3 backups" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(within(screen.getAllByRole("listitem")[0]).getByText("2.4 MB")).toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    const fewer = screen.getByRole("button", { name: "Show fewer" });
+    expect(fewer).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(fewer);
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Show all 3 backups" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("a single backup has no show-all button", async () => {
+    fakeServer({ "GET /api/admin/backups": () => ({ ...backupList, backups: backupList.backups.slice(0, 1) }) });
+    renderWithSession(<DataSettings />);
+    expect(await screen.findAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Show all|Show fewer/ })).not.toBeInTheDocument();
+  });
+
+  it("deleting the only visible backup shows the next newest", async () => {
+    fakeServer({ "GET /api/admin/backups": () => backupList, "DELETE /api/admin/backups/:name": () => ({ status: 204 }) });
+    renderWithSession(<DataSettings />);
+    const row = (await screen.findAllByRole("listitem"))[0];
+    await userEvent.click(within(row).getByRole("button", { name: "Delete" }));
+    await userEvent.click(within(row).getByRole("button", { name: "Yes, delete" }));
+    await waitFor(() => expect(within(screen.getAllByRole("listitem")[0]).getByText("1.0 MB")).toBeInTheDocument());
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Show all 2 backups" })).toBeInTheDocument();
   });
 
   it("says when there are no backups", async () => {
@@ -96,14 +131,17 @@ describe("DataSettings", () => {
     await userEvent.click(screen.getByRole("button", { name: "Back up now" }));
     expect(await screen.findByText("2.9 MB")).toBeInTheDocument();
     expect(writes().map((w) => `${w.method} ${w.path}`)).toEqual(["POST /api/admin/backups"]);
-    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    // still collapsed: the new backup is the one row shown
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(within(screen.getAllByRole("listitem")[0]).getByText("2.9 MB")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show all 4 backups" })).toBeInTheDocument();
   });
 
   it("Delete asks first, then sends DELETE", async () => {
     const { writes } = fakeServer({ "GET /api/admin/backups": () => backupList, "DELETE /api/admin/backups/:name": () => ({ status: 204 }) });
     renderWithSession(<DataSettings />);
-    const row = (await screen.findAllByRole("listitem"))[2];
+    await userEvent.click(await screen.findByRole("button", { name: "Show all 3 backups" }));
+    const row = screen.getAllByRole("listitem")[2];
     await userEvent.click(within(row).getByRole("button", { name: "Delete" }));
     expect(writes()).toEqual([]);
     expect(within(row).getByText("Delete this backup?")).toBeInTheDocument();
@@ -252,7 +290,8 @@ describe("DataSettings", () => {
       "POST /api/admin/backups": () => ((posted = true), { backup: made }),
     });
     renderWithSession(<DataSettings />);
-    expect(await screen.findAllByRole("listitem")).toHaveLength(4);
+    await userEvent.click(await screen.findByRole("button", { name: "Show all 4 backups" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
     await userEvent.click(screen.getByRole("button", { name: "Back up now" }));
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(3));
     expect(screen.queryByText("100 B")).not.toBeInTheDocument();
@@ -305,7 +344,8 @@ describe("DataSettings", () => {
     await userEvent.type(screen.getByLabelText("Type RESTORE to confirm"), "RESTORE");
     await userEvent.click(within(screen.getByRole("group", { name: "Confirm restore" })).getByRole("button", { name: "Restore" }));
     expect(await screen.findByText("500.0 KB")).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getAllByRole("listitem")).toHaveLength(1); // collapsed: the safety backup is the newest
+    expect(screen.getByRole("button", { name: "Show all 4 backups" })).toBeInTheDocument();
   });
 
   it("data restored but its photos not: shows the server's message with the Sign in button", async () => {
