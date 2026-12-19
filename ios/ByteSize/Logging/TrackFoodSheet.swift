@@ -243,8 +243,8 @@ struct TrackFoodSheet: View {
     }
 }
 
-/// Chips that wrap onto the next line when the row is full.
-private struct FlowLayout: Layout {
+/// Chips that wrap onto the next line when the row is full (also the Dashboard chart widgets' chips and legends).
+struct FlowLayout: Layout {
     var spacing: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

@@ -211,7 +211,8 @@ public struct AfterInjection: Codable, Equatable, Sendable {
 // MARK: - A card's data
 
 /// What a chart card shows: loads when its key (the picked week, month or nutrient) changes, not before. A 404 means the
-/// server is from before the widget ("Update your server to use this widget").
+/// server is from before the widget ("Update your server to use this widget"). `value(for:)` gives the figures only for
+/// the key they were loaded for, so a card never labels last week's figures as this week's while this week loads.
 @MainActor
 @Observable
 public final class StatsCardModel<Value: Decodable & Sendable> {
@@ -219,27 +220,43 @@ public final class StatsCardModel<Value: Decodable & Sendable> {
 
     public private(set) var state: State = .loading
     public private(set) var value: Value?
+    /// The key `value` was loaded for
+    public private(set) var valueKey: String?
 
     private var key: String?
     private var latest = 0
+    /// A load is running for `key` (a new `show` for the same key then takes it over: the task that started it may be
+    /// the one being cancelled)
+    private var running = false
 
     public init() {}
 
+    /// The figures for `key`, once they have arrived (nil while that key loads, even if an older key's are in hand).
+    public func value(for key: String) -> Value? { valueKey == key ? value : nil }
+
     /// Load for `key`; the same key again makes no request (a failed one is tried again).
     public func show(key: String, load: () async throws -> Value) async {
-        if self.key == key, !isFailed { return }
+        if self.key == key, !running, !isFailed { return }
         self.key = key
         latest += 1
         let mine = latest
-        if value == nil { state = .loading }
+        running = true
+        defer { if mine == latest { running = false } }
+        if value(for: key) == nil { state = .loading }
         do {
             let v = try await load()
             guard mine == latest else { return }
             value = v
+            valueKey = key
             state = .loaded
+        } catch is CancellationError {
+            // The card went away or a newer key took over: not a failure. If nothing newer has started, forget the key so
+            // the next `show` loads again.
+            if mine == latest { self.key = nil }
         } catch let APIError.server(status, _) where status == 404 {
             guard mine == latest else { return }
             value = nil
+            valueKey = nil
             state = .needsUpdate
         } catch {
             guard mine == latest else { return }

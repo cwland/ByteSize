@@ -117,8 +117,15 @@ struct DashboardView: View {
         case .shots: ShotCard(dashboard: dashboard, days: days)
         case .caloriesWeekCompare: CaloriesCompareCard(model: dashboard.caloriesWeek, days: days)
         case .caloriesWeekByMeal: CaloriesByMealCard(model: dashboard.caloriesWeek, days: days)
-        // TODO(0.28.0 Task 9): the chart cards; until then the cases only keep this switch exhaustive
-        case .nutrientWeek, .weightTrend, .eatingVsScale, .shotCycle, .caloriesMonth, .macroSplit, .stepsWeek: EmptyView()
+        case .nutrientWeek: NutrientWeekCard(dashboard: dashboard)
+        case .weightTrend: WeightTrendCard(dashboard: dashboard, days: days, units: units)
+        case .eatingVsScale: EatingVsScaleCard(dashboard: dashboard, units: units)
+        case .shotCycle:
+            // only while GLP-1 tracking is on (Add widget says so)
+            if dashboard.glp1On { ShotCycleCard(dashboard: dashboard, days: days) }
+        case .caloriesMonth: CaloriesMonthCard(dashboard: dashboard, days: days)
+        case .macroSplit: MacroSplitCard(dashboard: dashboard, days: days)
+        case .stepsWeek: StepsWeekCard(dashboard: dashboard)
         }
     }
 
@@ -151,6 +158,14 @@ struct DashboardView: View {
 struct WidgetDrawer: View {
     let dashboard: DashboardModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.palette) private var palette
+    @State private var detent: PresentationDetent
+
+    init(dashboard: DashboardModel) {
+        self.dashboard = dashboard
+        // a long list opens tall enough to see most of it
+        _detent = State(initialValue: dashboard.hidden.count > 5 ? .large : .medium)
+    }
 
     var body: some View {
         NavigationStack {
@@ -161,26 +176,41 @@ struct WidgetDrawer: View {
                     Section { ForEach(plain) { row($0) } }
                 }
                 ForEach(sections, id: \.self) { name in
-                    Section(name) { ForEach(dashboard.hidden.filter { $0.section == name }) { row($0) } }
+                    Section {
+                        ForEach(dashboard.hidden.filter { $0.section == name }) { row($0) }
+                    } header: {
+                        Text(name).accessibilityIdentifier("drawerHeading-\(name)")
+                    }
                 }
             }
             .navigationTitle("Add widget")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $detent)
     }
 
     private var sections: [String] {
         dashboard.hidden.compactMap(\.section).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     }
 
+    /// Shot cycle needs GLP-1 tracking; its row stays, with the reason, until it's on
+    private func note(_ widget: DashboardWidget) -> String? {
+        widget == .shotCycle && !dashboard.glp1On ? "Turn on GLP-1 tracking to use this" : nil
+    }
+
     private func row(_ widget: DashboardWidget) -> some View {
-        Button {
+        let note = note(widget)
+        return Button {
             dashboard.add(widget)
-            if dashboard.hidden.isEmpty { dismiss() }
+            // nothing left to add (a row waiting on a setting stays, so the drawer stays too)
+            if dashboard.hidden.allSatisfy({ self.note($0) != nil }) { dismiss() }
         } label: {
-            Label(widget.title, systemImage: widget.systemImage)
+            VStack(alignment: .leading, spacing: 2) {
+                Label(widget.title, systemImage: widget.systemImage)
+                if let note { Text(note).font(.caption).foregroundStyle(palette.color("subtle")) }
+            }
         }
+        .disabled(note != nil)
     }
 }

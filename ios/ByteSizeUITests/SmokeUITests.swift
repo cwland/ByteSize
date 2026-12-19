@@ -363,6 +363,98 @@ final class SmokeUITests: XCTestCase {
         shot("41-calories-by-meal")
     }
 
+    /// 0.28.0: the seven chart widgets are opt-in, under their headings in Add widget, and draw the server's figures
+    /// (the stub's mockup week: protein Mon 124, Tue 98, Wed 131, Thu 115, Fri 108, today 72, range 110-130).
+    func testAddChartWidgets() {
+        signedIn()
+        XCTAssertTrue(app.staticTexts["362 to go"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Nutrients this week"].exists, "not on a new Dashboard")
+        addChartWidgets(checkHeadings: true)
+
+        // Nutrients this week: chips wrap, Protein shows its own counts
+        let nutrients = app.staticTexts["Nutrients this week"]
+        XCTAssertTrue(reveal(nutrients).waitForExistence(timeout: 5))
+        let protein = reveal(app.buttons["Protein"].firstMatch)
+        XCTAssertTrue(protein.waitForExistence(timeout: 5), "a chip for each nutrient with a range")
+        XCTAssertTrue(app.buttons["Calories"].firstMatch.exists && app.buttons["Fiber"].firstMatch.exists)
+        protein.tap()
+        XCTAssertTrue(app.staticTexts["2 in range · 2 under · 1 above"].waitForExistence(timeout: 5))
+        XCTAssertTrue(protein.isSelected)
+        shot("42-nutrients-this-week")
+
+        // Weight trend, with the estimated goal date as a range
+        XCTAssertTrue(reveal(app.staticTexts["Weight trend"]).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Apr 12 – May 3, 2027")).firstMatch.waitForExistence(timeout: 5))
+        shot("43-weight-trend")
+
+        XCTAssertTrue(reveal(app.staticTexts["Eating vs the scale"]).waitForExistence(timeout: 5))
+        XCTAssertTrue(reveal(app.staticTexts["Your shot cycle"]).waitForExistence(timeout: 5))
+        shot("44-shot-cycle")
+
+        // Month calendar: tapping a day moves the Dashboard to it (the status is in its words, not just its colour)
+        XCTAssertTrue(reveal(app.descendants(matching: .any)["Month calendar"].firstMatch).waitForExistence(timeout: 5), "the card is the Month calendar; its heading is the month")
+        XCTAssertTrue(app.staticTexts["December"].exists)
+        let sixth = reveal(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "December 6:")).firstMatch)
+        XCTAssertTrue(sixth.waitForExistence(timeout: 5))
+        XCTAssertEqual(sixth.label, "December 6: over")
+        shot("45-month-calendar")
+        sixth.tap()
+        let header = app.buttons["dayHeader"]
+        XCTAssertTrue(waitUntil { header.exists && header.label.contains("Sun") && header.label.contains("Dec 6") }, "the day strip moved to Sunday, Dec 6: \(header.label)")
+
+        // Macro split and Steps & workouts
+        XCTAssertTrue(reveal(app.staticTexts["Macro split"]).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["38%"].firstMatch.waitForExistence(timeout: 5))
+        shot("46-macro-split")
+        XCTAssertTrue(reveal(app.staticTexts["Steps & workouts"]).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "3 workouts")).firstMatch.waitForExistence(timeout: 5))
+        shot("47-steps-and-workouts")
+
+        // A server from before 0.28.0 answers 404 (stub mode -UITestStubOldServer): each card says so, none crashes
+        app.terminate()
+        app.launchArguments = ["-UITestStubServer", "-UITestStubOldServer"]
+        app.launch()
+        signedIn()
+        XCTAssertTrue(app.staticTexts["362 to go"].waitForExistence(timeout: 5))
+        addChartWidgets(checkHeadings: false)
+        XCTAssertTrue(reveal(app.staticTexts["Nutrients this week"]).waitForExistence(timeout: 5))
+        let update = app.staticTexts.matching(NSPredicate(format: "label == %@", "Update your server to use this widget"))
+        XCTAssertTrue(update.firstMatch.waitForExistence(timeout: 8))
+        for title in ["Month calendar", "Macro split", "Steps & workouts", "Eating vs the scale", "Your shot cycle"] {
+            XCTAssertTrue(reveal(app.descendants(matching: .any)[title].firstMatch).waitForExistence(timeout: 5), title)
+        }
+        XCTAssertTrue(waitUntil(timeout: 8) { update.count >= 6 }, "nutrients, eating vs the scale, shot cycle, month, macros and steps each say so (\(update.count))")
+        shot("48-older-server")
+    }
+
+    /// Edit › Add widget: the six headings, then every chart widget, then Done.
+    private func addChartWidgets(checkHeadings: Bool) {
+        app.buttons["Edit"].tap()
+        let add = app.buttons["Add widget"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 3))
+        add.tap()
+        // Each widget's row, top to bottom (a swipe down on the sheet's list could close the sheet). The heading above a
+        // section's first row is there until that row is added.
+        let rows: [(title: String, heading: String?)] = [
+            ("Nutrients this week", "Nutrients"), ("Weight trend", "Weight"), ("Eating vs the scale", nil), ("Your shot cycle", "GLP-1"),
+            ("Month calendar", "Consistency"), ("Macro split", "Macros"), ("Steps & workouts", "Activity"),
+        ]
+        for (title, heading) in rows {
+            let row = app.buttons[title].firstMatch
+            for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+            XCTAssertTrue(row.exists && row.isHittable, title)
+            if checkHeadings, let heading {
+                XCTAssertTrue(app.staticTexts["drawerHeading-\(heading)"].exists, "the \(heading) heading")
+            }
+            row.tap()
+        }
+        // the drawer closes by itself once nothing is left to add; otherwise close it
+        let drawer = app.navigationBars["Add widget"]
+        if drawer.waitForExistence(timeout: 1) { drawer.buttons["Done"].tap() }
+        XCTAssertTrue(waitUntil(timeout: 3) { !drawer.exists })
+        app.buttons["Done"].firstMatch.tap()
+    }
+
     // MARK: - Round 3: logging food (the stub knows "Banana", barcode 0012345678905, and estimates "2 eggs and toast")
 
     /// Puts the keyboard away as a person would: a tap outside the text box (here, on the screen's title).

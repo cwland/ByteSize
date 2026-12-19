@@ -161,6 +161,44 @@ final class StatsModelsTests: XCTestCase {
         XCTAssertEqual(queries("/api/stats/macros").count, 2)
     }
 
+    func testACancelledLoadIsNotAFailureAndTheNextShowLoadsAgain() async {
+        serve(["/api/stats/macros": #"{"day":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"shares":null,"loggedDays":0},"thisWeek":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"shares":null,"loggedDays":0},"lastWeek":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"shares":null,"loggedDays":0}}"#])
+        let m = StatsCardModel<MacrosStats>()
+        await m.show(key: "k") { throw CancellationError() }
+        XCTAssertEqual(m.state, .loading, "a cancel is not a failure")
+        XCTAssertNil(m.value)
+        await m.show(key: "k") { try await self.api.send(StatsAPI.macros(day: "2026-12-04")) }
+        XCTAssertEqual(m.state, .loaded, "the same key loads again after a cancel")
+        XCTAssertEqual(queries("/api/stats/macros").count, 1)
+    }
+
+    func testAShowForTheKeyRunningTakesOverFromACancelledOne() async {
+        serve(["/api/stats/macros": #"{"day":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"shares":null,"loggedDays":0},"thisWeek":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"shares":null,"loggedDays":0},"lastWeek":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"shares":null,"loggedDays":0}}"#])
+        let m = StatsCardModel<MacrosStats>()
+        // the first load is still running when the same key is asked for again (the view's task was restarted)
+        let first = Task { await m.show(key: "k") { try await Task.sleep(for: .milliseconds(200)); throw CancellationError() } }
+        try? await Task.sleep(for: .milliseconds(30))
+        await m.show(key: "k") { try await self.api.send(StatsAPI.macros(day: "2026-12-04")) }
+        await first.value
+        XCTAssertEqual(m.state, .loaded)
+        XCTAssertNotNil(m.value(for: "k"))
+    }
+
+    func testFiguresAreOnlyForTheKeyTheyWereLoadedFor() async {
+        serve(["/api/stats/steps-week": #"{"weekStart":"2026-11-30","weekEnd":"2026-12-06","today":"2026-12-04","goalPerDay":null,"days":[],"summary":{"avgSteps":null,"daysHit":0,"fullDays":0,"workouts":0,"workoutCalories":0}}"#])
+        let m = StatsCardModel<StepsWeek>()
+        await m.show(key: "2026-11-30") { try await self.api.send(StatsAPI.stepsWeek(day: "2026-12-04")) }
+        XCTAssertNotNil(m.value(for: "2026-11-30"))
+        var during: StepsWeek?? = nil
+        await m.show(key: "2026-12-07") {
+            during = .some(m.value(for: "2026-12-07"))
+            return try await self.api.send(StatsAPI.stepsWeek(day: "2026-12-08"))
+        }
+        XCTAssertNil(during!, "nothing for the new week while it loads")
+        XCTAssertNil(m.value(for: "2026-11-30"), "last week's figures are not this week's")
+        XCTAssertNotNil(m.value(for: "2026-12-07"))
+    }
+
     // MARK: words
 
     func testCountsText() {

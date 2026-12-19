@@ -40,6 +40,60 @@ final class DashboardModelTests: XCTestCase {
 
     private let chartWidgets: [DashboardWidget] = [.nutrientWeek, .weightTrend, .eatingVsScale, .shotCycle, .caloriesMonth, .macroSplit, .stepsWeek]
 
+    /// 0.27.0's weekly trends have no status, and its after-injection view no side effects: "Update your server"
+    func testAnOlderServerNeedsAnUpdateForEatingVsScaleAndShotCycle() async {
+        HTTPStub.requests = []
+        HTTPStub.handler = { req in
+            switch req.url?.path() ?? "" {
+            case "/api/trends/weekly": return .json(200, #"{"weeks":[{"start":"2026-11-15","end":"2026-11-21","daysLogged":3,"avg":{"calories":1700,"protein_g":100,"fiber_g":20,"water_ml":1500},"weightChangeKg":null}]}"#)
+            case "/api/glp1/after-injection": return .json(200, #"{"enough":true,"days":[]}"#)
+            default: return .json(404, #"{"error":"Not found"}"#)
+            }
+        }
+        let (m, _) = model()
+        await m.showEatingVsScale()
+        await m.showShotCycle()
+        XCTAssertEqual(m.eatingVsScale.state, .needsUpdate)
+        XCTAssertEqual(m.shotCycle.state, .needsUpdate)
+        await m.showMacros()
+        XCTAssertEqual(m.macros.state, .needsUpdate, "a 404")
+    }
+
+    func testEatingVsScaleListsTheWeeksOldestFirst() async {
+        HTTPStub.requests = []
+        HTTPStub.handler = { req in
+            switch req.url?.path() ?? "" {
+            case "/api/trends/weekly": return .json(200, #"{"weeks":[{"start":"2026-11-15","end":"2026-11-21","daysLogged":3,"caloriesInRange":1,"avg":{"calories":1700,"protein_g":100,"fiber_g":20,"water_ml":1500},"status":{"calories":"in"},"weightChangeKg":null},{"start":"2026-11-08","end":"2026-11-14","daysLogged":0,"caloriesInRange":0,"avg":{"calories":null,"protein_g":null,"fiber_g":null,"water_ml":null},"status":{},"weightChangeKg":null}]}"#)
+            case "/api/weight": return .json(200, #"{"weighIns":[{"day":"2026-11-10","weightKg":84,"trendKg":84}],"latest":null,"goalKg":null}"#)
+            default: return .json(404, #"{"error":"Not found"}"#)
+            }
+        }
+        let (m, _) = model()
+        await m.showEatingVsScale()
+        XCTAssertEqual(m.eatingVsScale.value?.weeks.map(\.start), ["2026-11-08", "2026-11-15"])
+        XCTAssertEqual(m.eatingVsScale.value?.weighIns.count, 1)
+    }
+
+    /// A write to the log (the day reloads) makes every chart card load again at its next show
+    func testALogWriteMakesTheChartsLoadAgain() async {
+        serve()
+        HTTPStub.requests = []
+        let base = HTTPStub.handler
+        HTTPStub.handler = { req in
+            req.url?.path() == "/api/stats/macros" ? .json(200, #"{"day":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"shares":null,"loggedDays":0},"thisWeek":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"shares":null,"loggedDays":0},"lastWeek":{"calories":0,"protein_g":0,"carbs_g":0,"fat_g":0,"shares":null,"loggedDays":0}}"#) : base(req)
+        }
+        let (m, days) = model()
+        await m.showMacros()
+        await m.showMacros()
+        XCTAssertEqual(requests("GET", "/api/stats/macros").count, 1)
+        await days.reload()
+        await m.showMacros()
+        XCTAssertEqual(requests("GET", "/api/stats/macros").count, 2, "the day was reloaded after a write")
+        days.invalidate("2026-11-18") // a copy or move into another day
+        await m.showMacros()
+        XCTAssertEqual(requests("GET", "/api/stats/macros").count, 3)
+    }
+
     func testChartWidgetIdsAndHeadings() {
         XCTAssertEqual(chartWidgets.map(\.rawValue), ["nutrient-week", "weight-trend", "eating-vs-scale", "shot-cycle", "calories-month", "macro-split", "steps-week"])
         XCTAssertEqual(chartWidgets.map(\.section), ["Nutrients", "Weight", "Weight", "GLP-1", "Consistency", "Macros", "Activity"])

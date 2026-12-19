@@ -101,8 +101,15 @@ public final class DayStore {
     public func isFuture(_ day: String) -> Bool { day > today }
     public var selectedIsFuture: Bool { isFuture(selected) }
 
+    /// Counts the times the log is known to have changed (a day dropped from the cache, or the day reloaded after a
+    /// write): the chart widgets load again when it moves.
+    public private(set) var changes = 0
+
     /// A day changed elsewhere (a copy or move into it): don't show it from the cache again.
-    public func invalidate(_ day: String) { cache[day] = nil }
+    public func invalidate(_ day: String) {
+        cache[day] = nil
+        changes += 1
+    }
 
     func isCached(_ day: String) -> Bool { cache[day] != nil }
 
@@ -187,6 +194,7 @@ public final class DayStore {
         }
         await dots
         guard mine == latest else { return }
+        if forceLogged { changes += 1 } // after a write (or a pull to refresh): the charts built on the log are out of date
         loading = false
     }
 }

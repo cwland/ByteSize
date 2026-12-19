@@ -18,8 +18,20 @@ public final class DashboardModel {
     /// The week the weekly calorie widgets show (2026-12-04)
     public let caloriesWeek: CaloriesWeekModel
 
-    private let api: APIClient
-    private let dayStore: DayStore
+    // The chart widgets (0.28.0): one model each; the Dashboard cards ask for their key (see ChartCardsModel.swift)
+    public let nutrientWeek = StatsCardModel<NutrientWeek>()
+    public let caloriesMonth = StatsCardModel<CaloriesMonth>()
+    public let macros = StatsCardModel<MacrosStats>()
+    public let stepsWeek = StatsCardModel<StepsWeek>()
+    public let weightTrend = StatsCardModel<WeightView>()
+    public let eatingVsScale = StatsCardModel<EatingScale>()
+    public let shotCycle = StatsCardModel<AfterInjection>()
+    /// Bumped when something other than the log changes what a chart shows (a weigh-in, a shot)
+    var extraChanges = 0
+    @ObservationIgnored var seenChanges = 0
+
+    let api: APIClient
+    let dayStore: DayStore
     private var beforeEditing: [DashboardWidget] = []
 
     /// How far back the Weight widget looks for the change since the last weigh-in.
@@ -130,10 +142,12 @@ public final class DashboardModel {
 
     private func loadWeight() async {
         weight = try? await api.send(BodyAPI.weight(from: DayMath.add(-Self.weightDays, to: dayStore.today)))
+        extraChanges += 1 // the Weight trend and Eating vs the scale cards draw from the weigh-ins too
     }
 
     private func loadGlp1() async {
         glp1 = try? await api.send(BodyAPI.glp1())
+        extraChanges += 1 // the Shot cycle card
     }
 
     static func recentBadges(_ all: [BadgeItem]) -> [BadgeItem] {

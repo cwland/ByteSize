@@ -12,6 +12,11 @@ final class StubServer: URLProtocol, @unchecked Sendable {
 
     static var isOn: Bool { CommandLine.arguments.contains(launchArgument) }
 
+    /// With -UITestStubOldServer too, the stub is a 0.27.0 server: the chart widgets' routes answer 404 and the weekly
+    /// trends and after-injection views come without what the Eating vs the scale and Shot cycle cards need.
+    static let oldServerArgument = "-UITestStubOldServer"
+    static var isOldServer: Bool { CommandLine.arguments.contains(oldServerArgument) }
+
     static var session: URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubServer.self]
@@ -151,7 +156,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             // Lost by the scale (first − latest weigh-in) and by the trend (the stub's trend sits 0.3 kg above)
             let lost = (weighIns.first?.kg).flatMap { f in weighIns.last.map { f - $0.kg } }
             let lostTrend = lost.map { $0 - 0.3 }
-            return #"{"weighIns":[\#(list.joined(separator: ","))],"start":\#(first),"latest":\#(last),"trendKg":\#(weighIns.last.map { "\($0.kg + 0.3)" } ?? "null"),"goalKg":75,"lostKg":\#(lost.map { "\($0)" } ?? "null"),"lostTrendKg":\#(lostTrend.map { "\($0)" } ?? "null"),"goalDate":{"status":"ok","date":"\#(Self.offset(120))","earliest":"\#(Self.offset(100))","latest":"\#(Self.offset(150))"}}"#
+            return #"{"weighIns":[\#(list.joined(separator: ","))],"start":\#(first),"latest":\#(last),"trendKg":\#(weighIns.last.map { "\($0.kg + 0.3)" } ?? "null"),"goalKg":75,"lostKg":\#(lost.map { "\($0)" } ?? "null"),"lostTrendKg":\#(lostTrend.map { "\($0)" } ?? "null"),"goalDate":{"status":"ok","date":"2027-04-22","earliest":"2027-04-12","latest":"2027-05-03"}}"#
         }
 
         private static var goalsJSON: String {
@@ -197,6 +202,101 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         static let fajita = #"{"food":{"name":"Fajita veggies","brand":null,"category":"vegetables","icon":"🫑","barcode":null,"servings":[{"label":"½ cup","grams":70}],"nutrients":{"calories":20},"aiFields":["calories"],"source":"ai"},"servingIndex":0,"quantity":1}"#
         static let toast = #"{"food":{"name":"Toast","brand":null,"category":"bread","icon":"🍞","barcode":null,"servings":[{"label":"1 slice","grams":30}],"nutrients":{"calories":80,"carbs_g":15,"protein_g":3},"aiFields":["calories","carbs_g","protein_g"],"source":"ai"},"servingIndex":0,"quantity":1}"#
 
+        // MARK: 0.28.0 chart widgets (the mockup week: Mon Dec 14 – Sun Dec 20, 2026, "today" Saturday Dec 19)
+
+        private static let chartWeek = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]
+        private static let nutrientTable: [String: (min: Double, max: Double, more: Bool, vals: [Double])] = [
+            "calories": (1500, 2000, false, [1680, 1450, 1910, 2120, 1760, 1240]),
+            "protein_g": (110, 130, true, [124, 98, 131, 115, 108, 72]),
+            "fiber_g": (25, 35, true, [28, 19, 31, 24, 37, 14]),
+        ]
+
+        private static func statusWord(_ v: Double, _ min: Double, _ max: Double) -> String { v < min ? "below" : v > max ? "above" : "in" }
+
+        /// Protein: Mon 124, Tue 98, Wed 131, Thu 115, Fri 108, Sat 72 so far; range 110-130; average 108;
+        /// 2 in range, 2 under, 1 above (today isn't counted until it's over).
+        private func nutrientWeekJSON(_ nutrient: String) -> String {
+            let t = Self.nutrientTable[nutrient] ?? Self.nutrientTable["calories"]!
+            var rows: [[String: Any]] = []
+            var counts = ["below": 0, "in": 0, "above": 0]
+            for (i, day) in Self.chartWeek.enumerated() {
+                guard i < 6 else {
+                    rows.append(["day": day, "logged": false, "total": 0, "rangeMin": NSNull(), "rangeMax": NSNull(), "status": NSNull(), "isToday": false])
+                    continue
+                }
+                let status = Self.statusWord(t.vals[i], t.min, t.max)
+                if i < 5 { counts[status, default: 0] += 1 }
+                rows.append(["day": day, "logged": true, "total": t.vals[i], "rangeMin": t.min, "rangeMax": t.max, "status": status, "isToday": i == 5])
+            }
+            func avg(_ v: [Double]) -> Double { (v.reduce(0, +) / Double(v.count)).rounded() }
+            let available = ["calories", "protein_g", "fiber_g"].map { n -> [String: Any] in
+                let x = Self.nutrientTable[n]!
+                let a = avg(x.vals)
+                return ["nutrient": n, "avgPerLoggedDay": a, "status": Self.statusWord(a, x.min, x.max)]
+            }
+            return json([
+                "weekStart": Self.chartWeek[0], "weekEnd": Self.chartWeek[6], "today": Self.chartWeek[5], "nutrient": Self.nutrientTable[nutrient] == nil ? "calories" : nutrient,
+                "moreIsFine": t.more, "range": ["min": t.min, "max": t.max], "days": rows,
+                "summary": ["avgPerLoggedDay": avg(t.vals), "loggedDays": 6, "daysBelow": counts["below"]!, "daysIn": counts["in"]!, "daysAbove": counts["above"]!],
+                "available": available,
+            ])
+        }
+
+        /// December 2026 up to Saturday Dec 19: 13 in range, 3 under (3, 10, 17), 2 over (6, 14), Dec 18 not logged.
+        private func caloriesMonthJSON() -> String {
+            let status: [Int: String] = [3: "below", 10: "below", 17: "below", 6: "above", 14: "above"]
+            var rows: [[String: Any]] = []
+            for d in 1...31 {
+                let day = String(format: "2026-12-%02d", d)
+                if d > 19 {
+                    rows.append(["day": day, "logged": false, "total": 0, "status": NSNull(), "future": true])
+                } else if d == 18 {
+                    rows.append(["day": day, "logged": false, "total": 0, "status": NSNull(), "future": false])
+                } else {
+                    let s = status[d] ?? "in"
+                    rows.append(["day": day, "logged": true, "total": s == "below" ? 1400 : s == "above" ? 2150 : 1750, "status": s, "future": false])
+                }
+            }
+            return json(["month": "2026-12", "today": "2026-12-19", "days": rows, "summary": ["inRange": 13, "under": 3, "over": 2, "notLogged": 1, "daysSoFar": 19]])
+        }
+
+        /// Today 134 g protein / 127 g carbs / 41 g fat = 38 / 36 / 26 %
+        static let macrosJSON = #"{"day":{"calories":1412,"protein_g":134,"carbs_g":127,"fat_g":41,"shares":{"protein":38,"carbs":36,"fat":26},"loggedDays":1},"thisWeek":{"calories":1690,"protein_g":144,"carbs_g":169,"fat_g":49,"shares":{"protein":34,"carbs":40,"fat":26},"loggedDays":6},"lastWeek":{"calories":1812,"protein_g":140,"carbs_g":195,"fat_g":52,"shares":{"protein":31,"carbs":43,"fat":26},"loggedDays":5}}"#
+
+        /// Goal 8,000/day, 3 of 5 full days hit, 3 workouts earning 640 cal
+        static let stepsWeekJSON = #"{"weekStart":"2026-12-14","weekEnd":"2026-12-20","today":"2026-12-19","goalPerDay":8000,"days":[{"day":"2026-12-14","steps":9100,"workoutCalories":0,"workouts":0,"isToday":false},{"day":"2026-12-15","steps":6500,"workoutCalories":210,"workouts":1,"isToday":false},{"day":"2026-12-16","steps":10300,"workoutCalories":0,"workouts":0,"isToday":false},{"day":"2026-12-17","steps":8200,"workoutCalories":280,"workouts":1,"isToday":false},{"day":"2026-12-18","steps":7720,"workoutCalories":0,"workouts":0,"isToday":false},{"day":"2026-12-19","steps":4100,"workoutCalories":150,"workouts":1,"isToday":true},{"day":"2026-12-20","steps":null,"workoutCalories":0,"workouts":0,"isToday":false}],"summary":{"avgSteps":7653,"daysHit":3,"fullDays":5,"workouts":3,"workoutCalories":640}}"#
+
+        /// Twelve weeks, newest first, each ending a multiple of 7 days back; a 0.27.0 server sends no status.
+        private func weeklyTrendsJSON(old: Bool) -> String {
+            let calories: [Double] = [1560, 1690, 1810, 1745, 2100, 1620, 1480, 1950, 1700, 1580, 1830, 1660]
+            let weeks = calories.enumerated().map { i, c -> [String: Any] in
+                var w: [String: Any] = [
+                    "start": Self.offset(-7 * i - 6), "end": Self.offset(-7 * i), "daysLogged": 5,
+                    "avg": ["calories": c, "protein_g": 100, "fiber_g": 20, "water_ml": 1500], "weightChangeKg": NSNull(),
+                ]
+                if !old {
+                    w["caloriesInRange"] = c >= 1500 && c <= 2000 ? 4 : 1
+                    w["status"] = ["calories": Self.statusWord(c, 1500, 2000), "protein_g": "in", "fiber_g": "in", "water_ml": NSNull()]
+                }
+                return w
+            }
+            return json(["weeks": weeks])
+        }
+
+        /// Lowest on day +1 (1,290), highest on day +6 (1,910); nausea and fatigue early in the cycle
+        private func afterInjectionJSON(old: Bool) -> String {
+            let cals: [Double] = [1380, 1290, 1420, 1560, 1720, 1850, 1910]
+            var out: [String: Any] = [
+                "enough": true,
+                "days": cals.enumerated().map { ["offset": $0.offset, "avgCalories": $0.element, "avgProtein": 90, "daysCounted": 8] as [String: Any] },
+            ]
+            if !old {
+                out["sideEffects"] = [[:], ["nausea": 3, "fatigue": 3], ["nausea": 3, "fatigue": 1.5], ["nausea": 1.5], [:], [:], [:]] as [[String: Double]]
+                out["nextShot"] = "2026-12-21"
+            }
+            return json(out)
+        }
+
         func answer(_ req: URLRequest, body: [String: Any], raw: String = "") -> (Int, String) {
             lock.withLock { route(req.httpMethod ?? "GET", req.url?.path() ?? "", req.url?.query() ?? "", body, raw) }
         }
@@ -207,6 +307,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
 
         private func route(_ method: String, _ path: String, _ query: String, _ body: [String: Any], _ raw: String) -> (Int, String) {
             let parts = path.split(separator: "/").map(String.init) // ["api", …]
+            // A 0.27.0 server (-UITestStubOldServer) has none of the chart widgets' routes
+            if StubServer.isOldServer, path.hasPrefix("/api/stats/"), path != "/api/stats/calories-week" { return (404, #"{"error":"Not found"}"#) }
             switch (method, path) {
             case ("GET", "/api/health"): return (200, #"{"ok":true,"db":true,"version":"stub"}"#)
             case ("GET", "/changelog.json"):
@@ -238,6 +340,14 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             case ("GET", "/api/stats/calories-week"):
                 // The 2026-12-04 mockup week (Mon Nov 30 – Sun Dec 6, "today" Friday Dec 4), whatever day is asked
                 return (200, Self.caloriesWeek)
+            case ("GET", "/api/stats/nutrient-week"):
+                let nutrient = URLComponents(string: "x?\(query)")?.queryItems?.first { $0.name == "nutrient" }?.value ?? "calories"
+                return (200, nutrientWeekJSON(nutrient))
+            case ("GET", "/api/stats/calories-month"): return (200, caloriesMonthJSON())
+            case ("GET", "/api/stats/macros"): return (200, Self.macrosJSON)
+            case ("GET", "/api/stats/steps-week"): return (200, Self.stepsWeekJSON)
+            case ("GET", "/api/trends/weekly"): return (200, weeklyTrendsJSON(old: StubServer.isOldServer))
+            case ("GET", "/api/glp1/after-injection"): return (200, afterInjectionJSON(old: StubServer.isOldServer))
             case ("GET", "/api/weight"):
                 return (200, weightJSON())
             case ("PUT", _) where path.hasPrefix("/api/steps/"):
