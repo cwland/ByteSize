@@ -204,7 +204,12 @@ export type Glp1View = {
   medications?: Medication[];
 };
 export type SideEffectDay = { day: string; effects: Partial<Record<SideEffect, 1 | 2 | 3>>; note: string | null };
-export type AfterInjection = { enough: boolean; days: { offset: number; avgCalories: number | null; avgProtein: number | null; daysCounted: number }[] };
+export type AfterInjection = {
+  enough: boolean;
+  days: { offset: number; avgCalories: number | null; avgProtein: number | null; daysCounted: number }[];
+  sideEffects: Record<string, number>[]; // 7 entries (days since the shot): each side effect's average severity (1-3, to 1 decimal) over the check-ins at that day that include it; absent = not reported
+  nextShot: string | null;
+};
 // M3 weekly trends, badges, vacation mode (GET /api/trends/weekly, /api/badges, /api/vacations)
 export type TrendKey = "calories" | "protein_g" | "fiber_g" | "water_ml";
 export type WeekTrend = { start: string; end: string; daysLogged: number; caloriesInRange?: number; avg: Record<TrendKey, number | null>; status: Record<TrendKey, "below" | "in" | "above" | null>; weightChangeKg: number | null };
@@ -373,4 +378,85 @@ export interface CaloriesWeek {
     lastWeekAvg: number | null;
     meals: { meal: WeekMeal; total: number; avgPerLoggedDay: number | null; share: number | null }[];
   };
+}
+
+// Chart widgets (0.28.0): GET /api/stats/*. The server works out every figure; the widgets only draw them.
+export type StatNutrient = "calories" | "protein_g" | "fiber_g";
+export interface NutrientWeekDay {
+  day: string;
+  logged: boolean;
+  total: number;
+  rangeMin: number | null;
+  rangeMax: number | null;
+  status: DayStatus;
+  isToday: boolean;
+}
+export interface NutrientWeek {
+  weekStart: string;
+  weekEnd: string;
+  today: string;
+  nutrient: StatNutrient;
+  moreIsFine: boolean;
+  range: { min: number; max: number } | null;
+  days: NutrientWeekDay[];
+  summary: { avgPerLoggedDay: number | null; loggedDays: number; daysBelow: number; daysIn: number; daysAbove: number };
+  available: { nutrient: StatNutrient; avgPerLoggedDay: number | null; status: DayStatus }[];
+}
+export interface CaloriesMonthDay {
+  day: string;
+  logged: boolean;
+  total: number;
+  status: DayStatus;
+  future: boolean;
+}
+export interface CaloriesMonth {
+  month: string; // YYYY-MM
+  today: string;
+  days: CaloriesMonthDay[];
+  summary: { inRange: number; under: number; over: number; notLogged: number; daysSoFar: number };
+}
+export interface MacroSplit {
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  shares: { protein: number; carbs: number; fat: number } | null; // whole percents adding to 100
+  loggedDays: number;
+}
+export interface MacrosStats {
+  day: MacroSplit;
+  thisWeek: MacroSplit;
+  lastWeek: MacroSplit;
+}
+export interface StepsWeekDay {
+  day: string;
+  steps: number | null;
+  hit?: boolean; // against the exact goal per day (goalPerDay is rounded); absent from a 0.28.0-before-fix server
+  workoutCalories: number;
+  workouts: number;
+  isToday: boolean;
+}
+export interface StepsWeek {
+  weekStart: string;
+  weekEnd: string;
+  today: string;
+  goalPerDay: number | null;
+  days: StepsWeekDay[];
+  summary: { avgSteps: number | null; daysHit: number; fullDays: number; workouts: number; workoutCalories: number };
+}
+export interface StatsGauge {
+  value: number;
+  min: number | null;
+  max: number | null;
+}
+// GET /api/stats/today: the figures the Home Screen widgets show. nextShot.inDays is negative when the shot is overdue.
+export interface TodayStats {
+  day: string;
+  asOf: string;
+  units: "imperial" | "metric";
+  calories: { eaten: number; min: number | null; max: number | null; status: DayStatus; toGo: number; over: number };
+  protein_g: StatsGauge;
+  fiber_g: StatsGauge;
+  water_ml: StatsGauge;
+  nextShot: { day: string; inDays: number } | null;
 }

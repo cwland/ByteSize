@@ -2,11 +2,12 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { and, asc, desc, eq, gt, gte, lte } from "drizzle-orm";
 import type { Db } from "../db/index.js";
-import { glp1Settings, glp1Shots, logEntries, sideEffects } from "../db/schema.js";
+import { glp1Settings, glp1Shots, logEntries, sideEffects, userBody } from "../db/schema.js";
 import { badRequest, notFound } from "../lib/errors.js";
 import { requireUser } from "../lib/guards.js";
 import { addDays, DAY, todayFor } from "../lib/days.js";
 import { sumNutrients, type Nutrients } from "../lib/nutrients.js";
+import { averageSideEffects } from "../lib/stats.js";
 import { AFTER_INJECTION_DAYS, afterInjection, DOSE_MAX, DOSE_UNITS, doseHistory, MEDICATIONS, nextDueDay, nextSite, scheduleStatus, SIDE_EFFECTS, SITES, type DoseUnit } from "../lib/glp1.js";
 
 // GLP-1: settings (medication, dose, injection weekday), shots (one per day), side-effect check-ins
@@ -61,6 +62,17 @@ async function pastDay(app: FastifyInstance, userId: number, raw: string): Promi
 async function settingsFor(db: Db, userId: number) {
   const [s] = await db.select().from(glp1Settings).where(eq(glp1Settings.userId, userId));
   return s ? { medication: s.medication, doseMg: s.doseMg, doseUnit: s.doseUnit as DoseUnit, injectionWeekday: s.injectionWeekday } : null;
+}
+
+/** The next shot's day when the person is on a GLP-1 and has its settings; null otherwise. */
+export async function nextShotDay(db: Db, userId: number, today: string): Promise<string | null> {
+  const [[body], [settings], [last]] = await Promise.all([
+    db.select({ glp1: userBody.glp1 }).from(userBody).where(eq(userBody.userId, userId)),
+    db.select({ weekday: glp1Settings.injectionWeekday }).from(glp1Settings).where(eq(glp1Settings.userId, userId)),
+    db.select({ day: glp1Shots.day }).from(glp1Shots).where(eq(glp1Shots.userId, userId)).orderBy(desc(glp1Shots.day)).limit(1),
+  ]);
+  if (!body?.glp1 || !settings) return null;
+  return nextDueDay(today, last?.day ?? null, settings.weekday);
 }
 
 /** GET /api/glp1: settings, last shot, schedule status, suggested site, every shot (newest first) and dose history. */
@@ -176,7 +188,18 @@ export default async function glp1Routes(app: FastifyInstance) {
       const known = (k: "calories" | "protein_g") => d.foods.some((n) => typeof n[k] === "number" && Number.isFinite(n[k]));
       return { day, calories: known("calories") ? (s.calories ?? 0) : null, protein: known("protein_g") ? (s.protein_g ?? 0) : null };
     });
-    return { enough: shots.length >= 2, days: afterInjection(shots.map((s) => s.day), foodDays) };
+    // Side effects by days since the shot, from check-ins in the same 12-week window; every shot is passed, so a
+    // check-in just inside the window still finds its shot just outside it
+    const checkIns = await db
+      .select({ day: sideEffects.day, effects: sideEffects.effects })
+      .from(sideEffects)
+      .where(and(eq(sideEffects.userId, userId), gte(sideEffects.day, from), lte(sideEffects.day, today)));
+    return {
+      enough: shots.length >= 2,
+      days: afterInjection(shots.map((s) => s.day), foodDays),
+      sideEffects: averageSideEffects(shots.map((s) => s.day), checkIns as { day: string; effects: Record<string, number> }[], today),
+      nextShot: await nextShotDay(db, userId, today),
+    };
   });
 
   // How the person felt on a day; nothing ticked and no note clears the day

@@ -232,24 +232,26 @@ export async function addToGoalsPage(db: Db, userId: number, id: number) {
   await db.update(dashboardLayouts).set({ columns }).where(and(eq(dashboardLayouts.userId, userId), eq(dashboardLayouts.page, "goals")));
 }
 
-/** The person's newest active (not ended, not kept) average-per-day steps goal that holds `day`: the Activity widget's step goal (§40b) */
-export async function stepGoalOn(db: Db, userId: number, day: string): Promise<number | null> {
-  const [row] = await db
-    .select({ target: goals.target })
+/**
+ * The steps goal that sets the day's per-day figure: the newest active (not ended, not kept) average-per-day goal that
+ * holds `day` (what Activity shows), else the newest active weekly or monthly total. A total over the whole stretch
+ * gives no per-day figure, so it is never picked.
+ */
+export async function activeStepsGoalOn(db: Db, userId: number, day: string): Promise<{ target: number; period: "week" | "month"; measure: "average" | "total" } | null> {
+  const rows = await db
+    .select({ target: goals.target, period: goals.period, measure: goals.measure })
     .from(goals)
-    .where(
-      and(
-        eq(goals.userId, userId),
-        eq(goals.type, "steps"),
-        eq(goals.measure, "average"),
-        isNull(goals.result),
-        isNull(goals.endedAt),
-        lte(goals.startDay, day),
-        or(isNull(goals.endDay), gte(goals.endDay, day)),
-      ),
-    )
-    .orderBy(desc(goals.createdAt), desc(goals.id))
-    .limit(1);
-  return row?.target ?? null;
+    .where(and(eq(goals.userId, userId), eq(goals.type, "steps"), isNull(goals.result), isNull(goals.endedAt), lte(goals.startDay, day), or(isNull(goals.endDay), gte(goals.endDay, day))))
+    .orderBy(desc(goals.createdAt), desc(goals.id));
+  const avg = rows.find((g) => g.measure === "average");
+  if (avg) return { target: avg.target, period: avg.period === "month" ? "month" : "week", measure: "average" };
+  const total = rows.find((g) => g.measure === "total" && (g.period === "week" || g.period === "month"));
+  return total ? { target: total.target, period: total.period as "week" | "month", measure: "total" } : null;
+}
+
+/** The person's newest active average-per-day steps goal that holds `day`: the Activity widget's step goal (§40b) */
+export async function stepGoalOn(db: Db, userId: number, day: string): Promise<number | null> {
+  const g = await activeStepsGoalOn(db, userId, day);
+  return g?.measure === "average" ? g.target : null;
 }
 

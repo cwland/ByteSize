@@ -144,8 +144,8 @@ public enum BodyAPI {
         Endpoint("PATCH", "/api/profile", json: UnitsBody(units: units == .metric ? "metric" : "imperial"))
     }
 
-    public static func weight(from: String? = nil) -> Endpoint<WeightView> {
-        Endpoint("GET", "/api/weight", query: from.map { [URLQueryItem(name: "from", value: $0)] } ?? [])
+    public static func weight(from: String? = nil, to: String? = nil) -> Endpoint<WeightView> {
+        Endpoint("GET", "/api/weight", query: (from.map { [URLQueryItem(name: "from", value: $0)] } ?? []) + (to.map { [URLQueryItem(name: "to", value: $0)] } ?? []))
     }
 
     struct WeightBody: Encodable { let weightKg: Double; let source: String? }

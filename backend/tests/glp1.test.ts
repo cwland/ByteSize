@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestApp, type TestApp } from "./helpers.js";
+import { userBody } from "../src/db/schema.js";
 
 let t: TestApp;
 beforeAll(async () => (t = await setupTestApp()));
@@ -282,5 +283,52 @@ describe("after-injection averages", () => {
     expect(res.days.reduce((n: number, d: any) => n + d.daysCounted, 0)).toBe(1);
     await t.api("DELETE", "/api/glp1/shots/2026-11-10");
     expect((await after()).enough).toBe(false);
+  });
+});
+
+describe("after-injection: side effects by day since the shot and the next shot", () => {
+  const after = async () => (await t.api("GET", "/api/glp1/after-injection")).body;
+  const feel = (day: string, effects: Record<string, number>) => t.api("PUT", `/api/side-effects/${day}`, { effects });
+  const glp1On = (on = true) =>
+    t.db.insert(userBody).values({ userId: 1, sex: "male", birthDate: "1986-01-01", heightCm: 178, weightKg: 100, goalWeightKg: 80, activity: "some", glp1: on }).onConflictDoUpdate({ target: userBody.userId, set: { glp1: on } });
+
+  it("averages side effects by days since the shot, over the 12-week window only", async () => {
+    await setup();
+    await shot("2026-08-20"); // before the window (today - 83 = 2026-08-26)
+    await feel("2026-08-21", { nausea: 3 }); // would be index 1, but outside the window
+    await shot("2026-11-03");
+    await shot("2026-11-10");
+    await feel("2026-11-04", { nausea: 2 });
+    await feel("2026-11-11", { nausea: 1, fatigue: 3 });
+    await feel("2026-11-17", { nausea: 3 }); // 7 days after the 11-10 shot: ignored
+    const res = await after();
+    expect(res.sideEffects).toHaveLength(7);
+    expect(res.sideEffects[1]).toEqual({ nausea: 1.5, fatigue: 3 });
+    expect(res.sideEffects.filter((o: object) => Object.keys(o).length).length).toBe(1);
+    expect(res.days).toHaveLength(7); // existing fields stay
+    expect(res.enough).toBe(true);
+  });
+
+  it("counts a check-in inside the window whose shot is just outside it", async () => {
+    await setup();
+    await shot("2026-08-25"); // a day before the window starts (2026-08-26)
+    await feel("2026-08-27", { headache: 2 }); // inside the window, 2 days after that shot
+    expect((await after()).sideEffects[2]).toEqual({ headache: 2 });
+  });
+
+  it("with no check-ins or shots: seven empty objects, no next shot", async () => {
+    const res = await after();
+    expect(res).toMatchObject({ enough: false, nextShot: null });
+    expect(res.sideEffects).toEqual(Array.from({ length: 7 }, () => ({})));
+  });
+
+  it("names the next scheduled shot day when GLP-1 is on, null when it's off", async () => {
+    await glp1On();
+    await setup({ injectionWeekday: 5 });
+    expect((await after()).nextShot).toBe("2026-11-20");
+    await shot("2026-11-12");
+    expect((await after()).nextShot).toBe("2026-11-19");
+    await glp1On(false);
+    expect((await after()).nextShot).toBeNull();
   });
 });

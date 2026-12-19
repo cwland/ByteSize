@@ -367,6 +367,11 @@ describe("using a key", () => {
         "GET /api/goals/:id",
         "GET /api/insights",
         "GET /api/insights/latest",
+        "GET /api/stats/nutrient-week",
+        "GET /api/stats/calories-month",
+        "GET /api/stats/macros",
+        "GET /api/stats/steps-week",
+        "GET /api/stats/today",
       ].sort()
     );
     expect([...KEY_LOG_ROUTES].sort()).toEqual(

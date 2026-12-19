@@ -60,7 +60,21 @@ describe("weekly trends", () => {
     ]);
     expect(await weekly()).toHaveLength(12);
     expect((await t.api("GET", "/api/trends/weekly?weeks=0")).status).toBe(400);
+    expect((await t.api("GET", "/api/trends/weekly?day=2026-02-30")).status).toBe(400);
+    expect((await t.api("GET", "/api/trends/weekly?day=17")).status).toBe(400);
     expect((await t.api("GET", "/api/trends/weekly?weeks=abc")).status).toBe(400);
+  });
+
+  it("?day anchors the weeks on that day's week (a future day on today's); no day is today", async () => {
+    await logToast("2026-11-03"); // Tuesday, week of Nov 1
+    await logToast("2026-11-17"); // this week
+    const past = await weekly("?weeks=12&day=2026-11-04");
+    expect(past).toHaveLength(12);
+    expect(past[0]).toMatchObject({ start: "2026-11-01", end: "2026-11-07", daysLogged: 1 });
+    expect(past[11].start).toBe("2026-08-16");
+    expect(past.some((w: any) => w.start === "2026-11-15")).toBe(false); // nothing after the asked-for week
+    expect((await weekly("?weeks=2&day=2026-12-25"))[0]).toMatchObject({ start: "2026-11-15", daysLogged: 1 });
+    expect(await weekly("?weeks=2&day=2026-11-17")).toEqual(await weekly("?weeks=2"));
   });
 
   it("week boundaries follow the person's week start", async () => {
@@ -100,6 +114,19 @@ describe("weekly trends", () => {
     expect(now.status).toEqual({ calories: "above", protein_g: "below", fiber_g: "above", water_ml: "in" });
     expect(before.avg).toEqual({ calories: 160, protein_g: 6, fiber_g: 4, water_ml: null });
     expect(before.status).toEqual({ calories: "below", protein_g: "below", fiber_g: "in", water_ml: null });
+  });
+
+  it("a week's calorie status is its average calories against that week's range: above, in, below; no plan or no logged days = null", async () => {
+    const t1 = { userId, plan: null, caloriesMin: 1500, caloriesMax: 2000, proteinMin: 10, proteinMax: 20, fiberMin: 1, fiberMax: 5, waterMin: 400, waterMax: 600 };
+    const big = (await t.api("POST", "/api/my-foods", { name: "Feast", servings: [{ label: "1 plate", grams: 500 }], nutrients: { calories: 2080 } })).body.food.id;
+    await logToast("2026-11-10"); // 160 against 1500-2000
+    await logToast("2026-11-16", big); // 2080
+    expect((await weekly("?weeks=1"))[0].status.calories).toBeNull(); // no plan yet
+    await t.db.insert(targets).values({ ...t1, effectiveFrom: "2026-11-01" });
+    const [now, before, empty] = await weekly("?weeks=3");
+    expect(now.status.calories).toBe("above");
+    expect(before.status.calories).toBe("below");
+    expect(empty.status.calories).toBeNull(); // nothing logged
   });
 
   it("each week's weight change is the change in trend weight; no weigh-in that week = null", async () => {

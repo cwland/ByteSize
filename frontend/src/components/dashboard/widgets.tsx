@@ -27,6 +27,13 @@ import { planPickerHref } from "../../plans";
 import InsightsWidget from "../insights/InsightsWidget";
 import CaloriesWeekCompare from "./CaloriesWeekCompare";
 import CaloriesByMeal from "./CaloriesByMeal";
+import NutrientWeek from "./NutrientWeek";
+import WeightTrend from "./WeightTrend";
+import EatingVsScale from "./EatingVsScale";
+import ShotCycle from "./ShotCycle";
+import CaloriesMonth from "./CaloriesMonth";
+import MacroSplit from "./MacroSplit";
+import StepsWeek from "./StepsWeek";
 
 // The widget registry (§28, §40a): the one list every widget page (Dashboard, Goals), the Add widget list and the
 // layout read. Adding a widget later means adding one entry here (and its id, per page, to backend/src/lib/widgets.ts,
@@ -37,7 +44,8 @@ import CaloriesByMeal from "./CaloriesByMeal";
 // What every widget gets: the selected day (loaded once by the Dashboard; today on other pages, with no day data)
 // and the screen width
 // loadsDay: the page loads the day itself (the Dashboard), so data is coming: widgets wait for it instead of fetching
-export type WidgetProps = { day: string; data: Day | null; isToday: boolean; wide: boolean; loadsDay?: boolean };
+// setDay: moves the page to another day (the Dashboard passes its day picker's; other pages leave it out)
+export type WidgetProps = { day: string; data: Day | null; isToday: boolean; wide: boolean; loadsDay?: boolean; setDay?: (day: string) => void };
 export type WidgetDef = {
   id: string;
   pages: Partial<Record<LayoutPage, number | null>>;
@@ -210,6 +218,14 @@ export const WIDGETS: WidgetDef[] = [
   // 2026-12-04: weekly calories, offered in Add widget only (under "Calories")
   { id: "calories-week-compare", pages: { dashboard: null }, group: "Calories", fits: "narrow", title: "Calories vs last week", description: "Each day against last week, coloured by your range", Component: (p) => <CaloriesWeekCompare {...p} /> },
   { id: "calories-week-by-meal", pages: { dashboard: null }, group: "Calories", fits: "wide", title: "Calories by meal", description: "Where your calories go each day, with each meal's average", Component: (p) => <CaloriesByMeal {...p} /> },
+  // 0.28.0 chart widgets: opt-in, offered in Add widget only, under their headings
+  { id: "nutrient-week", pages: { dashboard: null }, group: "Nutrients", fits: "narrow", title: "Nutrients this week", description: "Calories, protein or fiber each day against your range", Component: (p) => <NutrientWeek {...p} /> },
+  { id: "weight-trend", pages: { dashboard: null }, group: "Weight", fits: "narrow", title: "Weight trend", description: "Your weigh-ins over 16 weeks, with your trend and goal date", Component: (p) => <WeightTrend {...p} /> },
+  { id: "eating-vs-scale", pages: { dashboard: null }, group: "Weight", fits: "narrow", title: "Eating vs the scale", description: "Weekly average calories beside your weekly average weight", Component: (p) => <EatingVsScale {...p} /> },
+  { id: "shot-cycle", pages: { dashboard: null }, group: "GLP-1", fits: "narrow", title: "Your shot cycle", description: "Average calories and side effects by day since your shot", onlyWhen: "Shows when GLP-1 is on", Component: (p) => <ShotCycle {...p} /> },
+  { id: "calories-month", pages: { dashboard: null }, group: "Consistency", fits: "narrow", title: "Month calendar", description: "Every day of the month coloured by your calorie range", Component: (p) => <CaloriesMonth {...p} /> },
+  { id: "macro-split", pages: { dashboard: null }, group: "Macros", fits: "narrow", title: "Macro split", description: "Protein, carbs and fat as a share of calories", Component: (p) => <MacroSplit {...p} /> },
+  { id: "steps-week", pages: { dashboard: null }, group: "Activity", fits: "narrow", title: "Steps & workouts", description: "Steps each day against your goal, and workout calories earned", Component: (p) => <StepsWeek {...p} /> },
   // Goals (§40a)
   { id: "your-plan", pages: { goals: 0 }, fits: "narrow", title: "Your plan", description: "Today's plan and targets: change plan, edit targets, edit my details", Component: () => <YourPlan /> },
   { id: "goal-date", pages: { goals: 0, dashboard: null }, fits: "narrow", title: "Goal date", description: "When you'll reach your goal weight at your current pace", Component: () => <GoalDateWidget /> },

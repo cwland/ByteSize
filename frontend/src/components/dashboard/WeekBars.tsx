@@ -1,12 +1,15 @@
-import { useState } from "react";
 import { MEAL_COLORS } from "../../themes";
-import type { CaloriesWeekDay, WeekMeal } from "../../types";
+import type { DayStatus, WeekMeal } from "../../types";
 import { fmt } from "../../units";
+import HoverSlots from "./HoverSlots";
 
 // The weekly calorie chart both widgets draw (2026-12-04 mockups): one slot per day of the week, the calorie range
 // as a shaded band with dashed edges, today's label in an orange pill. "compare": last week as a dashed outline
 // behind, this week in front coloured by range (light green under, green in, red over). "meals": each day stacked
 // breakfast, lunch, dinner, snacks from the bottom. Hovering or focusing a day shows its figures.
+// 0.28.0 chart widgets: "nutrient" draws one nutrient per day against its range (above is blue when more is fine, as
+// protein and fibre; red otherwise; today's bar, still filling, is a dashed outline). "steps" draws steps per day
+// against a dashed goal line (at the goal or over: blue; under: faded). `total` is the figure for any mode.
 
 const MEALS: WeekMeal[] = ["breakfast", "lunch", "dinner", "snacks"];
 const MEAL_LABEL: Record<WeekMeal, string> = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snacks: "Snacks/Other" };
@@ -23,28 +26,52 @@ const short = (day: string) => {
 };
 
 type Ghost = { day: string; logged: boolean; total: number };
-type Props = { days: CaloriesWeekDay[]; range: { min: number; max: number } | null; today: string; mode: "compare" | "meals"; ghost?: Ghost[]; label: string };
+/** One day's bar: the calorie week's days fit this, and so do the nutrient and steps weeks' once mapped. */
+export type BarDay = { day: string; logged: boolean; total: number; status: DayStatus; byMeal?: Record<WeekMeal, number>; hit?: boolean };
+type Mode = "compare" | "meals" | "nutrient" | "steps";
+type Props = {
+  days: BarDay[];
+  range: { min: number; max: number } | null;
+  today: string;
+  mode: Mode;
+  ghost?: Ghost[];
+  label: string;
+  moreIsFine?: boolean; // nutrient: above the range is good news (blue), not red
+  goalLine?: number; // steps: the goal per day
+  unit?: string; // what a figure counts, for the day buttons ("calories" by default)
+};
 
-/** A round top for the axis: at least the range and every bar, with a little room. */
-function scaleTop(values: number[], range: Props["range"]) {
-  const most = Math.max(1000, range?.max ?? 0, ...values);
-  return Math.ceil((most * 1.08) / 500) * 500;
+/** A round top for the axis: at least the range and every bar, with a little room. Calories round to 500s; the others to a half of their power of ten. */
+function scaleTop(values: number[], range: Props["range"], mode: Mode, goal?: number) {
+  if (mode === "compare" || mode === "meals") {
+    const most = Math.max(1000, range?.max ?? 0, ...values);
+    return Math.ceil((most * 1.08) / 500) * 500;
+  }
+  const most = Math.max(1, range?.max ?? 0, goal ?? 0, ...values) * 1.08;
+  const step = 10 ** Math.floor(Math.log10(most)) / 2;
+  return Math.ceil(most / step) * step;
 }
 
-const fillFor = (d: CaloriesWeekDay, range: Props["range"]) =>
+const fillFor = (d: BarDay, range: Props["range"], moreIsFine?: boolean) =>
   !range || d.status === null
     ? { fill: "var(--color-brand)", opacity: "1" }
     : d.status === "above"
-      ? { fill: "var(--color-error)", opacity: "1" }
+      ? { fill: moreIsFine ? "var(--color-info)" : "var(--color-error)", opacity: "1" }
       : { fill: "var(--color-success)", opacity: d.status === "below" ? "0.45" : "1" };
 
-export default function WeekBars({ days, range, today, mode, ghost, label }: Props) {
-  const [shown, setShown] = useState<number | null>(null);
-  const top = scaleTop([...days.map((d) => d.total), ...(ghost ?? []).map((g) => g.total)], range);
+// Steps: the server's per-day `hit` (judged against the exact goal, as its daysHit is); an older server: against the line
+const stepsFill = (d: BarDay, goal?: number) => ({ fill: "var(--color-info)", opacity: goal !== undefined && !(d.hit ?? d.total >= goal) ? "0.45" : "1" });
+
+// Nutrient days name their status in words too, so it isn't told by colour alone ("over" where over is bad, as calories)
+const statusWord = (s: DayStatus, moreIsFine?: boolean) => (s === "below" ? ", under" : s === "in" ? ", in range" : s === "above" ? (moreIsFine ? ", above" : ", over") : "");
+
+export default function WeekBars({ days, range, today, mode, ghost, label, moreIsFine, goalLine, unit = "calories" }: Props) {
+  const top = scaleTop([...days.map((d) => d.total), ...(ghost ?? []).map((g) => g.total)], range, mode, goalLine);
   const y = (cal: number) => BASE - (cal / top) * (BASE - TOP);
-  const ticks = [0, ...(range ? [range.min, range.max] : [Math.round(top / 2 / 500) * 500])];
-  const d = shown === null ? null : days[shown];
-  const g = shown === null ? null : ghost?.[shown];
+  const ticks =
+    mode === "steps"
+      ? [0, ...(goalLine !== undefined ? [goalLine] : [Math.round(top / 2)])]
+      : [0, ...(range ? [range.min, range.max] : [mode === "nutrient" ? Math.round(top / 2) : Math.round(top / 2 / 500) * 500])];
   return (
     <div className="relative">
       <svg role="img" aria-label={label} viewBox={`0 0 ${W} 184`} className="block w-full">
@@ -55,6 +82,7 @@ export default function WeekBars({ days, range, today, mode, ghost, label }: Pro
             <line x1={LEFT} x2={W} y1={y(range.min)} y2={y(range.min)} stroke="var(--color-success)" strokeDasharray="3 3" opacity={0.7} />
           </g>
         )}
+        {mode === "steps" && goalLine !== undefined && <line data-goal-line x1={LEFT} x2={W} y1={y(goalLine)} y2={y(goalLine)} stroke="var(--color-warning)" strokeDasharray="4 3" />}
         <line x1={LEFT} x2={W} y1={BASE} y2={BASE} stroke="var(--color-line)" />
         {ticks.map((t) => (
           <text key={t} x={LEFT - 6} y={y(t) + 3} textAnchor="end" fontSize="9" fill="var(--color-muted)">
@@ -72,11 +100,23 @@ export default function WeekBars({ days, range, today, mode, ghost, label }: Pro
               {day.logged && mode === "compare" && (
                 <rect data-bar x={c - 8} y={y(day.total)} width={16} height={BASE - y(day.total)} rx={4} fill={fillFor(day, range).fill} fillOpacity={fillFor(day, range).opacity} />
               )}
+              {day.logged && mode === "nutrient" && day.day !== today && (
+                <rect data-bar x={c - 8} y={y(day.total)} width={16} height={BASE - y(day.total)} rx={4} fill={fillFor(day, range, moreIsFine).fill} fillOpacity={fillFor(day, range, moreIsFine).opacity} />
+              )}
+              {day.logged && mode === "nutrient" && day.day === today && (
+                <rect data-today-bar x={c - 8} y={y(day.total)} width={16} height={BASE - y(day.total)} rx={4} fill="none" stroke={fillFor(day, range, moreIsFine).fill} strokeWidth={1.5} strokeDasharray="3 2" />
+              )}
+              {day.logged && mode === "steps" && day.day === today && (
+                <rect data-today-bar x={c - 8} y={y(day.total)} width={16} height={BASE - y(day.total)} rx={4} fill="none" stroke={stepsFill(day, goalLine).fill} strokeWidth={1.5} strokeDasharray="3 2" />
+              )}
+              {day.logged && mode === "steps" && day.day !== today && (
+                <rect data-bar x={c - 8} y={y(day.total)} width={16} height={BASE - y(day.total)} rx={4} fill={stepsFill(day, goalLine).fill} fillOpacity={stepsFill(day, goalLine).opacity} />
+              )}
               {day.logged &&
                 mode === "meals" &&
                 MEALS.reduce<{ at: number; els: JSX.Element[] }>(
                   ({ at, els }, m) => {
-                    const v = day.byMeal[m];
+                    const v = day.byMeal?.[m] ?? 0;
                     return { at: at + v, els: [...els, <rect key={m} data-meal={m} x={c - 13} y={y(at + v)} width={26} height={BASE - y(v)} fill={MEAL_COLORS[m]} stroke="var(--color-container)" strokeWidth={1} />] };
                   },
                   { at: 0, els: [] },
@@ -98,33 +138,25 @@ export default function WeekBars({ days, range, today, mode, ghost, label }: Pro
         })}
       </svg>
       {/* One button per day over its slot: hover or focus shows that day's figures */}
-      <div className="absolute inset-y-0 right-0 flex" style={{ left: `${(LEFT / W) * 100}%` }}>
-        {days.map((day, i) => {
-          const name = `${short(day.day)}: ${day.logged ? `${fmt(day.total)} calories` : "nothing logged"}`;
+      <HoverSlots
+        count={days.length}
+        className="absolute inset-y-0 right-0 flex"
+        style={{ left: `${(LEFT / W) * 100}%` }}
+        name={(i) => `${short(days[i].day)}: ${days[i].logged ? `${fmt(days[i].total)} ${unit}${mode === "nutrient" ? statusWord(days[i].status, moreIsFine) : ""}` : "nothing logged"}`}
+        tooltip={(i) => {
+          const d = days[i];
+          const g = ghost?.[i];
           return (
-            <button
-              key={day.day}
-              type="button"
-              aria-label={name}
-              title={name}
-              onMouseEnter={() => setShown(i)}
-              onMouseLeave={() => setShown(null)}
-              onFocus={() => setShown(i)}
-              onBlur={() => setShown(null)}
-              className="flex-1 rounded-md focus-visible:outline-2 focus-visible:outline-action"
-            />
+            <>
+              <p className="font-semibold">
+                {short(d.day)} · {d.logged ? fmt(d.total) : "Nothing logged"}
+              </p>
+              {mode === "compare" && g && <p className="text-subtle">Last week {g.logged ? fmt(g.total) : "—"}</p>}
+              {mode === "meals" && d.logged && MEALS.map((m) => <p key={m} className="text-subtle">{`${MEAL_LABEL[m]} ${fmt(d.byMeal?.[m] ?? 0)}`}</p>)}
+            </>
           );
-        })}
-      </div>
-      {d && (
-        <div role="tooltip" className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 rounded-lg bg-pressed px-3 py-1.5 text-xs shadow">
-          <p className="font-semibold">
-            {short(d.day)} · {d.logged ? fmt(d.total) : "Nothing logged"}
-          </p>
-          {mode === "compare" && g && <p className="text-subtle">Last week {g.logged ? fmt(g.total) : "—"}</p>}
-          {mode === "meals" && d.logged && MEALS.map((m) => <p key={m} className="text-subtle">{`${MEAL_LABEL[m]} ${fmt(d.byMeal[m])}`}</p>)}
-        </div>
-      )}
+        }}
+      />
     </div>
   );
 }

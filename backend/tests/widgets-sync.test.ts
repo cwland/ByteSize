@@ -16,11 +16,18 @@ function registry() {
   return out;
 }
 
+const CHART_WIDGETS = ["nutrient-week", "weight-trend", "eating-vs-scale", "shot-cycle", "calories-month", "macro-split", "steps-week"];
+
 describe("widgets: frontend and server agree", () => {
   it("each page's registry has exactly the widget ids the server accepts for it", () => {
     const pages = registry();
     expect(Object.keys(pages).sort()).toEqual([...LAYOUT_PAGES].sort());
     for (const page of LAYOUT_PAGES) expect(pages[page].sort(), page).toEqual([...PAGE_WIDGETS[page]].sort());
+  });
+
+  it("the server offers the seven chart widgets on the Dashboard and the iPhone, after the others", () => {
+    expect(PAGE_WIDGETS.dashboard.slice(-7)).toEqual(CHART_WIDGETS);
+    expect(PAGE_WIDGETS.ios.slice(-7)).toEqual(CHART_WIDGETS);
   });
 
   it("layout version, column count and pages match", () => {

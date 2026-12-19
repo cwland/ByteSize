@@ -22,7 +22,7 @@ import type { WidgetProps } from "./widgets";
 // The new badge and other notices sit above the columns. Wide screens: a header with the day and week strip.
 export default function Dashboard() {
   const { user } = useSession();
-  const { day, isToday } = useSelectedDay();
+  const { day, isToday, select } = useSelectedDay();
   const wide = useWide();
   const { data, error } = useDay(day);
   const settings = useSettingsMe();
@@ -32,7 +32,7 @@ export default function Dashboard() {
   const [photo, setPhoto] = useState<{ file: File; meal: Meal } | null>(null);
   const photoInput = usePhotoInput((file) => setPhoto({ file, meal: mealFor(user.timezone, new Date(), settings.mealWindows) }));
 
-  const props: WidgetProps = { day, data, isToday, wide, loadsDay: true };
+  const props: WidgetProps = { day, data, isToday, wide, loadsDay: true, setDay: select };
   const editButton = editing ? null : <EditLayoutButton layout={layout} />;
   const body = <WidgetColumns layout={layout} props={props} />;
 

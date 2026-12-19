@@ -329,6 +329,8 @@ describe("per-user isolation", () => {
     expect((await b.as("GET", "/api/vacations")).body).toEqual({ vacations: [] });
     const [week] = (await b.as("GET", "/api/trends/weekly?weeks=1")).body.weeks;
     expect(week).toMatchObject({ daysLogged: 0, weightChangeKg: null, avg: { calories: null } });
+    const [onDay] = (await b.as("GET", "/api/trends/weekly?weeks=1&day=2026-11-17")).body.weeks;
+    expect(onDay).toMatchObject({ daysLogged: 0, weightChangeKg: null, avg: { calories: null } });
     // ...can't remove anna's vacation or mark her badges seen, and her vacation doesn't help his streak
     expect((await b.as("DELETE", `/api/vacations/${vacation.id}`)).status).toBe(404);
     expect((await b.as("POST", "/api/badges/seen", { ids: ["first_weigh_in"] })).body).toEqual({ seen: [] });

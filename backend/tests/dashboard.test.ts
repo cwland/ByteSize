@@ -16,7 +16,11 @@ const layout = { version: 1, columns: [["food"], ["budget", "water"], ["day-tota
 
 describe("dashboard layout", () => {
   it("knows today's widgets", () => {
-    expect([...WIDGET_IDS].sort()).toEqual(["activity", "budget", "calories-week-by-meal", "calories-week-compare", "day-totals", "food", "goal-date", "goals", "insights", "next-shot", "streak", "water", "weight"]);
+    expect([...WIDGET_IDS].sort()).toEqual([
+      "activity", "budget", "calories-month", "calories-week-by-meal", "calories-week-compare", "day-totals", "eating-vs-scale", "food",
+      "goal-date", "goals", "insights", "macro-split", "next-shot", "nutrient-week", "shot-cycle", "steps-week", "streak", "water",
+      "weight", "weight-trend",
+    ]);
   });
 
   it("is null until saved, then comes back as saved", async () => {

@@ -13,6 +13,8 @@ beforeEach(async () => {
 });
 afterAll(async () => t.close());
 
+const CHART_WIDGETS = ["nutrient-week", "weight-trend", "eating-vs-scale", "shot-cycle", "calories-month", "macro-split", "steps-week"];
+
 // Swift cases look like `case calendar, overview, water, …` or `case caloriesWeekCompare = "calories-week-compare"`
 // (the raw value is the id) in the DashboardWidget enum
 function swiftWidgetIds(): string[] {
@@ -41,7 +43,7 @@ describe("ios layout page", () => {
   });
 
   it("offers the widgets the iPhone app knows, in its default order", () => {
-    expect(PAGE_WIDGETS.ios).toEqual(["calendar", "overview", "water", "weight", "streak", "badges", "shots", "calories-week-compare", "calories-week-by-meal"]);
-    expect(swiftWidgetIds()).toEqual([...PAGE_WIDGETS.ios]);
+    expect(PAGE_WIDGETS.ios).toEqual(["calendar", "overview", "water", "weight", "streak", "badges", "shots", "calories-week-compare", "calories-week-by-meal", ...CHART_WIDGETS]);
+    expect(swiftWidgetIds()).toEqual(PAGE_WIDGETS.ios);
   });
 });
