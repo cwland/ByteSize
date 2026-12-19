@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { setupTestApp, type TestApp } from "./helpers.js";
-import { twoUsers } from "./isolation.js";
+import { asUser, twoUsers } from "./isolation.js";
 import { usageCounts, userFoods } from "../src/db/schema.js";
 import { logEvent, logsSettled } from "../src/lib/appLog.js";
 import { usageSettled } from "../src/lib/usage.js";
@@ -51,7 +51,7 @@ const READ_TOOLS = [
   "get_targets", "get_weekly_trends", "get_badges", "get_vacations", "get_activity", "list_activity", "get_workout_calories",
   "estimate_workout", "list_goals", "get_goal", "get_insights", "get_latest_recap", "get_app_info",
 ];
-const LOG_TOOLS = ["log_food", "log_quick_meal", "log_water", "update_log_entry", "move_log_entries", "set_weigh_in", "set_glp1_shot", "set_side_effects", "set_steps", "add_workout", "update_workout"];
+const LOG_TOOLS = ["log_food", "log_quick_meal", "log_water", "update_log_entry", "move_log_entries", "delete_log_entry", "set_weigh_in", "set_glp1_shot", "set_side_effects", "set_steps", "add_workout", "update_workout"];
 const EDIT_TOOLS = ["create_my_food", "update_my_food", "correct_food", "recalculate_my_food", "create_recipe", "update_recipe", "create_quick_meal", "quick_meal_from_entries", "update_quick_meal", "list_favorites", "add_favorite", "read_app_log"];
 const ADMIN_TOOLS = ["list_users", "list_backups", "get_food_sources", "list_saved_barcodes"];
 
@@ -68,8 +68,19 @@ describe("which tools a key sees", () => {
     for (const [name, r] of Object.entries(TOOL_ROUTES)) expect(lists[r.level].has(`${r.method} ${r.path}`), `${name}: ${r.method} ${r.path}`).toBe(true);
   });
 
-  it("no tool deletes anything", () => {
-    expect(Object.values(TOOL_ROUTES).filter((r) => (r.method as string) === "DELETE")).toEqual([]);
+  it("the only tool that deletes is delete_log_entry", () => {
+    expect(Object.entries(TOOL_ROUTES).filter(([, r]) => r.method === "DELETE").map(([n]) => n)).toEqual(["delete_log_entry"]);
+  });
+
+  it("delete_log_entry is marked destructive and takes no userId; the instructions say only log entries can be deleted", async () => {
+    const admin = await connect("admin");
+    const tool = (await admin.client.listTools()).tools.find((x) => x.name === "delete_log_entry")!;
+    expect(tool.annotations?.destructiveHint).toBe(true);
+    expect(tool.annotations?.readOnlyHint).toBe(false);
+    expect(Object.keys((tool.inputSchema as { properties?: object }).properties ?? {})).toEqual(["id"]);
+    const text = admin.client.getInstructions() ?? "";
+    expect(text).toContain("Only log entries can be deleted (delete_log_entry); nothing else can.");
+    expect(text).not.toContain("Nothing can be deleted");
   });
 
   it("tools/list for a log key has no edit or admin tools", async () => {
@@ -92,6 +103,43 @@ describe("calling tools", () => {
     const day = await call("get_day", { date: DAY });
     expect(day.isError).toBe(false);
     expect(JSON.stringify(day.json)).toContain("300");
+  });
+
+  it("delete_log_entry removes the key owner's entry, and it can be restored in the app", async () => {
+    const { call } = await connect("log");
+    await call("log_water", { day: DAY, ml: 300 });
+    const entryId = (await t.api("GET", `/api/day/${DAY}`)).body.entries[0].id;
+    const r = await call("delete_log_entry", { id: entryId });
+    expect(r.isError, r.text).toBe(false);
+    expect((await t.api("GET", `/api/day/${DAY}`)).body.entries ?? []).toHaveLength(0);
+    expect((await t.api("POST", `/api/log/${entryId}/restore`)).status).toBeLessThan(300);
+    expect((await t.api("GET", `/api/day/${DAY}`)).body.entries).toHaveLength(1);
+  });
+
+  it("delete_log_entry on another person's entry id is Not found and deletes nothing; a read key doesn't have it", async () => {
+    const blair = await t.createUser("blair");
+    const theirs = asUser(t, blair.token);
+    await theirs("POST", "/api/log", { day: DAY, water_ml: 200 });
+    const theirId = (await theirs("GET", `/api/day/${DAY}`)).body.entries[0].id;
+    const { call } = await connect("log");
+    const r = await call("delete_log_entry", { id: theirId });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/not found/i);
+    expect((await theirs("GET", `/api/day/${DAY}`)).body.entries).toHaveLength(1);
+    const read = await connect("read");
+    expect((await read.call("delete_log_entry", { id: theirId })).isError).toBe(true);
+    expect((await theirs("GET", `/api/day/${DAY}`)).body.entries).toHaveLength(1);
+  });
+
+  it("an admin key's delete_log_entry refuses userId and deletes nothing", async () => {
+    const blair = await t.createUser("blair");
+    const theirs = asUser(t, blair.token);
+    await theirs("POST", "/api/log", { day: DAY, water_ml: 200 });
+    const theirId = (await theirs("GET", `/api/day/${DAY}`)).body.entries[0].id;
+    const admin = await connect("admin");
+    const r = await admin.call("delete_log_entry", { id: theirId, userId: blair.id });
+    expect(r.isError).toBe(true);
+    expect((await theirs("GET", `/api/day/${DAY}`)).body.entries).toHaveLength(1);
   });
 
   it("an edit key makes a food and logs it", async () => {
@@ -169,6 +217,6 @@ describe("calling tools", () => {
     const { client } = await connect("read");
     const instructions = client.getInstructions() ?? "";
     expect(instructions).toMatch(/YYYY-MM-DD/);
-    expect(instructions).toMatch(/nothing can be deleted/i);
+    expect(instructions).toMatch(/only log entries can be deleted/i);
   });
 });

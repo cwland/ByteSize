@@ -24,7 +24,7 @@ export interface McpKey {
 }
 
 type Level = "read" | "log" | "edit" | "admin";
-type Method = "GET" | "POST" | "PUT" | "PATCH";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 interface Tool {
   method: Method;
   path: string; // as the route is registered ("/api/day/:date"); :params come from the tool's arguments
@@ -100,6 +100,7 @@ const TOOLS: Record<string, Tool> = {
   log_water: { method: "POST", path: "/api/log", level: "log", title: "Log water", description: "Log water in millilitres.", input: { day: optDay, ml: z.number().positive().max(10000) } },
   update_log_entry: { method: "PATCH", path: "/api/log/:id", level: "log", title: "Change a log entry", description: "Change an entry's amount (from get_day). Only the fields given change.", input: { id, servingIndex: portion.servingIndex, unit: portion.unit.optional(), quantity: portion.quantity.optional(), fraction: portion.fraction, treat: z.boolean().optional() } },
   move_log_entries: { method: "POST", path: "/api/log/move", level: "log", title: "Move or copy entries", description: "Move (or copy) log entries to another day and meal.", input: { ids: z.array(id).min(1).max(500), day, meal, copy: z.boolean().optional() } },
+  delete_log_entry: { method: "DELETE", path: "/api/log/:id", level: "log", title: "Delete a log entry", description: "Remove one food or water entry (id from get_day). It can be put back in the app's Undo only right after.", input: { id } },
   set_weigh_in: { method: "PUT", path: "/api/weigh-ins/:day", level: "log", title: "Log a weigh-in", description: "The weight for a day, in kg (replaces that day's weigh-in). Not in the future.", input: { day, weightKg: z.number().describe("Kilograms (1 lb = 0.4536 kg)"), note } },
   set_glp1_shot: { method: "PUT", path: "/api/glp1/shots/:day", level: "log", title: "Log a GLP-1 shot", description: "A shot on a day: site, and dose/medication when they differ from the settings.", input: { day, site: z.enum(SITES), doseMg: z.number().positive().optional(), doseUnit: z.enum(DOSE_UNITS).optional(), medication: z.string().max(60).optional(), note } },
   set_side_effects: { method: "PUT", path: "/api/side-effects/:day", level: "log", title: "Log side effects", description: "Side effects on a day, each 1 (mild), 2 (medium) or 3 (strong); replaces that day's.", input: { day, effects: z.partialRecord(z.enum(SIDE_EFFECTS), z.number().int().min(1).max(3)), note } },
@@ -145,7 +146,7 @@ const INSTRUCTIONS = `ByteSize: a person's nutrition tracker. The food log is by
 Days are YYYY-MM-DD in the person's own time zone; leaving the day out means today for them. Weights are in kilograms.
 Read before you change: get_day for entries and their ids, search_foods / recent_foods / list_my_foods for foods, get_my_food or get_cached_food for a food's servings before logging an amount.
 Unknown nutrients count as 0. Targets and goals are ranges set in the app: read them here, they can't be changed here.
-Nothing can be deleted through this server; to undo a log entry, change its amount or ask the person to remove it in the app.
+Only log entries can be deleted (delete_log_entry); nothing else can.
 read_app_log (when this key has it) shows the food-lookup, AI and error lines that explain where a number came from.
 An admin key can read another person's data: pass userId (from list_users) to a read tool. Anything that writes is always for the key's owner.`;
 
@@ -180,7 +181,7 @@ export function buildMcpServer(app: FastifyInstance, key: McpKey): McpServer {
     // Every read tool takes userId; the REST API refuses it for anything but an admin key (one place decides)
     // Write tools are strict: an unexpected argument (a userId above all) is an error, never silently dropped
     const input = reads ? { ...tool.input, userId } : z.strictObject(tool.input);
-    server.registerTool(name, { title: tool.title, description: tool.description, inputSchema: input, annotations: { readOnlyHint: tool.method === "GET" } }, async (args: Record<string, unknown>) => {
+    server.registerTool(name, { title: tool.title, description: tool.description, inputSchema: input, annotations: { readOnlyHint: tool.method === "GET", destructiveHint: tool.method === "DELETE" } }, async (args: Record<string, unknown>) => {
       const rest: Record<string, unknown> = { ...args };
       const actAs = reads ? (rest.userId as number | undefined) : undefined;
       delete rest.userId;
