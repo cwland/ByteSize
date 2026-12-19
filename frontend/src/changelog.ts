@@ -15,6 +15,16 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.28.0",
+    date: "2026-12-19",
+    title: "Seven chart widgets for the Dashboard",
+    added: [
+      "Seven new Dashboard widgets (Nutrients this week, Weight trend, Eating vs the scale, Your shot cycle, Month calendar, Macro split, Steps & workouts). Add them from Edit › Add widget.",
+      "MCP: delete_log_entry.",
+    ],
+    changed: ["Settings › Data shows only the newest backup until you choose Show all."],
+  },
+  {
     version: "0.27.0",
     date: "2026-12-15",
     title: "Recipes and My Foods in Add food; Add ingredient like Add food",
