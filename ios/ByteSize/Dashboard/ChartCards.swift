@@ -743,8 +743,9 @@ struct CaloriesMonthCard: View {
     private static let heads = ["Su", "M", "T", "W", "Th", "F", "Sa"]
     private var key: String { dashboard.caloriesMonthKey }
 
-    private var monthName: String {
-        let m = Int(key.suffix(2)) ?? 1
+    /// The month's name: from what the server answered once it has, else from the asked key
+    private func monthName(_ month: String) -> String {
+        let m = Int(month.suffix(2)) ?? 1
         return Self.months[min(max(m, 1), 12) - 1]
     }
 
@@ -752,7 +753,7 @@ struct CaloriesMonthCard: View {
         let model = dashboard.caloriesMonth
         let month = model.value(for: key)
         Card {
-            ChartHeader(title: monthName, trailing: "calories by day")
+            ChartHeader(title: monthName(month?.month ?? key), trailing: "calories by day")
             PhaseBody(phase: model.phase(for: key)) {
                 if let month { content(month) }
             }
@@ -787,7 +788,7 @@ struct CaloriesMonthCard: View {
                 Text(Self.heads[(days.weekStart + i) % 7]).font(.caption2).foregroundStyle(palette.color("subtle")).accessibilityHidden(true)
             }
             ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 1).accessibilityHidden(true) }
-            ForEach(m.days) { d in square(d, today: m.today) }
+            ForEach(m.days) { d in square(d, today: m.today, month: m.month) }
         }
         Legend(items: [
             (.fill(palette.color("success").opacity(0.45)), "Under"),
@@ -800,7 +801,7 @@ struct CaloriesMonthCard: View {
         if !counts.isEmpty { Note("\(counts) · tap a day to open its log") }
     }
 
-    private func square(_ d: CaloriesMonth.Day, today: String) -> some View {
+    private func square(_ d: CaloriesMonth.Day, today: String, month: String) -> some View {
         let n = Int(d.day.suffix(2)) ?? 0
         let isToday = d.day == today
         let selected = d.day == days.selected
@@ -823,7 +824,7 @@ struct CaloriesMonthCard: View {
         }
         .buttonStyle(.plain)
         .disabled(d.future)
-        .accessibilityLabel("\(monthName) \(n): \(word(d))")
+        .accessibilityLabel("\(monthName(month)) \(n): \(word(d))")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -94,6 +94,22 @@ final class DashboardModelTests: XCTestCase {
         XCTAssertEqual(requests("GET", "/api/stats/macros").count, 3)
     }
 
+    /// Loading the same weight and shots again (launch, pull to refresh) doesn't restart the chart cards; a change does
+    func testChartsRestartOnlyWhenWeightOrShotsReallyChanged() async {
+        serve()
+        let (m, _) = model()
+        await m.load()
+        let first = m.chartRevision
+        await m.load()
+        XCTAssertEqual(m.chartRevision, first, "the same figures again are not a change")
+        let base = HTTPStub.handler
+        HTTPStub.handler = { req in
+            req.url?.path() == "/api/weight" ? .json(200, #"{"weighIns":[{"day":"2026-11-19","weightKg":81.0,"trendKg":81.5}],"latest":{"day":"2026-11-19","weightKg":81.0},"goalKg":75}"#) : base(req)
+        }
+        await m.reloadWeight()
+        XCTAssertEqual(m.chartRevision, first + 1, "a new weigh-in is")
+    }
+
     func testChartWidgetIdsAndHeadings() {
         XCTAssertEqual(chartWidgets.map(\.rawValue), ["nutrient-week", "weight-trend", "eating-vs-scale", "shot-cycle", "calories-month", "macro-split", "steps-week"])
         XCTAssertEqual(chartWidgets.map(\.section), ["Nutrients", "Weight", "Weight", "GLP-1", "Consistency", "Macros", "Activity"])

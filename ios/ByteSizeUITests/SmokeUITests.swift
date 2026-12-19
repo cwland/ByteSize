@@ -388,19 +388,26 @@ final class SmokeUITests: XCTestCase {
         shot("43-weight-trend")
 
         XCTAssertTrue(reveal(app.staticTexts["Eating vs the scale"]).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "of 12 weeks in your calorie range")).firstMatch.waitForExistence(timeout: 5), "the footer counts the weeks in range")
+        shot("44a-eating-vs-the-scale")
         XCTAssertTrue(reveal(app.staticTexts["Your shot cycle"]).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Next shot \(stubDay(2, "MMM d"))")).firstMatch.waitForExistence(timeout: 5), "the next shot is two days away")
         shot("44-shot-cycle")
 
-        // Month calendar: tapping a day moves the Dashboard to it (the status is in its words, not just its colour)
+        // Month calendar (the month holding today): tapping a day moves the Dashboard to it; the status is in its words.
+        // The stub marks day 1 over (and today is never before it).
+        let month = stubDay(0, "MMMM")
         XCTAssertTrue(reveal(app.descendants(matching: .any)["Month calendar"].firstMatch).waitForExistence(timeout: 5), "the card is the Month calendar; its heading is the month")
-        XCTAssertTrue(app.staticTexts["December"].exists)
-        let sixth = reveal(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "December 6:")).firstMatch)
-        XCTAssertTrue(sixth.waitForExistence(timeout: 5))
-        XCTAssertEqual(sixth.label, "December 6: over")
+        XCTAssertTrue(app.staticTexts[month].exists, "the heading is \(month)")
+        let first = reveal(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(month) 1:")).firstMatch)
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertEqual(first.label, "\(month) 1: over")
         shot("45-month-calendar")
-        sixth.tap()
+        first.tap()
         let header = app.buttons["dayHeader"]
-        XCTAssertTrue(waitUntil { header.exists && header.label.contains("Sun") && header.label.contains("Dec 6") }, "the day strip moved to Sunday, Dec 6: \(header.label)")
+        let onFirst = stubDay(0, "d") == "1" // then the 1st is today
+        let wanted = onFirst ? "Today" : stubDay(1 - (Int(stubDay(0, "d")) ?? 1), "MMM d")
+        XCTAssertTrue(waitUntil { header.exists && (onFirst ? header.label == "Today" : header.label.hasSuffix(wanted)) }, "the day strip moved to \(wanted): \(header.label)")
 
         // Macro split and Steps & workouts
         XCTAssertTrue(reveal(app.staticTexts["Macro split"]).waitForExistence(timeout: 5))
@@ -425,6 +432,14 @@ final class SmokeUITests: XCTestCase {
         }
         XCTAssertTrue(waitUntil(timeout: 8) { update.count >= 6 }, "nutrients, eating vs the scale, shot cycle, month, macros and steps each say so (\(update.count))")
         shot("48-older-server")
+    }
+
+    /// A day relative to today (the stub's "today" is this phone's), written with a DateFormatter pattern
+    private func stubDay(_ offset: Int, _ pattern: String) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = pattern
+        return f.string(from: Calendar.current.date(byAdding: .day, value: offset, to: Date())!)
     }
 
     /// Edit › Add widget: the six headings, then every chart widget, then Done.

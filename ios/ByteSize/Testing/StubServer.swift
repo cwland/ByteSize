@@ -202,9 +202,10 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         static let fajita = #"{"food":{"name":"Fajita veggies","brand":null,"category":"vegetables","icon":"🫑","barcode":null,"servings":[{"label":"½ cup","grams":70}],"nutrients":{"calories":20},"aiFields":["calories"],"source":"ai"},"servingIndex":0,"quantity":1}"#
         static let toast = #"{"food":{"name":"Toast","brand":null,"category":"bread","icon":"🍞","barcode":null,"servings":[{"label":"1 slice","grams":30}],"nutrients":{"calories":80,"carbs_g":15,"protein_g":3},"aiFields":["calories","carbs_g","protein_g"],"source":"ai"},"servingIndex":0,"quantity":1}"#
 
-        // MARK: 0.28.0 chart widgets (the mockup week: Mon Dec 14 – Sun Dec 20, 2026, "today" Saturday Dec 19)
+        // MARK: 0.28.0 chart widgets
+        // The mockup's week shape, whatever today is: six days up to today (today is the sixth) and one empty day after.
 
-        private static let chartWeek = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]
+        private static var chartWeek: [String] { (-5...1).map { offset($0) } }
         private static let nutrientTable: [String: (min: Double, max: Double, more: Bool, vals: [Double])] = [
             "calories": (1500, 2000, false, [1680, 1450, 1910, 2120, 1760, 1240]),
             "protein_g": (110, 130, true, [124, 98, 131, 115, 108, 72]),
@@ -242,29 +243,49 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             ])
         }
 
-        /// December 2026 up to Saturday Dec 19: 13 in range, 3 under (3, 10, 17), 2 over (6, 14), Dec 18 not logged.
-        private func caloriesMonthJSON() -> String {
-            let status: [Int: String] = [3: "below", 10: "below", 17: "below", 6: "above", 14: "above"]
+        /// The asked month ("2026-12"), up to today: day 1 is over, every 7th day (from the 3rd) under, every 11th not logged,
+        /// the rest in range; days after today are in the future.
+        private func caloriesMonthJSON(month: String) -> String {
+            let parts = month.split(separator: "-").compactMap { Int($0) }
+            let (y, m) = parts.count == 2 ? (parts[0], parts[1]) : (2026, 12)
+            let count = Calendar(identifier: .gregorian).range(of: .day, in: .month, for: Calendar(identifier: .gregorian).date(from: DateComponents(year: y, month: m, day: 1)) ?? Date())?.count ?? 30
+            let today = Self.today
             var rows: [[String: Any]] = []
-            for d in 1...31 {
-                let day = String(format: "2026-12-%02d", d)
-                if d > 19 {
+            var c = ["in": 0, "below": 0, "above": 0, "none": 0, "soFar": 0]
+            for d in 1...count {
+                let day = String(format: "%04d-%02d-%02d", y, m, d)
+                if day > today {
                     rows.append(["day": day, "logged": false, "total": 0, "status": NSNull(), "future": true])
-                } else if d == 18 {
-                    rows.append(["day": day, "logged": false, "total": 0, "status": NSNull(), "future": false])
-                } else {
-                    let s = status[d] ?? "in"
-                    rows.append(["day": day, "logged": true, "total": s == "below" ? 1400 : s == "above" ? 2150 : 1750, "status": s, "future": false])
+                    continue
                 }
+                c["soFar", default: 0] += 1
+                if d % 11 == 0 {
+                    c["none", default: 0] += 1
+                    rows.append(["day": day, "logged": false, "total": 0, "status": NSNull(), "future": false])
+                    continue
+                }
+                let s = d == 1 ? "above" : (d >= 3 && d % 7 == 3) ? "below" : "in"
+                c[s, default: 0] += 1
+                rows.append(["day": day, "logged": true, "total": s == "below" ? 1400 : s == "above" ? 2150 : 1750, "status": s, "future": false])
             }
-            return json(["month": "2026-12", "today": "2026-12-19", "days": rows, "summary": ["inRange": 13, "under": 3, "over": 2, "notLogged": 1, "daysSoFar": 19]])
+            return json(["month": month, "today": today, "days": rows, "summary": ["inRange": c["in"]!, "under": c["below"]!, "over": c["above"]!, "notLogged": c["none"]!, "daysSoFar": c["soFar"]!]])
         }
 
         /// Today 134 g protein / 127 g carbs / 41 g fat = 38 / 36 / 26 %
         static let macrosJSON = #"{"day":{"calories":1412,"protein_g":134,"carbs_g":127,"fat_g":41,"shares":{"protein":38,"carbs":36,"fat":26},"loggedDays":1},"thisWeek":{"calories":1690,"protein_g":144,"carbs_g":169,"fat_g":49,"shares":{"protein":34,"carbs":40,"fat":26},"loggedDays":6},"lastWeek":{"calories":1812,"protein_g":140,"carbs_g":195,"fat_g":52,"shares":{"protein":31,"carbs":43,"fat":26},"loggedDays":5}}"#
 
         /// Goal 8,000/day, 3 of 5 full days hit, 3 workouts earning 640 cal
-        static let stepsWeekJSON = #"{"weekStart":"2026-12-14","weekEnd":"2026-12-20","today":"2026-12-19","goalPerDay":8000,"days":[{"day":"2026-12-14","steps":9100,"workoutCalories":0,"workouts":0,"isToday":false},{"day":"2026-12-15","steps":6500,"workoutCalories":210,"workouts":1,"isToday":false},{"day":"2026-12-16","steps":10300,"workoutCalories":0,"workouts":0,"isToday":false},{"day":"2026-12-17","steps":8200,"workoutCalories":280,"workouts":1,"isToday":false},{"day":"2026-12-18","steps":7720,"workoutCalories":0,"workouts":0,"isToday":false},{"day":"2026-12-19","steps":4100,"workoutCalories":150,"workouts":1,"isToday":true},{"day":"2026-12-20","steps":null,"workoutCalories":0,"workouts":0,"isToday":false}],"summary":{"avgSteps":7653,"daysHit":3,"fullDays":5,"workouts":3,"workoutCalories":640}}"#
+        private func stepsWeekJSON() -> String {
+            let steps: [Int?] = [9100, 6500, 10300, 8200, 7720, 4100, nil]
+            let workout: [Double] = [0, 210, 0, 280, 0, 150, 0]
+            let days = Self.chartWeek.enumerated().map { i, day -> [String: Any] in
+                ["day": day, "steps": steps[i].map { $0 as Any } ?? NSNull(), "workoutCalories": workout[i], "workouts": workout[i] > 0 ? 1 : 0, "isToday": i == 5]
+            }
+            return json([
+                "weekStart": Self.chartWeek[0], "weekEnd": Self.chartWeek[6], "today": Self.chartWeek[5], "goalPerDay": 8000, "days": days,
+                "summary": ["avgSteps": 7653, "daysHit": 3, "fullDays": 5, "workouts": 3, "workoutCalories": 640],
+            ])
+        }
 
         /// Twelve weeks, newest first, each ending a multiple of 7 days back; a 0.27.0 server sends no status.
         private func weeklyTrendsJSON(old: Bool) -> String {
@@ -292,7 +313,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             ]
             if !old {
                 out["sideEffects"] = [[:], ["nausea": 3, "fatigue": 3], ["nausea": 3, "fatigue": 1.5], ["nausea": 1.5], [:], [:], [:]] as [[String: Double]]
-                out["nextShot"] = "2026-12-21"
+                out["nextShot"] = Self.offset(2)
             }
             return json(out)
         }
@@ -343,9 +364,11 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             case ("GET", "/api/stats/nutrient-week"):
                 let nutrient = URLComponents(string: "x?\(query)")?.queryItems?.first { $0.name == "nutrient" }?.value ?? "calories"
                 return (200, nutrientWeekJSON(nutrient))
-            case ("GET", "/api/stats/calories-month"): return (200, caloriesMonthJSON())
+            case ("GET", "/api/stats/calories-month"):
+                let month = URLComponents(string: "x?\(query)")?.queryItems?.first { $0.name == "month" }?.value ?? String(Self.today.prefix(7))
+                return (200, caloriesMonthJSON(month: month))
             case ("GET", "/api/stats/macros"): return (200, Self.macrosJSON)
-            case ("GET", "/api/stats/steps-week"): return (200, Self.stepsWeekJSON)
+            case ("GET", "/api/stats/steps-week"): return (200, stepsWeekJSON())
             case ("GET", "/api/trends/weekly"): return (200, weeklyTrendsJSON(old: StubServer.isOldServer))
             case ("GET", "/api/glp1/after-injection"): return (200, afterInjectionJSON(old: StubServer.isOldServer))
             case ("GET", "/api/weight"):

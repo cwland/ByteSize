@@ -141,13 +141,17 @@ public final class DashboardModel {
     public func reloadWeight() async { await loadWeight() }
 
     private func loadWeight() async {
-        weight = try? await api.send(BodyAPI.weight(from: DayMath.add(-Self.weightDays, to: dayStore.today)))
-        extraChanges += 1 // the Weight trend and Eating vs the scale cards draw from the weigh-ins too
+        let loaded = try? await api.send(BodyAPI.weight(from: DayMath.add(-Self.weightDays, to: dayStore.today)))
+        // the Weight trend and Eating vs the scale cards draw from the weigh-ins too: they load again when these changed
+        // (the first load isn't a change; the cards ask for their own)
+        if weight != nil, loaded != nil, loaded != weight { extraChanges += 1 }
+        weight = loaded
     }
 
     private func loadGlp1() async {
-        glp1 = try? await api.send(BodyAPI.glp1())
-        extraChanges += 1 // the Shot cycle card
+        let loaded = try? await api.send(BodyAPI.glp1())
+        if glp1 != nil, loaded != nil, loaded != glp1 { extraChanges += 1 } // the Shot cycle card
+        glp1 = loaded
     }
 
     static func recentBadges(_ all: [BadgeItem]) -> [BadgeItem] {
