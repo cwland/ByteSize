@@ -17,6 +17,11 @@ name: iOS TestFlight
 # (Apple allows only a few per account).
 # and this repository variable:
 #   PASSKEY_DOMAIN       your ByteSize server's host name, for passkey sign-in
+#
+# The app embeds the ByteSizeWidgets extension (com.cwland.bytesize.widgets). Both targets use App Group
+# group.com.cwland.bytesize and Keychain group <team>.com.cwland.bytesize.shared. Automatic signing with
+# -allowProvisioningUpdates registers the extension's App ID and the App Group and makes both profiles, and the
+# export (signingStyle automatic) re-signs both with Apple Distribution, so ExportOptions needs no profile list.
 on:
   push:
     tags: ["ios-v*"]

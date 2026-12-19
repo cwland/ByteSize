@@ -24,6 +24,7 @@ targets:
     sources: [ByteSize]
     dependencies:
       - package: ByteSizeKit
+      - target: ByteSizeWidgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cwland.bytesize
@@ -43,9 +44,31 @@ targets:
       path: ByteSize/Info.plist
       properties:
         ITSAppUsesNonExemptEncryption: false
+        # The shared Keychain group the login token lives in (the extension reads it too); see SharedStore
+        BSKeychainGroup: $(AppIdentifierPrefix)com.cwland.bytesize.shared
         CFBundleURLTypes:
           - CFBundleURLName: com.cwland.bytesize
             CFBundleURLSchemes: [bytesize]
+  ByteSizeWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [ByteSizeWidgets]
+    dependencies:
+      - package: ByteSizeKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cwland.bytesize.widgets
+        PRODUCT_NAME: ByteSizeWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: ByteSize
+        CODE_SIGN_ENTITLEMENTS: ByteSizeWidgets/ByteSizeWidgets.entitlements
+    info:
+      path: ByteSizeWidgets/Info.plist
+      properties:
+        BSKeychainGroup: $(AppIdentifierPrefix)com.cwland.bytesize.shared
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   ByteSizeTests:
     type: bundle.unit-test
     platform: iOS

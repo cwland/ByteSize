@@ -34,7 +34,11 @@ public enum SharedStore {
     /// The token store the app should use: the shared item (migrating the old one on first launch), or the old
     /// store if the migration didn't work (tried again next launch).
     public static func prepareTokens(legacy: TokenStore, shared: TokenStore, defaults: UserDefaults = SharedStore.defaults) -> TokenStore {
-        if defaults.bool(forKey: Key.tokenMigrated) { return shared }
+        if defaults.bool(forKey: Key.tokenMigrated) {
+            // Cheap no-op once the old item is gone; it means an old token can never linger after migration.
+            legacy.write(nil)
+            return shared
+        }
         if shared.migrate(from: legacy) {
             defaults.set(true, forKey: Key.tokenMigrated)
             return shared

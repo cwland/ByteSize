@@ -59,10 +59,17 @@ final class SharedStoreTests: XCTestCase {
         XCTAssertEqual(new.read(), "abc")
         XCTAssertNil(old.read())
         XCTAssertTrue(defaults.bool(forKey: "tokenMigrated"))
-        // a later launch skips the migration even if the old item is back
-        old.write("zzz")
+    }
+
+    func testPrepareTokensDeletesALingeringOldTokenOnLaterLaunches() {
+        let old = InMemoryTokenStore("abc"), new = InMemoryTokenStore()
         _ = SharedStore.prepareTokens(legacy: old, shared: new, defaults: defaults)
-        XCTAssertEqual(old.read(), "zzz")
+        // a later launch: the old item is back (e.g. restored) and is removed, the shared token is untouched
+        old.write("zzz")
+        let used = SharedStore.prepareTokens(legacy: old, shared: new, defaults: defaults) as? InMemoryTokenStore
+        XCTAssertTrue(used === new)
+        XCTAssertNil(old.read())
+        XCTAssertEqual(new.read(), "abc")
     }
 
     func testPrepareTokensKeepsUsingTheOldStoreWhenMigrationFails() {
