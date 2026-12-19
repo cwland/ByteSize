@@ -23,7 +23,7 @@ struct ByteSizeApp: App {
             return
         }
         #endif
-        session = SessionStore(tokens: KeychainTokenStore())
+        session = SessionStore(tokens: SharedStore.appTokens(), shared: SharedStore.defaults)
         _session = State(initialValue: session)
         _profile = State(initialValue: ProfileModel(session: session))
     }

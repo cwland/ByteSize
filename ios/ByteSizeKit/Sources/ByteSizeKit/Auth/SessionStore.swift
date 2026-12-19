@@ -23,6 +23,8 @@ public final class SessionStore {
     private var generation = 0
     private let tokens: TokenStore
     private let defaults: UserDefaults
+    /// The App Group defaults the widgets read: server, account id, time zone (cleared on sign-out).
+    private let shared: UserDefaults?
     private let session: URLSession
 
     private enum Key {
@@ -30,9 +32,10 @@ public final class SessionStore {
         static let lastUser = "lastUser"
     }
 
-    public init(tokens: TokenStore, defaults: UserDefaults = .standard, session: URLSession = .shared) {
+    public init(tokens: TokenStore, defaults: UserDefaults = .standard, shared: UserDefaults? = nil, session: URLSession = .shared) {
         self.tokens = tokens
         self.defaults = defaults
+        self.shared = shared
         self.session = session
         server = defaults.string(forKey: Key.server).flatMap { ServerAddress($0) }
         // Nothing saved: straight to sign-in (no restore step to wait for)
@@ -97,6 +100,7 @@ public final class SessionStore {
     public func update(_ user: User) {
         guard case .signedIn = state else { return }
         defaults.set(try? JSONEncoder().encode(user), forKey: Key.lastUser)
+        mirror(user)
         state = .signedIn(user)
     }
 
@@ -121,14 +125,28 @@ public final class SessionStore {
 
     private func signedIn(_ user: User, api: APIClient) {
         defaults.set(try? JSONEncoder().encode(user), forKey: Key.lastUser)
+        mirror(user)
         self.api = api
         state = .signedIn(user)
+    }
+
+    /// Copies what the widgets need to the App Group; a different account than before drops its snapshot.
+    private func mirror(_ user: User) {
+        guard let shared else { return }
+        let id = String(user.id)
+        if let previous = shared.string(forKey: SharedStore.Key.accountId), previous != id {
+            SharedStore.clearSnapshot(in: shared)
+        }
+        if let server { shared.set(server.url.absoluteString, forKey: SharedStore.Key.serverURL) }
+        shared.set(id, forKey: SharedStore.Key.accountId)
+        if let zone = user.timezone { shared.set(zone, forKey: SharedStore.Key.timeZone) } else { shared.removeObject(forKey: SharedStore.Key.timeZone) }
     }
 
     private func clear(notice: String?) {
         generation += 1
         tokens.write(nil)
         defaults.removeObject(forKey: Key.lastUser)
+        if let shared { SharedStore.clear(in: shared) }
         api = nil
         state = .signedOut(notice: notice)
     }
