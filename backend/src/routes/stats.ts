@@ -8,11 +8,11 @@ import { addDays, DAY, daysBetween, todayFor } from "../lib/days.js";
 import { weekStartOf } from "../lib/trends.js";
 import { calorieDays, weekStartFor } from "../lib/calorieDays.js";
 import { daySteps, earnedOf } from "../lib/activity.js";
-import { nextDueDay } from "../lib/glp1.js";
 import { sumNutrients, type Nutrients } from "../lib/nutrients.js";
 import { macroShares, MORE_IS_FINE, meanOf, monthDays, roundStat, STAT_NUTRIENTS, statusOf, stepsGoalPerDay } from "../lib/stats.js";
 import { activeStepsGoalOn } from "../lib/goalsData.js";
 import { targetsOn } from "./body-plans.js";
+import { nextShotDay } from "./glp1.js";
 
 // The chart widgets' numbers (0.28.0 design) and the Home Screen widgets' "today" call: worked out here so the web and
 // the iPhone only draw them. Who is asking comes only from the login; "logged" means food (water alone doesn't count).
@@ -196,13 +196,7 @@ async function stepsWeek(app: FastifyInstance, userId: number, day: string | und
 
 /** The next shot when the person is on a GLP-1 and has its settings; null otherwise. */
 async function nextShot(db: Db, userId: number, today: string, from: string) {
-  const [[body], [settings], [last]] = await Promise.all([
-    db.select({ glp1: userBody.glp1 }).from(userBody).where(eq(userBody.userId, userId)),
-    db.select({ weekday: glp1Settings.injectionWeekday }).from(glp1Settings).where(eq(glp1Settings.userId, userId)),
-    db.select({ day: glp1Shots.day }).from(glp1Shots).where(eq(glp1Shots.userId, userId)).orderBy(desc(glp1Shots.day)).limit(1),
-  ]);
-  if (!body?.glp1 || !settings) return null;
-  const next = nextDueDay(today, last?.day ?? null, settings.weekday);
+  const next = await nextShotDay(db, userId, today);
   return next ? { day: next, inDays: daysBetween(from, next) } : null;
 }
 

@@ -102,6 +102,19 @@ describe("weekly trends", () => {
     expect(before.status).toEqual({ calories: "below", protein_g: "below", fiber_g: "in", water_ml: null });
   });
 
+  it("a week's calorie status is its average calories against that week's range: above, in, below; no plan or no logged days = null", async () => {
+    const t1 = { userId, plan: null, caloriesMin: 1500, caloriesMax: 2000, proteinMin: 10, proteinMax: 20, fiberMin: 1, fiberMax: 5, waterMin: 400, waterMax: 600 };
+    const big = (await t.api("POST", "/api/my-foods", { name: "Feast", servings: [{ label: "1 plate", grams: 500 }], nutrients: { calories: 2080 } })).body.food.id;
+    await logToast("2026-11-10"); // 160 against 1500-2000
+    await logToast("2026-11-16", big); // 2080
+    expect((await weekly("?weeks=1"))[0].status.calories).toBeNull(); // no plan yet
+    await t.db.insert(targets).values({ ...t1, effectiveFrom: "2026-11-01" });
+    const [now, before, empty] = await weekly("?weeks=3");
+    expect(now.status.calories).toBe("above");
+    expect(before.status.calories).toBe("below");
+    expect(empty.status.calories).toBeNull(); // nothing logged
+  });
+
   it("each week's weight change is the change in trend weight; no weigh-in that week = null", async () => {
     await t.db.insert(weighIns).values([
       { userId, day: "2026-11-01", weightKg: 100 },

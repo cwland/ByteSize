@@ -64,12 +64,12 @@ describe("averageSideEffects", () => {
     );
     expect(out[2]).toEqual({ nausea: 1.7, fatigue: 3 });
   });
-  it("ignores day 7 onwards, check-ins before the first shot and after today", () => {
-    const out = averageSideEffects(
-      ["2026-12-07"],
-      [{ day: "2026-12-14", effects: { nausea: 5 } }, { day: "2026-12-06", effects: { nausea: 5 } }, { day: "2026-12-09", effects: { nausea: 4 } }],
-      "2026-12-08",
-    );
+  it("ignores day 7 onwards", () => {
+    const out = averageSideEffects(["2026-12-07"], [{ day: "2026-12-14", effects: { nausea: 5 } }], "2026-12-19");
+    expect(out.every((o) => Object.keys(o).length === 0)).toBe(true);
+  });
+  it("ignores check-ins before the first shot and after today", () => {
+    const out = averageSideEffects(["2026-12-07"], [{ day: "2026-12-06", effects: { nausea: 5 } }, { day: "2026-12-09", effects: { nausea: 4 } }], "2026-12-08");
     expect(out.every((o) => Object.keys(o).length === 0)).toBe(true);
   });
 });
