@@ -72,6 +72,22 @@ final class SharedStoreTests: XCTestCase {
         XCTAssertEqual(new.read(), "abc")
     }
 
+    func testPrepareTokensWithFlagSetAndSharedEmptyMigratesTheOldTokenInsteadOfDeletingIt() {
+        defaults.set(true, forKey: "tokenMigrated")
+        let old = InMemoryTokenStore("abc"), new = InMemoryTokenStore()
+        let used = SharedStore.prepareTokens(legacy: old, shared: new, defaults: defaults) as? InMemoryTokenStore
+        XCTAssertTrue(used === new)
+        XCTAssertEqual(new.read(), "abc", "migrated, so the person stays signed in")
+        XCTAssertNil(old.read())
+    }
+
+    func testPrepareTokensWithFlagSetAndSharedUnreadableKeepsTheOldToken() {
+        defaults.set(true, forKey: "tokenMigrated")
+        let old = InMemoryTokenStore("abc")
+        _ = SharedStore.prepareTokens(legacy: old, shared: RefusingTokenStore(), defaults: defaults)
+        XCTAssertEqual(old.read(), "abc", "no shared token to rely on, so nothing is deleted")
+    }
+
     func testPrepareTokensKeepsUsingTheOldStoreWhenMigrationFails() {
         let old = InMemoryTokenStore("abc")
         let used = SharedStore.prepareTokens(legacy: old, shared: RefusingTokenStore(), defaults: defaults) as? InMemoryTokenStore

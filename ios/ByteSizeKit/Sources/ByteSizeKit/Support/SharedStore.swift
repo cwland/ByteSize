@@ -35,9 +35,15 @@ public enum SharedStore {
     /// store if the migration didn't work (tried again next launch).
     public static func prepareTokens(legacy: TokenStore, shared: TokenStore, defaults: UserDefaults = SharedStore.defaults) -> TokenStore {
         if defaults.bool(forKey: Key.tokenMigrated) {
-            // Cheap no-op once the old item is gone; it means an old token can never linger after migration.
-            legacy.write(nil)
-            return shared
+            if shared.read() != nil {
+                // Safe only because the shared item uses a different Keychain service than the old one, so this
+                // delete can't hit it. Skipped while the shared item is unreadable (before first unlock); retried later.
+                legacy.write(nil)
+                return shared
+            }
+            // Shared item empty (e.g. downgraded to an old build and signed in again there): move that login over.
+            if shared.migrate(from: legacy) { return shared }
+            return legacy.read() != nil ? legacy : shared
         }
         if shared.migrate(from: legacy) {
             defaults.set(true, forKey: Key.tokenMigrated)
