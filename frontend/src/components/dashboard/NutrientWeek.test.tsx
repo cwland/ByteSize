@@ -152,6 +152,16 @@ describe("Nutrients this week", () => {
     expect(c.querySelector("p.border-t")).toBeNull();
   });
 
+  it("the layout follows the card's own width: a container, and a container-query side-by-side grid (not a viewport sm:)", async () => {
+    show(true);
+    const c = await card();
+    await within(c).findByRole("button", { name: /Calories 1,784 cal In range/ });
+    expect(c.className).toContain("@container");
+    const grid = c.querySelector("div.grid")!;
+    expect(grid.className).toMatch(/@2xl:grid-cols-\[/);
+    expect(grid.className).not.toMatch(/(^|\s)sm:/);
+  });
+
   it("narrow has no side list", async () => {
     show(false);
     const c = await card();
