@@ -16,14 +16,13 @@ function registry() {
   return out;
 }
 
-// TEMPORARY (0.28.0 Task 4): the chart widgets get their web WidgetDefs in Task 5; delete this and the filter then.
 const CHART_WIDGETS = ["nutrient-week", "weight-trend", "eating-vs-scale", "shot-cycle", "calories-month", "macro-split", "steps-week"];
 
 describe("widgets: frontend and server agree", () => {
   it("each page's registry has exactly the widget ids the server accepts for it", () => {
     const pages = registry();
     expect(Object.keys(pages).sort()).toEqual([...LAYOUT_PAGES].sort());
-    for (const page of LAYOUT_PAGES) expect(pages[page].sort(), page).toEqual([...PAGE_WIDGETS[page]].filter((id) => !CHART_WIDGETS.includes(id)).sort());
+    for (const page of LAYOUT_PAGES) expect(pages[page].sort(), page).toEqual([...PAGE_WIDGETS[page]].sort());
   });
 
   it("the server offers the seven chart widgets on the Dashboard and the iPhone, after the others", () => {

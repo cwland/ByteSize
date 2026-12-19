@@ -34,6 +34,16 @@ function show({ layout = null as Layout, wide = true, over = {} as Record<string
   );
   return server;
 }
+const CHART_IDS = ["nutrient-week", "weight-trend", "eating-vs-scale", "shot-cycle", "calories-month", "macro-split", "steps-week"];
+const CHART_TITLES = ["Nutrients this week", "Weight trend", "Eating vs the scale", "Your shot cycle", "Month calendar", "Macro split", "Steps & workouts"];
+const CHART_HEADINGS: Record<string, string[]> = {
+  Nutrients: ["Nutrients this week"],
+  Weight: ["Weight trend", "Eating vs the scale"],
+  "GLP-1": ["Your shot cycle"],
+  Consistency: ["Month calendar"],
+  Macros: ["Macro split"],
+  Activity: ["Steps & workouts"],
+};
 const columns = () => screen.getAllByTestId("widget-column");
 // The widgets shown in each column (live: their regions; editing: their cards)
 const names = (col: HTMLElement) => [...col.querySelectorAll(":scope > section")].map((s) => s.getAttribute("aria-label") ?? document.getElementById(s.getAttribute("aria-labelledby")!)?.textContent?.trim());
@@ -60,6 +70,18 @@ describe("Dashboard widgets", () => {
     expect(within(left).getByRole("region", { name: "Today's food" })).toBeInTheDocument();
     expect(names(middle)).toEqual(["Budget", "Water", "Activity"]);
     expect(names(right)).toEqual(["Day totals", "Insights", "Weight", "GLP-1", "Streak"]);
+  });
+
+  it("the seven chart widgets are registered with their ids and titles, opt-in, and not in the default layout", () => {
+    const charts = WIDGETS.filter((w) => CHART_IDS.includes(w.id));
+    expect(charts.map((w) => w.id)).toEqual(CHART_IDS);
+    expect(charts.map((w) => w.title)).toEqual(CHART_TITLES);
+    expect(charts.find((w) => w.id === "shot-cycle")?.onlyWhen).toBe("Shows when GLP-1 is on");
+    for (const w of charts) {
+      expect(w.pages).toEqual({ dashboard: null });
+      expect(w.newDefault).toBeUndefined();
+      expect(w.fits).toBe("narrow");
+    }
   });
 
   it("shows the person's saved layout", async () => {
@@ -127,7 +149,12 @@ describe("Dashboard widgets", () => {
     await user.click(screen.getByRole("button", { name: "Add widget" }));
     const list = screen.getByRole("dialog", { name: "Add widget" });
     expect(within(list).getByText("Add a glass of water in one tap")).toBeInTheDocument();
-    expect(within(list).getAllByRole("button", { name: /^Add / }).map((b) => b.getAttribute("aria-label"))).toEqual(["Add Budget", "Add Water", "Add Goal date", "Add Goals", "Add Activity", "Add Calories vs last week", "Add Calories by meal"]);
+    expect(within(list).getAllByRole("button", { name: /^Add / }).map((b) => b.getAttribute("aria-label"))).toEqual(["Add Budget", "Add Water", "Add Goal date", "Add Goals", "Add Activity", "Add Calories vs last week", "Add Calories by meal", ...CHART_TITLES.map((t) => `Add ${t}`)]);
+    // 0.28.0: the seven chart widgets are opt-in, each under its heading
+    for (const [heading, titles] of Object.entries(CHART_HEADINGS)) {
+      const region = within(list).getByRole("region", { name: heading });
+      for (const t of titles) expect(within(region).getByRole("button", { name: `Add ${t}` })).toBeInTheDocument();
+    }
     // 2026-12-04: grouped widgets come last, under their heading
     expect(within(within(list).getByRole("region", { name: "Calories" })).getByRole("button", { name: "Add Calories vs last week" })).toBeInTheDocument();
     await user.click(within(list).getByRole("button", { name: "Add Water" }));
@@ -145,7 +172,7 @@ describe("Dashboard widgets", () => {
     await user.click(screen.getByRole("button", { name: "Add widget" }));
     await user.click(within(screen.getByRole("dialog", { name: "Add widget" })).getByRole("button", { name: "Add Goals" }));
     expect(screen.getByRole("group", { name: "Goals" })).toBeInTheDocument();
-    for (const name of ["Calories vs last week", "Calories by meal"]) {
+    for (const name of ["Calories vs last week", "Calories by meal", ...CHART_TITLES]) {
       await user.click(screen.getByRole("button", { name: "Add widget" }));
       await user.click(within(screen.getByRole("dialog", { name: "Add widget" })).getByRole("button", { name: `Add ${name}` }));
       expect(screen.getByRole("group", { name })).toBeInTheDocument();
