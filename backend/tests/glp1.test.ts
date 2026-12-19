@@ -309,6 +309,13 @@ describe("after-injection: side effects by day since the shot and the next shot"
     expect(res.enough).toBe(true);
   });
 
+  it("counts a check-in inside the window whose shot is just outside it", async () => {
+    await setup();
+    await shot("2026-08-25"); // a day before the window starts (2026-08-26)
+    await feel("2026-08-27", { headache: 2 }); // inside the window, 2 days after that shot
+    expect((await after()).sideEffects[2]).toEqual({ headache: 2 });
+  });
+
   it("with no check-ins or shots: seven empty objects, no next shot", async () => {
     const res = await after();
     expect(res).toMatchObject({ enough: false, nextShot: null });

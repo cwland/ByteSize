@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import MacroSplit from "./MacroSplit";
 import { fakeServer } from "../../test/fakeServer";
 import { renderWithSession } from "../../test/renderWithSession";
@@ -55,6 +56,41 @@ describe("Macro split", () => {
     expect(within(c).getByText("1,412 cal")).toBeInTheDocument();
     expect(within(c).queryByText("Today")).toBeNull();
     expect(server.sent.some((r) => r.path === "/api/stats/macros?day=2026-12-06")).toBe(true);
+  });
+
+  it("while another day loads, the old day's figures aren't shown under the new day's name", async () => {
+    let release: () => void = () => {};
+    const later = new Promise<void>((r) => (release = r));
+    fakeServer({
+      "GET /api/stats/macros": async (_b: unknown, path: string) => {
+        if (path.endsWith("day=2026-12-18")) {
+          await later;
+          return stats({ day: split(900, 50, 100, 20, { protein: 22, carbs: 44, fat: 34 }) });
+        }
+        return stats();
+      },
+      "GET /api/settings/me": () => settingsMe,
+    });
+    function Harness() {
+      const [day, setDay] = useState("2026-12-19");
+      return (
+        <>
+          <button type="button" onClick={() => setDay("2026-12-18")}>
+            Back a day
+          </button>
+          <MacroSplit day={day} data={null} isToday={day === "2026-12-19"} wide={false} />
+        </>
+      );
+    }
+    renderWithSession(<Harness />, { timezone: "America/Denver" });
+    const c = await card();
+    expect(await within(c).findByText("1,412 cal so far")).toBeInTheDocument();
+    act(() => screen.getByRole("button", { name: "Back a day" }).click());
+    expect(within(c).queryByText("Dec 18")).toBeNull(); // not "Dec 18 · 1,412 cal" while Dec 18 loads
+    expect(within(c).queryByText(/1,412 cal/)).toBeNull();
+    await act(async () => release());
+    expect(await within(c).findByText("Dec 18")).toBeInTheDocument();
+    expect(within(c).getByText("900 cal")).toBeInTheDocument();
   });
 
   it("last week empty: that row says No food logged", async () => {

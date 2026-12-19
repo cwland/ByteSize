@@ -69,6 +69,19 @@ describe("Nutrients this week", () => {
     expect(server.sent.some((r) => r.path === "/api/stats/nutrient-week?day=2026-12-19&nutrient=calories")).toBe(true);
   });
 
+  it("each day's hover name says its status in words, over for calories and above for protein", async () => {
+    show();
+    const c = await card();
+    // calories: Mon in, Tue under, Wed over (all 1,700 in this fixture; the statuses are the server's)
+    expect(await within(c).findByRole("button", { name: "Mon: 1,700 calories, in range" })).toBeInTheDocument();
+    expect(within(c).getByRole("button", { name: "Tue: 1,700 calories, under" })).toBeInTheDocument();
+    expect(within(c).getByRole("button", { name: "Wed: 1,700 calories, over" })).toBeInTheDocument();
+    expect(within(c).getByRole("button", { name: "Sun: nothing logged" })).toBeInTheDocument();
+    (await within(c).findByRole("button", { name: "Protein" })).click();
+    expect(await within(c).findByRole("button", { name: "Wed: 131 g, above" })).toBeInTheDocument();
+    expect(within(c).getByRole("button", { name: "Fri: 108 g, under" })).toBeInTheDocument();
+  });
+
   it("the chip row wraps and never scrolls sideways", async () => {
     show();
     const c = await card();

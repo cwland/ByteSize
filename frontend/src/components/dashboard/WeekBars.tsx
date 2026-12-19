@@ -27,7 +27,7 @@ const short = (day: string) => {
 
 type Ghost = { day: string; logged: boolean; total: number };
 /** One day's bar: the calorie week's days fit this, and so do the nutrient and steps weeks' once mapped. */
-export type BarDay = { day: string; logged: boolean; total: number; status: DayStatus; byMeal?: Record<WeekMeal, number> };
+export type BarDay = { day: string; logged: boolean; total: number; status: DayStatus; byMeal?: Record<WeekMeal, number>; hit?: boolean };
 type Mode = "compare" | "meals" | "nutrient" | "steps";
 type Props = {
   days: BarDay[];
@@ -59,7 +59,11 @@ const fillFor = (d: BarDay, range: Props["range"], moreIsFine?: boolean) =>
       ? { fill: moreIsFine ? "var(--color-info)" : "var(--color-error)", opacity: "1" }
       : { fill: "var(--color-success)", opacity: d.status === "below" ? "0.45" : "1" };
 
-const stepsFill = (d: BarDay, goal?: number) => ({ fill: "var(--color-info)", opacity: goal !== undefined && d.total < goal ? "0.45" : "1" });
+// Steps: the server's per-day `hit` (judged against the exact goal, as its daysHit is); an older server: against the line
+const stepsFill = (d: BarDay, goal?: number) => ({ fill: "var(--color-info)", opacity: goal !== undefined && !(d.hit ?? d.total >= goal) ? "0.45" : "1" });
+
+// Nutrient days name their status in words too, so it isn't told by colour alone ("over" where over is bad, as calories)
+const statusWord = (s: DayStatus, moreIsFine?: boolean) => (s === "below" ? ", under" : s === "in" ? ", in range" : s === "above" ? (moreIsFine ? ", above" : ", over") : "");
 
 export default function WeekBars({ days, range, today, mode, ghost, label, moreIsFine, goalLine, unit = "calories" }: Props) {
   const top = scaleTop([...days.map((d) => d.total), ...(ghost ?? []).map((g) => g.total)], range, mode, goalLine);
@@ -138,7 +142,7 @@ export default function WeekBars({ days, range, today, mode, ghost, label, moreI
         count={days.length}
         className="absolute inset-y-0 right-0 flex"
         style={{ left: `${(LEFT / W) * 100}%` }}
-        name={(i) => `${short(days[i].day)}: ${days[i].logged ? `${fmt(days[i].total)} ${unit}` : "nothing logged"}`}
+        name={(i) => `${short(days[i].day)}: ${days[i].logged ? `${fmt(days[i].total)} ${unit}${mode === "nutrient" ? statusWord(days[i].status, moreIsFine) : ""}` : "nothing logged"}`}
         tooltip={(i) => {
           const d = days[i];
           const g = ghost?.[i];

@@ -207,7 +207,7 @@ export type SideEffectDay = { day: string; effects: Partial<Record<SideEffect, 1
 export type AfterInjection = {
   enough: boolean;
   days: { offset: number; avgCalories: number | null; avgProtein: number | null; daysCounted: number }[];
-  sideEffects: Record<string, number>[]; // 7 entries (days since the shot): how many people-days reported each side effect
+  sideEffects: Record<string, number>[]; // 7 entries (days since the shot): each side effect's average severity (1-3, to 1 decimal) over the check-ins at that day that include it; absent = not reported
   nextShot: string | null;
 };
 // M3 weekly trends, badges, vacation mode (GET /api/trends/weekly, /api/badges, /api/vacations)
@@ -431,6 +431,7 @@ export interface MacrosStats {
 export interface StepsWeekDay {
   day: string;
   steps: number | null;
+  hit?: boolean; // against the exact goal per day (goalPerDay is rounded); absent from a 0.28.0-before-fix server
   workoutCalories: number;
   workouts: number;
   isToday: boolean;

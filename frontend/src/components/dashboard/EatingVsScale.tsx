@@ -1,5 +1,5 @@
 import { useSession } from "../../session";
-import { addDays } from "../../selectedDay";
+import { todayIn } from "../../selectedDay";
 import { useStats } from "../../stats";
 import type { WeekTrend } from "../../types";
 import { fmt, formatWeight, weightUnit, weightValue } from "../../units";
@@ -29,9 +29,14 @@ function Key({ swatch, children }: { swatch: string; children: string }) {
 export default function EatingVsScale({ day }: WidgetProps) {
   const { user } = useSession();
   const units = user.units;
-  const { data: trends, error } = useStats<{ weeks: WeekTrend[] }>(`/api/trends/weekly?weeks=${WEEKS}`, day);
-  const { data: weight } = useWeight(addDays(day, -7 * WEEKS));
-  const weeks = trends?.weeks ?? [];
+  // The 12 weeks ending with the picked day's week (the server anchors a later day on today)
+  const path = `/api/trends/weekly?weeks=${WEEKS}&day=${day}`;
+  const { data: trends, error } = useStats<{ weeks: WeekTrend[] }>(path, path);
+  // The server sends the newest week first: drawn oldest first, left to right, "This wk" last
+  const weeks = [...(trends?.weeks ?? [])].sort((a, b) => a.start.localeCompare(b.start));
+  const newest = weeks[weeks.length - 1]; // the picked day's week: "This wk" unless a past week was picked
+  // The weigh-ins of exactly those weeks
+  const { data: weight } = useWeight(weeks[0]?.start, weeks[weeks.length - 1]?.end, weeks.length > 0);
   // the weekly average weight (kg) of the weigh-ins inside each week; null when there were none
   const kg = weeks.map((w) => {
     const ins = (weight?.weighIns ?? []).filter((p) => p.day >= w.start && p.day <= w.end);
@@ -90,7 +95,7 @@ export default function EatingVsScale({ day }: WidgetProps) {
                   <circle key={p.x} cx={p.x} cy={p.y} r={2.8} fill="var(--color-container)" stroke="var(--color-info)" strokeWidth={1.6} />
                 ))}
                 <text x={0} y={160} fontSize="10.5" fill="var(--color-muted)">{weeks[0] ? shortDay(weeks[0].start) : ""}</text>
-                <text x={W} y={160} fontSize="10.5" textAnchor="end" fill="var(--color-muted)">This wk</text>
+                <text x={W} y={160} fontSize="10.5" textAnchor="end" fill="var(--color-muted)">{newest && newest.end < todayIn(user.timezone) ? shortDay(newest.start) : "This wk"}</text>
               </svg>
               <HoverSlots count={weeks.length} name={describe} className="absolute inset-x-0 top-0 flex" style={{ height: `${(BASE / 176) * 100}%` }} />
             </div>

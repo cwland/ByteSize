@@ -254,6 +254,7 @@ describe("GET /api/stats/steps-week", () => {
     const w = await get("steps-week");
     expect(w.goalPerDay).toBeNull();
     expect(w.summary.daysHit).toBe(0);
+    expect(w.days.every((d: any) => d.hit === false)).toBe(true);
     expect(w.summary.fullDays).toBe(5);
   });
 
@@ -277,6 +278,17 @@ describe("GET /api/stats/steps-week", () => {
     expect((await goal({ measure: "total", target: 248012, period: "month", start: "2026-12-01", end: "2026-12-31" })).status).toBe(200);
     const w = await get("steps-week"); // 248012 / 31 = 8000.39
     expect(w.goalPerDay).toBe(8000);
+    expect(w.summary.daysHit).toBe(1);
+    expect(w.days.slice(0, 2).map((d: any) => d.hit)).toEqual([false, true]);
+  });
+
+  it("marks each day hit or not, a fractional goal judged exactly (44281 over 31 days = 1428.4)", async () => {
+    await t.api("PUT", "/api/steps/2026-12-14", { steps: 1428 });
+    await t.api("PUT", "/api/steps/2026-12-15", { steps: 1429 });
+    expect((await goal({ measure: "total", target: 44281, period: "month", start: "2026-12-01", end: "2026-12-31" })).status).toBe(200);
+    const w = await get("steps-week");
+    expect(w.goalPerDay).toBe(1428);
+    expect(w.days.map((d: any) => d.hit)).toEqual([false, true, false, false, false, false, false]);
     expect(w.summary.daysHit).toBe(1);
   });
 
@@ -334,11 +346,31 @@ describe("GET /api/stats/today", () => {
     expect(r.water_ml).toEqual({ value: 0, min: null, max: null });
   });
 
+  it("judges calories against the day's range grown by workouts, as the Dashboard does", async () => {
+    await plan();
+    expect((await t.api("PUT", "/api/workout-calories", { mode: "add", countPct: 100, weeklyCap: 1000 })).status).toBe(200);
+    expect((await t.api("POST", "/api/workouts", { day: "2026-12-19", type: "run", minutes: 30, calories: 500 })).status).toBe(200);
+    await eat("2026-12-19", { calories: 2300 });
+    expect((await get("today")).calories).toEqual({ eaten: 2300, min: 2000, max: 2500, status: "in", toGo: 0, over: 0 });
+    expect((await t.api("GET", "/api/day/2026-12-19")).body.workoutCalories.status).toBe("in");
+  });
+
+  it("in bank mode, an overage the bank covers is in range and not over", async () => {
+    await plan();
+    expect((await t.api("PUT", "/api/workout-calories", { mode: "bank", countPct: 100, weeklyCap: 1000 })).status).toBe(200);
+    expect((await t.api("POST", "/api/workouts", { day: "2026-12-19", type: "run", minutes: 30, calories: 500 })).status).toBe(200);
+    await eat("2026-12-19", { calories: 2300 });
+    expect((await get("today")).calories).toMatchObject({ eaten: 2300, status: "in", over: 0 });
+    await eat("2026-12-19", { calories: 400 }); // 700 over, 500 in the bank: 200 over
+    expect((await get("today")).calories).toMatchObject({ eaten: 2700, status: "above", over: 200 });
+  });
+
   it("names the next shot when GLP-1 is on, and nothing when it's off", async () => {
     await t.db.insert(userBody).values({ userId, sex: "male", birthDate: "1986-01-01", heightCm: 178, weightKg: 100, goalWeightKg: 80, activity: "some", glp1: true });
     expect((await t.api("PUT", "/api/glp1/settings", { medication: "Mounjaro", doseMg: 2.5, injectionWeekday: 1 })).status).toBe(200);
     expect((await get("today")).nextShot).toEqual({ day: "2026-12-21", inDays: 2 });
-    expect((await get("today", "?day=2026-12-15")).nextShot).toEqual({ day: "2026-12-21", inDays: 6 });
+    // Counted from the person's today, whichever day is asked for
+    expect((await get("today", "?day=2026-12-15")).nextShot).toEqual({ day: "2026-12-21", inDays: 2 });
     await t.db.update(userBody).set({ glp1: false });
     expect((await get("today")).nextShot).toBeNull();
   });

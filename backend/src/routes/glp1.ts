@@ -188,8 +188,8 @@ export default async function glp1Routes(app: FastifyInstance) {
       const known = (k: "calories" | "protein_g") => d.foods.some((n) => typeof n[k] === "number" && Number.isFinite(n[k]));
       return { day, calories: known("calories") ? (s.calories ?? 0) : null, protein: known("protein_g") ? (s.protein_g ?? 0) : null };
     });
-    // Side effects by days since the shot, from the same 12-week window (shots and check-ins inside it only)
-    const windowShots = shots.map((s) => s.day).filter((d) => d >= from);
+    // Side effects by days since the shot, from check-ins in the same 12-week window; every shot is passed, so a
+    // check-in just inside the window still finds its shot just outside it
     const checkIns = await db
       .select({ day: sideEffects.day, effects: sideEffects.effects })
       .from(sideEffects)
@@ -197,7 +197,7 @@ export default async function glp1Routes(app: FastifyInstance) {
     return {
       enough: shots.length >= 2,
       days: afterInjection(shots.map((s) => s.day), foodDays),
-      sideEffects: averageSideEffects(windowShots, checkIns as { day: string; effects: Record<string, number> }[], today),
+      sideEffects: averageSideEffects(shots.map((s) => s.day), checkIns as { day: string; effects: Record<string, number> }[], today),
       nextShot: await nextShotDay(db, userId, today),
     };
   });

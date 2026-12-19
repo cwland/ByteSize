@@ -60,7 +60,21 @@ describe("weekly trends", () => {
     ]);
     expect(await weekly()).toHaveLength(12);
     expect((await t.api("GET", "/api/trends/weekly?weeks=0")).status).toBe(400);
+    expect((await t.api("GET", "/api/trends/weekly?day=2026-02-30")).status).toBe(400);
+    expect((await t.api("GET", "/api/trends/weekly?day=17")).status).toBe(400);
     expect((await t.api("GET", "/api/trends/weekly?weeks=abc")).status).toBe(400);
+  });
+
+  it("?day anchors the weeks on that day's week (a future day on today's); no day is today", async () => {
+    await logToast("2026-11-03"); // Tuesday, week of Nov 1
+    await logToast("2026-11-17"); // this week
+    const past = await weekly("?weeks=12&day=2026-11-04");
+    expect(past).toHaveLength(12);
+    expect(past[0]).toMatchObject({ start: "2026-11-01", end: "2026-11-07", daysLogged: 1 });
+    expect(past[11].start).toBe("2026-08-16");
+    expect(past.some((w: any) => w.start === "2026-11-15")).toBe(false); // nothing after the asked-for week
+    expect((await weekly("?weeks=2&day=2026-12-25"))[0]).toMatchObject({ start: "2026-11-15", daysLogged: 1 });
+    expect(await weekly("?weeks=2&day=2026-11-17")).toEqual(await weekly("?weeks=2"));
   });
 
   it("week boundaries follow the person's week start", async () => {

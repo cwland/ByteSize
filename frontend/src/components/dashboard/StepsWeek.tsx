@@ -42,7 +42,7 @@ export default function StepsWeek({ day }: WidgetProps) {
                 <span className="text-sm text-subtle">{goal !== null ? `Goal ${fmt(goal)}/day${s.fullDays > 0 ? ` · ${s.daysHit} of ${s.fullDays} full days hit` : ""}` : "No steps goal"}</span>
               </div>
               <WeekBars
-                days={w.days.map((d) => ({ day: d.day, logged: d.steps !== null, total: d.steps ?? 0, status: null }))}
+                days={w.days.map((d) => ({ day: d.day, logged: d.steps !== null, total: d.steps ?? 0, status: null, hit: d.hit }))}
                 range={null}
                 today={w.today}
                 mode="steps"

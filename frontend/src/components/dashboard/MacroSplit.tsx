@@ -48,7 +48,9 @@ function Row({ name, note, s }: { name: string; note: string; s: Split }) {
 }
 
 export default function MacroSplit({ day, isToday }: WidgetProps) {
-  const { data: m, error } = useStats<MacrosStats>(`/api/stats/macros?day=${day}`, day);
+  const { data, error, loadedKey } = useStats<MacrosStats>(`/api/stats/macros?day=${day}`, day);
+  // The figures don't name their day: the old day's wait out the next fetch, never shown under the new day's name
+  const m = data && loadedKey === day ? data : null;
   const perDay = (s: Split) => `${fmt(s.calories)} cal/day`;
   return (
     <section aria-label="Macro split" className="flex flex-col gap-3 rounded-2xl bg-container p-5">

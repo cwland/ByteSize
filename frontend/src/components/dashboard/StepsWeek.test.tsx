@@ -59,6 +59,24 @@ describe("Steps & workouts", () => {
     expect(within(c).getByRole("button", { name: "Mon: 9,100 steps" })).toBeInTheDocument();
   });
 
+  it("shades each bar by the server's hit, judged against the exact goal (1428.4 a day: 1428 missed, 1429 hit)", async () => {
+    const steps = [1428, 1429, null, null, null, null, null];
+    const hit = [false, true, false, false, false, false, false];
+    show(weekJson({ goalPerDay: 1428, days: DAYS.map((day, i) => ({ day, steps: steps[i], hit: hit[i], workoutCalories: 0, workouts: 0, isToday: i === 5 })) }));
+    const c = await card();
+    await within(c).findByRole("button", { name: "Mon: 1,428 steps" });
+    const bars = c.querySelectorAll("[data-bar]");
+    expect([...bars].map((b) => b.getAttribute("fill-opacity"))).toEqual(["0.45", "1"]);
+  });
+
+  it("an older server without hit: shaded against the goal line", async () => {
+    show();
+    const c = await card();
+    await within(c).findByRole("button", { name: "Mon: 9,100 steps" });
+    // 9100, 6500, 10300, 8200, 7700 against 8,000 (Saturday is today's outline)
+    expect([...c.querySelectorAll("[data-bar]")].map((b) => b.getAttribute("fill-opacity"))).toEqual(["1", "0.45", "1", "1", "0.45"]);
+  });
+
   it("no goal: says so and draws no line", async () => {
     show(weekJson({ goalPerDay: null }));
     const c = await card();

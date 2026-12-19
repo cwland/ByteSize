@@ -6,7 +6,7 @@ import { activitySteps, glp1Settings, glp1Shots, logEntries, userBody, users, wo
 import { requireUser } from "../lib/guards.js";
 import { addDays, DAY, daysBetween, todayFor } from "../lib/days.js";
 import { weekStartOf } from "../lib/trends.js";
-import { calorieDays, weekStartFor } from "../lib/calorieDays.js";
+import { calorieDays, calorieWeeks, weekStartFor } from "../lib/calorieDays.js";
 import { daySteps, earnedOf } from "../lib/activity.js";
 import { sumNutrients, type Nutrients } from "../lib/nutrients.js";
 import { macroShares, MORE_IS_FINE, meanOf, monthDays, roundStat, STAT_NUTRIENTS, statusOf, stepsGoalPerDay } from "../lib/stats.js";
@@ -172,7 +172,10 @@ async function stepsWeek(app: FastifyInstance, userId: number, day: string | und
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(weekStart, i);
     const done = workoutRows.filter((w) => w.day === d);
-    return { day: d, steps: daySteps(stepRows.filter((r) => r.day === d)).steps, workoutCalories: earnedOf(done), workouts: done.length, isToday: d === today };
+    const steps = daySteps(stepRows.filter((r) => r.day === d)).steps;
+    // Against the exact goal per day (goalPerDay is rounded for show), so the bars agree with daysHit
+    const hit = perDay !== null && steps !== null && steps >= perDay;
+    return { day: d, steps, hit, workoutCalories: earnedOf(done), workouts: done.length, isToday: d === today };
   });
   // Full days are finished ones: today is still being walked
   const full = days.filter((d) => d.day < today);
@@ -186,7 +189,7 @@ async function stepsWeek(app: FastifyInstance, userId: number, day: string | und
     days,
     summary: {
       avgSteps: avg === null ? null : Math.round(avg),
-      daysHit: perDay === null ? 0 : counted.filter((s) => s >= perDay!).length,
+      daysHit: full.filter((d) => d.hit).length,
       fullDays: full.length,
       workouts: days.reduce((a, d) => a + d.workouts, 0),
       workoutCalories: days.reduce((a, d) => a + d.workoutCalories, 0),
@@ -194,32 +197,40 @@ async function stepsWeek(app: FastifyInstance, userId: number, day: string | und
   };
 }
 
-/** The next shot when the person is on a GLP-1 and has its settings; null otherwise. */
-async function nextShot(db: Db, userId: number, today: string, from: string) {
+/** The next shot when the person is on a GLP-1 and has its settings, days away from the person's today; null otherwise. */
+async function nextShot(db: Db, userId: number, today: string) {
   const next = await nextShotDay(db, userId, today);
-  return next ? { day: next, inDays: daysBetween(from, next) } : null;
+  return next ? { day: next, inDays: daysBetween(today, next) } : null;
 }
 
 async function todayCard(app: FastifyInstance, userId: number, day: string | undefined) {
   const { db } = app;
   const today = await todayFor(app, userId);
   const picked = day ?? today;
-  const [rows, plan, [me], shot] = await Promise.all([
+  const [rows, plan, [me], shot, weeks] = await Promise.all([
     db.select({ source: logEntries.source, nutrients: logEntries.nutrients }).from(logEntries).where(and(eq(logEntries.userId, userId), eq(logEntries.day, picked))),
     targetsOn(db, userId, picked),
     db.select({ units: users.units }).from(users).where(eq(users.id, userId)),
-    nextShot(db, userId, today, picked),
+    nextShot(db, userId, today),
+    // The day as the Dashboard judges it: the range grown by workouts ("add"), a bank-covered overage in range
+    calorieWeeks(db, userId, picked, picked),
   ]);
+  const week = weeks[weeks.length - 1];
+  const judged = week?.days[week.days.length - 1];
   const food = sumNutrients(rows.filter((r) => r.source !== "water").map((r) => r.nutrients as Nutrients));
   const water = sumNutrients(rows.filter((r) => r.source === "water").map((r) => r.nutrients as Nutrients)).water_ml ?? 0;
   const eaten = Math.round(food.calories ?? 0);
-  const cal = plan?.calories ?? null;
+  const cal = plan ? (judged?.range ?? plan.calories) : null;
+  const logged = rows.some((r) => r.source !== "water");
+  // A logged day takes the Dashboard's status (bank-covered = in); a day with no food yet is judged on its 0
+  const status = logged && judged ? judged.status : statusOf(eaten, cal);
+  const over = !cal ? 0 : logged && judged ? (status === "above" ? Math.max(0, Math.round(judged.overBy - judged.covered)) : 0) : Math.max(0, eaten - cal.max);
   const gauge = (value: number, r: { min: number; max: number } | undefined) => ({ value, min: r?.min ?? null, max: r?.max ?? null });
   return {
     day: picked,
     asOf: app.now().toISOString(),
     units: me?.units ?? "imperial",
-    calories: { eaten, min: cal?.min ?? null, max: cal?.max ?? null, status: statusOf(eaten, cal), toGo: cal ? Math.max(0, cal.min - eaten) : 0, over: cal ? Math.max(0, eaten - cal.max) : 0 },
+    calories: { eaten, min: cal?.min ?? null, max: cal?.max ?? null, status, toGo: cal ? Math.max(0, cal.min - eaten) : 0, over },
     protein_g: gauge(roundStat("protein_g", food.protein_g ?? 0), plan?.protein_g),
     fiber_g: gauge(roundStat("fiber_g", food.fiber_g ?? 0), plan?.fiber_g),
     water_ml: gauge(Math.round(water), plan?.water_ml),

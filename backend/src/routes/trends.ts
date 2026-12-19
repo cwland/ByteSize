@@ -19,14 +19,18 @@ import { goalsMet, goalsWithProgress } from "../lib/goalsData.js";
 
 const MAX_WEEKS = 104;
 const MAX_VACATION_DAYS = 60;
-const weeklyQuery = z.object({ weeks: z.coerce.number().int().min(1, "Choose at least 1 week").max(MAX_WEEKS, `Choose up to ${MAX_WEEKS} weeks`).default(12) });
+const weeklyQuery = z.object({
+  weeks: z.coerce.number().int().min(1, "Choose at least 1 week").max(MAX_WEEKS, `Choose up to ${MAX_WEEKS} weeks`).default(12),
+  // The weeks end with the week holding this day (a day after today counts as today); none = today
+  day: DAY.optional(),
+});
 const vacationBody = z.object({ from: DAY, to: DAY });
 const seenBody = z.object({ ids: z.array(z.string().max(40)).min(1, "Choose at least one badge").max(100) });
 const idParam = z.object({ id: z.coerce.number().int().positive().max(2147483647) });
 
 const roundKg = (kg: number) => Math.round(kg * 1000) / 1000;
 
-/** Per week (the person's week start), newest first: days logged, averages, status against targets, change in trend weight. */
+/** Per week (the person's week start), newest first, ending with the week holding `today` (the anchor day, never after today): days logged, averages, status against targets, change in trend weight. */
 async function weekly(db: Db, userId: number, today: string, weeks: number) {
   const [s] = await db.select({ weekStart: userSettings.weekStart }).from(userSettings).where(eq(userSettings.userId, userId));
   const newest = weekStartOf(today, s?.weekStart ?? DEFAULT_WEEK_START);
@@ -102,8 +106,9 @@ export default async function trendRoutes(app: FastifyInstance) {
 
   app.get("/api/trends/weekly", async (req) => {
     const userId = requireUser(req);
-    const { weeks } = weeklyQuery.parse(req.query ?? {});
-    return { weeks: await weekly(db, userId, await todayFor(app, userId), weeks) };
+    const { weeks, day } = weeklyQuery.parse(req.query ?? {});
+    const today = await todayFor(app, userId);
+    return { weeks: await weekly(db, userId, day && day < today ? day : today, weeks) };
   });
 
   // Every badge (earned or not; "new" = earned and not yet shown), storing any newly earned
