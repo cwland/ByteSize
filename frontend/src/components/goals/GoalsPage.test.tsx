@@ -123,6 +123,9 @@ describe("Goals", () => {
   });
 
   it("no GLP-1 set up (or /api/glp1 failing): no markers, nothing else breaks", async () => {
+    // The weight fixture's weigh-ins are dated Nov 2026; pin the clock so they stay inside the chart's window
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-17T20:00:00Z"));
     fakeServer({ ...m3Routes, "GET /api/targets": () => ({ targets: steadyTargets }), "GET /api/weight": () => weightJson(), "GET /api/glp1": () => ({ status: 500, json: { error: "Down" } }) });
     renderWithSession(<GoalsPage />);
     const weight = await screen.findByRole("region", { name: "Weight" });
