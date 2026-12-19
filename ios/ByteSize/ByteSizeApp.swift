@@ -13,6 +13,9 @@ struct ByteSizeApp: App {
         if StubServer.isOn {
             // UI tests: a pretend server and throwaway settings, nothing saved to the Keychain
             let defaults = StubServer.defaults
+            // @AppStorage keeps to the standard defaults: start each test without the last one's (an expanded Overview,
+            // the Nutrients chip) so no test depends on the order they run in
+            for key in ["overviewExpanded", "nutrientWeekChip"] { UserDefaults.standard.removeObject(forKey: key) }
             session = SessionStore(tokens: InMemoryTokenStore(), defaults: defaults, session: StubServer.session)
             _session = State(initialValue: session)
             _profile = State(initialValue: ProfileModel(session: session, defaults: defaults))

@@ -7,8 +7,9 @@ public struct EatingScale: Decodable, Sendable {
 }
 
 /// Loading for the seven chart cards (0.28.0). Each card asks for what the selected day needs; the key says when that
-/// is already in hand. An older server (0.27.0) answers with a 404, or with weekly trends that carry no status: both
-/// are "Update your server to use this widget".
+/// is already in hand. An older server (0.27.0) answers the new routes with a 404, and its after-injection view has no
+/// side effects: both are "Update your server to use this widget". Its weekly trends already carry status (it just
+/// ignores `day`), so Eating vs the scale works there.
 extension DashboardModel {
     public static let weightTrendWeeks = 16
     public static let eatingWeeks = 12
@@ -22,7 +23,9 @@ extension DashboardModel {
     public var macrosKey: String { dayStore.selected }
     public var stepsWeekKey: String { selectedWeekStart }
     public var weightTrendKey: String { dayStore.selected }
-    public var eatingVsScaleKey: String { dayStore.today }
+    public var eatingVsScaleKey: String { dayStore.selected }
+    /// The label under Eating vs the scale's newest week: "This wk", or its start once that week is over (a past day)
+    public func eatingNewestLabel(_ newest: WeeklyTrend) -> String? { newest.end < dayStore.today ? newest.start : nil }
     public var shotCycleKey: String { "cycle" }
 
     /// Changes whenever the charts' data may be out of date; a card keys its load task on it
@@ -73,15 +76,16 @@ extension DashboardModel {
         await weightTrend.show(key: weightTrendKey) { try await api.send(StatsAPI.weight(from: from)) }
     }
 
+    /// The 12 weeks up to the selected day (R12; newest first from the server, so sorted oldest first here) and the
+    /// weigh-ins of exactly those weeks
     public func showEatingVsScale() async {
         syncCharts()
-        let from = DayMath.add(-7 * Self.eatingWeeks, to: dayStore.today)
+        let day = dayStore.selected
         await eatingVsScale.show(key: eatingVsScaleKey) {
-            let trends = try await api.send(StatsAPI.weekly(weeks: Self.eatingWeeks))
-            // 0.27.0's weekly trends have no status: the bars couldn't be coloured
-            if trends.weeks.contains(where: { $0.status == nil }) { throw APIError.server(status: 404, message: "Update your server") }
-            let weight = try await api.send(StatsAPI.weight(from: from))
-            return EatingScale(weeks: trends.weeks.sorted { $0.start < $1.start }, weighIns: weight.weighIns)
+            let weeks = try await api.send(StatsAPI.weekly(weeks: Self.eatingWeeks, day: day)).weeks.sorted { $0.start < $1.start }
+            guard let first = weeks.first, let last = weeks.last else { return EatingScale(weeks: [], weighIns: []) }
+            let weight = try await api.send(StatsAPI.weight(from: first.start, to: last.end))
+            return EatingScale(weeks: weeks, weighIns: weight.weighIns)
         }
     }
 

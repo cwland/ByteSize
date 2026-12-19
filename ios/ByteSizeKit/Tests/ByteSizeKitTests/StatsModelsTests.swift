@@ -77,6 +77,26 @@ final class StatsModelsTests: XCTestCase {
         XCTAssertEqual(stepsGoalText(w), "Goal 8,000/day · 3 of 5 full days hit")
     }
 
+    /// 0.28.0 final review: the server says whether each day hit the exact per-day goal (a monthly 44,281 is 1,428.4 a
+    /// day: 1,428 steps is not a hit though the shown goal reads 1,428); an older server's days carry no `hit`.
+    func testStepsHitIsTheServersElseStepsAgainstTheGoal() async throws {
+        serve(["/api/stats/steps-week": #"""
+        {"weekStart":"2026-11-30","weekEnd":"2026-12-06","today":"2026-12-04","goalPerDay":1428,
+         "days":[{"day":"2026-11-30","steps":1428,"workoutCalories":0,"workouts":0,"isToday":false,"hit":false},
+                 {"day":"2026-12-01","steps":1429,"workoutCalories":0,"workouts":0,"isToday":false,"hit":true},
+                 {"day":"2026-12-02","steps":1500,"workoutCalories":0,"workouts":0,"isToday":false},
+                 {"day":"2026-12-03","steps":1000,"workoutCalories":0,"workouts":0,"isToday":false},
+                 {"day":"2026-12-05","steps":null,"workoutCalories":0,"workouts":0,"isToday":false,"hit":false}],
+         "summary":{"avgSteps":1339,"daysHit":1,"fullDays":4,"workouts":0,"workoutCalories":0}}
+        """#])
+        let w = try await api.send(StatsAPI.stepsWeek(day: "2026-12-04"))
+        XCTAssertEqual(w.days[0].hit, false)
+        XCTAssertNil(w.days[2].hit, "an older server")
+        XCTAssertEqual(w.days.map { w.goalHit($0) }, [false, true, true, false, nil], "no steps: no hit state")
+        let noGoal = StepsWeek(weekStart: w.weekStart, weekEnd: w.weekEnd, today: w.today, goalPerDay: nil, days: w.days, summary: w.summary)
+        XCTAssertEqual(noGoal.days.map { noGoal.goalHit($0) }, [nil, nil, nil, nil, nil], "no goal: no hit state")
+    }
+
     func testDecodesTodayWithAnOverdueShot() async throws {
         serve(["/api/stats/today": #"""
         {"day":"2026-12-04","asOf":"2026-12-04T18:00:00.000Z","units":"imperial",
@@ -105,6 +125,13 @@ final class StatsModelsTests: XCTestCase {
         XCTAssertNil(t.weeks[1].status, "an older server's week has no status")
         XCTAssertNil(t.weeks[1].caloriesInRange)
         XCTAssertEqual(queries("/api/trends/weekly"), ["weeks=12"])
+    }
+
+    /// R12: the weeks end with the week holding the asked day
+    func testWeeklyTrendsAskForTheDay() async throws {
+        serve(["/api/trends/weekly": #"{"weeks":[]}"#])
+        _ = try await api.send(StatsAPI.weekly(weeks: 12, day: "2026-11-07"))
+        XCTAssertEqual(queries("/api/trends/weekly"), ["weeks=12&day=2026-11-07"])
     }
 
     func testDecodesAfterInjection() async throws {

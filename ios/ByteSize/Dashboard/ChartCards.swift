@@ -586,12 +586,13 @@ struct EatingVsScaleCard: View {
         .accessibilityIdentifier("eatingChart")
     }
 
-    /// The first week's start and "This wk", under the bars (a label for every week would run together)
+    /// The first week's start and "This wk" (or the newest week's start on a past day), under the bars (a label for every
+    /// week would run together)
     private func axisLabels(_ all: [Week]) -> some View {
         HStack {
             Text(all.first.map { DayText.short($0.id, dateLook) } ?? "")
             Spacer()
-            Text("This wk")
+            Text(all.last.flatMap { dashboard.eatingNewestLabel($0.trend) }.map { DayText.short($0, dateLook) } ?? "This wk")
         }
         .font(.caption2)
         .foregroundStyle(palette.color("muted"))
@@ -966,8 +967,7 @@ struct StepsWeekCard: View {
     private func bars(_ w: StepsWeek) -> [DayBar] {
         w.days.map { d in
             let steps = d.steps.map(Double.init)
-            var hit: Bool?
-            if let s = steps, let goal = w.goalPerDay { hit = s >= goal }
+            let hit = w.goalHit(d)
             let fill = palette.color("info").opacity(hit == false ? 0.45 : 1)
             let state = hit == nil ? "" : hit == true ? ", goal hit" : ", under goal"
             let earned = d.workoutCalories > 0 ? ", \(groupedText(d.workoutCalories)) cal from workouts" : ""

@@ -40,12 +40,14 @@ final class DashboardModelTests: XCTestCase {
 
     private let chartWidgets: [DashboardWidget] = [.nutrientWeek, .weightTrend, .eatingVsScale, .shotCycle, .caloriesMonth, .macroSplit, .stepsWeek]
 
-    /// 0.27.0's weekly trends have no status, and its after-injection view no side effects: "Update your server"
-    func testAnOlderServerNeedsAnUpdateForEatingVsScaleAndShotCycle() async {
+    /// 0.27.0's weekly trends already carry caloriesInRange and status (and ignore `day`), so Eating vs the scale works
+    /// there; its after-injection view has no side effects: "Update your server"
+    func testAnOlderServerNeedsAnUpdateForShotCycleButNotEatingVsScale() async {
         HTTPStub.requests = []
         HTTPStub.handler = { req in
             switch req.url?.path() ?? "" {
-            case "/api/trends/weekly": return .json(200, #"{"weeks":[{"start":"2026-11-15","end":"2026-11-21","daysLogged":3,"avg":{"calories":1700,"protein_g":100,"fiber_g":20,"water_ml":1500},"weightChangeKg":null}]}"#)
+            case "/api/trends/weekly": return .json(200, #"{"weeks":[{"start":"2026-11-15","end":"2026-11-21","daysLogged":3,"caloriesInRange":2,"avg":{"calories":1700,"protein_g":100,"fiber_g":20,"water_ml":1500},"status":{"calories":"in","protein_g":"below","fiber_g":"in","water_ml":null},"weightChangeKg":null}]}"#)
+            case "/api/weight": return .json(200, #"{"weighIns":[],"latest":null,"goalKg":null}"#)
             case "/api/glp1/after-injection": return .json(200, #"{"enough":true,"days":[]}"#)
             default: return .json(404, #"{"error":"Not found"}"#)
             }
@@ -53,7 +55,8 @@ final class DashboardModelTests: XCTestCase {
         let (m, _) = model()
         await m.showEatingVsScale()
         await m.showShotCycle()
-        XCTAssertEqual(m.eatingVsScale.state, .needsUpdate)
+        XCTAssertEqual(m.eatingVsScale.state, .loaded)
+        XCTAssertEqual(m.eatingVsScale.value?.weeks.first?.status?.calories, .within)
         XCTAssertEqual(m.shotCycle.state, .needsUpdate)
         await m.showMacros()
         XCTAssertEqual(m.macros.state, .needsUpdate, "a 404")
@@ -72,6 +75,34 @@ final class DashboardModelTests: XCTestCase {
         await m.showEatingVsScale()
         XCTAssertEqual(m.eatingVsScale.value?.weeks.map(\.start), ["2026-11-08", "2026-11-15"])
         XCTAssertEqual(m.eatingVsScale.value?.weighIns.count, 1)
+        XCTAssertNil(m.eatingNewestLabel(m.eatingVsScale.value!.weeks.last!), "this week: \"This wk\"")
+    }
+
+    /// R12: the card shows the 12 weeks up to the selected day, with the weigh-ins of exactly those weeks, and loads
+    /// again for another day
+    func testEatingVsScaleFollowsTheSelectedDay() async {
+        serve()
+        let base = HTTPStub.handler
+        HTTPStub.handler = { req in
+            req.url?.path() == "/api/trends/weekly"
+                ? .json(200, #"{"weeks":[{"start":"2026-11-01","end":"2026-11-07","daysLogged":1,"caloriesInRange":1,"avg":{"calories":1700,"protein_g":100,"fiber_g":20,"water_ml":1500},"status":{"calories":"in"},"weightChangeKg":null},{"start":"2026-08-16","end":"2026-08-22","daysLogged":0,"caloriesInRange":0,"avg":{"calories":null,"protein_g":null,"fiber_g":null,"water_ml":null},"status":{},"weightChangeKg":null}]}"#)
+                : base(req)
+        }
+        let (m, days) = model()
+        await days.select("2026-11-05")
+        await m.showEatingVsScale()
+        XCTAssertEqual(m.eatingVsScaleKey, "2026-11-05")
+        XCTAssertNotNil(m.eatingVsScale.value(for: "2026-11-05"))
+        let trends = requests("GET", "/api/trends/weekly").compactMap { $0.request.url?.query() }
+        XCTAssertEqual(trends, ["weeks=12&day=2026-11-05"])
+        XCTAssertEqual(requests("GET", "/api/weight").last?.request.url?.query(), "from=2026-08-16&to=2026-11-07")
+        await days.select("2026-11-19")
+        await m.showEatingVsScale()
+        XCTAssertEqual(requests("GET", "/api/trends/weekly").last?.request.url?.query(), "weeks=12&day=2026-11-19")
+        XCTAssertNotNil(m.eatingVsScale.value(for: "2026-11-19"), "keyed on the new day")
+        XCTAssertNil(m.eatingVsScale.value(for: "2026-11-05"))
+        let newest = m.eatingVsScale.value(for: "2026-11-19")!.weeks.last!
+        XCTAssertEqual(m.eatingNewestLabel(newest), "2026-11-01", "a week that ended before today is named by its start")
     }
 
     /// A write to the log (the day reloads) makes every chart card load again at its next show

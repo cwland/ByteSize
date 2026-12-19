@@ -23,8 +23,10 @@ public enum StatsAPI {
         Endpoint("GET", "/api/stats/today", query: day.map { [URLQueryItem(name: "day", value: $0)] } ?? [])
     }
 
-    public static func weekly(weeks: Int) -> Endpoint<WeeklyTrends> {
-        Endpoint("GET", "/api/trends/weekly", query: [URLQueryItem(name: "weeks", value: String(weeks))])
+    /// The `weeks` weeks ending with the week holding `day` (0.28.0; the server takes min(day, today)). An older server
+    /// ignores `day` and answers the weeks up to today.
+    public static func weekly(weeks: Int, day: String? = nil) -> Endpoint<WeeklyTrends> {
+        Endpoint("GET", "/api/trends/weekly", query: [URLQueryItem(name: "weeks", value: String(weeks))] + (day.map { [URLQueryItem(name: "day", value: $0)] } ?? []))
     }
 
     public static func afterInjection() -> Endpoint<AfterInjection> {
@@ -32,5 +34,5 @@ public enum StatsAPI {
     }
 
     /// The weigh-ins from a day on (the Weight trend card's lookback).
-    public static func weight(from: String) -> Endpoint<WeightView> { BodyAPI.weight(from: from) }
+    public static func weight(from: String, to: String? = nil) -> Endpoint<WeightView> { BodyAPI.weight(from: from, to: to) }
 }

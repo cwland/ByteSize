@@ -12,8 +12,9 @@ final class StubServer: URLProtocol, @unchecked Sendable {
 
     static var isOn: Bool { CommandLine.arguments.contains(launchArgument) }
 
-    /// With -UITestStubOldServer too, the stub is a 0.27.0 server: the chart widgets' routes answer 404 and the weekly
-    /// trends and after-injection views come without what the Eating vs the scale and Shot cycle cards need.
+    /// With -UITestStubOldServer too, the stub is a 0.27.0 server: the chart widgets' routes answer 404 and the
+    /// after-injection view comes without the side effects and next shot the Shot cycle card needs. (0.27.0's weekly
+    /// trends already had status, so Eating vs the scale works there.)
     static let oldServerArgument = "-UITestStubOldServer"
     static var isOldServer: Bool { CommandLine.arguments.contains(oldServerArgument) }
 
@@ -279,7 +280,8 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             let steps: [Int?] = [9100, 6500, 10300, 8200, 7720, 4100, nil]
             let workout: [Double] = [0, 210, 0, 280, 0, 150, 0]
             let days = Self.chartWeek.enumerated().map { i, day -> [String: Any] in
-                ["day": day, "steps": steps[i].map { $0 as Any } ?? NSNull(), "workoutCalories": workout[i], "workouts": workout[i] > 0 ? 1 : 0, "isToday": i == 5]
+                ["day": day, "steps": steps[i].map { $0 as Any } ?? NSNull(), "workoutCalories": workout[i], "workouts": workout[i] > 0 ? 1 : 0, "isToday": i == 5,
+                 "hit": (steps[i] ?? 0) >= 8000]
             }
             return json([
                 "weekStart": Self.chartWeek[0], "weekEnd": Self.chartWeek[6], "today": Self.chartWeek[5], "goalPerDay": 8000, "days": days,
@@ -287,19 +289,17 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             ])
         }
 
-        /// Twelve weeks, newest first, each ending a multiple of 7 days back; a 0.27.0 server sends no status.
-        private func weeklyTrendsJSON(old: Bool) -> String {
+        /// Twelve weeks, newest first, each ending a multiple of 7 days back. A 0.27.0 server answers the same shape
+        /// (caloriesInRange and status were already there); it only ignores `day`, as this stub does.
+        private func weeklyTrendsJSON() -> String {
             let calories: [Double] = [1560, 1690, 1810, 1745, 2100, 1620, 1480, 1950, 1700, 1580, 1830, 1660]
             let weeks = calories.enumerated().map { i, c -> [String: Any] in
-                var w: [String: Any] = [
+                [
                     "start": Self.offset(-7 * i - 6), "end": Self.offset(-7 * i), "daysLogged": 5,
                     "avg": ["calories": c, "protein_g": 100, "fiber_g": 20, "water_ml": 1500], "weightChangeKg": NSNull(),
+                    "caloriesInRange": c >= 1500 && c <= 2000 ? 4 : 1,
+                    "status": ["calories": Self.statusWord(c, 1500, 2000), "protein_g": "in", "fiber_g": "in", "water_ml": NSNull()],
                 ]
-                if !old {
-                    w["caloriesInRange"] = c >= 1500 && c <= 2000 ? 4 : 1
-                    w["status"] = ["calories": Self.statusWord(c, 1500, 2000), "protein_g": "in", "fiber_g": "in", "water_ml": NSNull()]
-                }
-                return w
             }
             return json(["weeks": weeks])
         }
@@ -369,7 +369,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                 return (200, caloriesMonthJSON(month: month))
             case ("GET", "/api/stats/macros"): return (200, Self.macrosJSON)
             case ("GET", "/api/stats/steps-week"): return (200, stepsWeekJSON())
-            case ("GET", "/api/trends/weekly"): return (200, weeklyTrendsJSON(old: StubServer.isOldServer))
+            case ("GET", "/api/trends/weekly"): return (200, weeklyTrendsJSON())
             case ("GET", "/api/glp1/after-injection"): return (200, afterInjectionJSON(old: StubServer.isOldServer))
             case ("GET", "/api/weight"):
                 return (200, weightJSON())

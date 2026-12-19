@@ -399,7 +399,9 @@ final class SmokeUITests: XCTestCase {
         let month = stubDay(0, "MMMM")
         XCTAssertTrue(reveal(app.descendants(matching: .any)["Month calendar"].firstMatch).waitForExistence(timeout: 5), "the card is the Month calendar; its heading is the month")
         XCTAssertTrue(app.staticTexts[month].exists, "the heading is \(month)")
-        let first = reveal(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(month) 1:")).firstMatch)
+        // the calendar's first row can sit under the tab bar right after the card shows (a tap there hits the tab bar):
+        // bring it clear of the bar first
+        let first = clearOfTabBar(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(month) 1:")).firstMatch)
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertEqual(first.label, "\(month) 1: over")
         shot("45-month-calendar")
@@ -430,7 +432,10 @@ final class SmokeUITests: XCTestCase {
         for title in ["Month calendar", "Macro split", "Steps & workouts", "Eating vs the scale", "Your shot cycle"] {
             XCTAssertTrue(reveal(app.descendants(matching: .any)[title].firstMatch).waitForExistence(timeout: 5), title)
         }
-        XCTAssertTrue(waitUntil(timeout: 8) { update.count >= 6 }, "nutrients, eating vs the scale, shot cycle, month, macros and steps each say so (\(update.count))")
+        XCTAssertTrue(waitUntil(timeout: 8) { update.count >= 5 }, "nutrients, shot cycle, month, macros and steps each say so (\(update.count))")
+        // 0.27.0's weekly trends already had status (it ignores ?day): Eating vs the scale still draws
+        XCTAssertTrue(reveal(app.staticTexts["Eating vs the scale"]).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "of 12 weeks in your calorie range")).firstMatch.waitForExistence(timeout: 5), "Eating vs the scale works on 0.27.0")
         shot("48-older-server")
     }
 
@@ -928,6 +933,17 @@ final class SmokeUITests: XCTestCase {
     private func reveal(_ element: XCUIElement) -> XCUIElement {
         for _ in 0..<5 where !(element.exists && element.isHittable) {
             app.swipeUp()
+        }
+        return element
+    }
+
+    /// Scrolls up in short drags until the element sits above the tab bar (and the ⊕ over it). XCUITest still calls an
+    /// element under the bar hittable, and a tap there lands on the bar.
+    private func clearOfTabBar(_ element: XCUIElement) -> XCUIElement {
+        let bottom = app.windows.firstMatch.frame.maxY - 150
+        for _ in 0..<10 where !(element.exists && element.isHittable && element.frame.maxY < bottom) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .default, thenHoldForDuration: 0.2)
         }
         return element
     }

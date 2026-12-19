@@ -104,6 +104,8 @@ public struct StepsWeek: Codable, Equatable, Sendable {
         public let workoutCalories: Double
         public let workouts: Int
         public let isToday: Bool
+        /// Steps reached the exact per-day goal (0.28.0 final review; `goalPerDay` is rounded). Absent from older servers.
+        public let hit: Bool?
         public var id: String { day }
     }
 
@@ -121,6 +123,18 @@ public struct StepsWeek: Codable, Equatable, Sendable {
     public let goalPerDay: Double?
     public let days: [Day]
     public let summary: Summary
+
+    public init(weekStart: String, weekEnd: String, today: String, goalPerDay: Double?, days: [Day], summary: Summary) {
+        self.weekStart = weekStart; self.weekEnd = weekEnd; self.today = today
+        self.goalPerDay = goalPerDay; self.days = days; self.summary = summary
+    }
+
+    /// Whether a day's bar shows the goal hit: the server's `hit`, else (an older server) steps against the goal; nil
+    /// without a goal or without steps (no state to show).
+    public func goalHit(_ d: Day) -> Bool? {
+        guard let goal = goalPerDay, let steps = d.steps else { return nil }
+        return d.hit ?? (Double(steps) >= goal)
+    }
 }
 
 public struct StatsGauge: Codable, Equatable, Sendable {
@@ -203,7 +217,8 @@ public struct AfterInjection: Codable, Equatable, Sendable {
 
     public let enough: Bool
     public let days: [Day]
-    /// 7 entries (days since the shot): people-days reporting each side effect
+    /// 7 entries (days since the shot): each side effect's average severity (1–3, one decimal) over the check-ins that
+    /// day that include it; an effect left out wasn't reported
     public let sideEffects: [[String: Double]]?
     public let nextShot: String?
 }
