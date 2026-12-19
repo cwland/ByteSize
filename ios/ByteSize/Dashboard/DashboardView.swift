@@ -13,6 +13,13 @@ extension DashboardWidget {
         case .shots: "Shot tracking"
         case .caloriesWeekCompare: "Calories vs last week"
         case .caloriesWeekByMeal: "Calories by meal"
+        case .nutrientWeek: "Nutrients this week"
+        case .weightTrend: "Weight trend"
+        case .eatingVsScale: "Eating vs the scale"
+        case .shotCycle: "Your shot cycle"
+        case .caloriesMonth: "Month calendar"
+        case .macroSplit: "Macro split"
+        case .stepsWeek: "Steps & workouts"
         }
     }
 
@@ -27,6 +34,13 @@ extension DashboardWidget {
         case .shots: "syringe"
         case .caloriesWeekCompare: "chart.bar.xaxis"
         case .caloriesWeekByMeal: "chart.bar.doc.horizontal"
+        case .nutrientWeek: "chart.bar"
+        case .weightTrend: "chart.line.uptrend.xyaxis"
+        case .eatingVsScale: "scalemass"
+        case .shotCycle: "syringe"
+        case .caloriesMonth: "calendar"
+        case .macroSplit: "chart.pie"
+        case .stepsWeek: "figure.walk"
         }
     }
 }
@@ -103,6 +117,8 @@ struct DashboardView: View {
         case .shots: ShotCard(dashboard: dashboard, days: days)
         case .caloriesWeekCompare: CaloriesCompareCard(model: dashboard.caloriesWeek, days: days)
         case .caloriesWeekByMeal: CaloriesByMealCard(model: dashboard.caloriesWeek, days: days)
+        // TODO(0.28.0 Task 9): the chart cards; until then the cases only keep this switch exhaustive
+        case .nutrientWeek, .weightTrend, .eatingVsScale, .shotCycle, .caloriesMonth, .macroSplit, .stepsWeek: EmptyView()
         }
     }
 

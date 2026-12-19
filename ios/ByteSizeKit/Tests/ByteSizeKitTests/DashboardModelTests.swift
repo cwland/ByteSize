@@ -38,13 +38,22 @@ final class DashboardModelTests: XCTestCase {
         HTTPStub.requests.filter { $0.request.httpMethod == method && $0.request.url?.path() == path }
     }
 
+    private let chartWidgets: [DashboardWidget] = [.nutrientWeek, .weightTrend, .eatingVsScale, .shotCycle, .caloriesMonth, .macroSplit, .stepsWeek]
+
+    func testChartWidgetIdsAndHeadings() {
+        XCTAssertEqual(chartWidgets.map(\.rawValue), ["nutrient-week", "weight-trend", "eating-vs-scale", "shot-cycle", "calories-month", "macro-split", "steps-week"])
+        XCTAssertEqual(chartWidgets.map(\.section), ["Nutrients", "Weight", "Weight", "GLP-1", "Consistency", "Macros", "Activity"])
+        XCTAssertTrue(chartWidgets.allSatisfy { !DashboardWidget.defaults.contains($0) })
+    }
+
     func testDefaultLayout() async {
         serve()
         let (m, _) = model()
         await m.load()
         XCTAssertEqual(m.widgets, DashboardWidget.defaults)
         XCTAssertFalse(m.widgets.contains(.caloriesWeekCompare), "the weekly calorie widgets are opt-in")
-        XCTAssertEqual(m.hidden, [.caloriesWeekCompare, .caloriesWeekByMeal])
+        XCTAssertEqual(m.hidden, [.caloriesWeekCompare, .caloriesWeekByMeal, .nutrientWeek, .weightTrend, .eatingVsScale, .shotCycle, .caloriesMonth, .macroSplit, .stepsWeek])
+        XCTAssertTrue(chartWidgets.allSatisfy { !m.widgets.contains($0) }, "the chart widgets are opt-in")
         XCTAssertEqual(m.waterButtonsMl, [237, 473])
         XCTAssertEqual(m.weight?.latest?.weightKg, 82.28)
         XCTAssertEqual(m.glp1?.suggestedSite, "abdomen_right")
@@ -55,7 +64,7 @@ final class DashboardModelTests: XCTestCase {
         let (m, _) = model()
         await m.load()
         XCTAssertFalse(m.widgets.contains(.shots))
-        XCTAssertEqual(m.hidden, [.shots, .caloriesWeekCompare, .caloriesWeekByMeal])
+        XCTAssertEqual(m.hidden, [.shots, .caloriesWeekCompare, .caloriesWeekByMeal, .nutrientWeek, .weightTrend, .eatingVsScale, .shotCycle, .caloriesMonth, .macroSplit, .stepsWeek])
         XCTAssertNil(m.glp1)
     }
 
@@ -64,7 +73,7 @@ final class DashboardModelTests: XCTestCase {
         let (m, _) = model()
         await m.load()
         XCTAssertEqual(m.widgets, [.water, .overview])
-        XCTAssertEqual(m.hidden, [.calendar, .weight, .streak, .badges, .shots, .caloriesWeekCompare, .caloriesWeekByMeal])
+        XCTAssertEqual(m.hidden, [.calendar, .weight, .streak, .badges, .shots, .caloriesWeekCompare, .caloriesWeekByMeal, .nutrientWeek, .weightTrend, .eatingVsScale, .shotCycle, .caloriesMonth, .macroSplit, .stepsWeek])
     }
 
     func testEditAndSave() async throws {
