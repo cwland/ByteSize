@@ -70,6 +70,15 @@ describe("Eating vs the scale", () => {
     expect(within(c).getByRole("button", { name: /2,080 cal\/day/ })).toBeInTheDocument();
   });
 
+  it("each week's label carries its status in words, and the legend has swatches for each", async () => {
+    show();
+    const c = await card();
+    await within(c).findByText(/weeks in your calorie range/);
+    expect(within(c).getByRole("button", { name: /2,080 cal\/day avg · over/ })).toBeInTheDocument();
+    expect(within(c).getAllByRole("button", { name: /· in range/ }).length).toBeGreaterThan(0);
+    for (const word of ["Under", "In range", "Over"]) expect(within(c).getByText(word).querySelector("span[aria-hidden]")).not.toBeNull();
+  });
+
   it("an empty account says so, with no NaN", async () => {
     show(
       weeks().map((w) => ({ ...w, daysLogged: 0, avg: { ...w.avg, calories: null }, status: { ...w.status, calories: null } })),

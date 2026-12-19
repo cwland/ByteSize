@@ -1,7 +1,7 @@
-import { useState } from "react";
 import { MEAL_COLORS } from "../../themes";
 import type { DayStatus, WeekMeal } from "../../types";
 import { fmt } from "../../units";
+import HoverSlots from "./HoverSlots";
 
 // The weekly calorie chart both widgets draw (2026-12-04 mockups): one slot per day of the week, the calorie range
 // as a shaded band with dashed edges, today's label in an orange pill. "compare": last week as a dashed outline
@@ -62,15 +62,12 @@ const fillFor = (d: BarDay, range: Props["range"], moreIsFine?: boolean) =>
 const stepsFill = (d: BarDay, goal?: number) => ({ fill: "var(--color-info)", opacity: goal !== undefined && d.total < goal ? "0.45" : "1" });
 
 export default function WeekBars({ days, range, today, mode, ghost, label, moreIsFine, goalLine, unit = "calories" }: Props) {
-  const [shown, setShown] = useState<number | null>(null);
   const top = scaleTop([...days.map((d) => d.total), ...(ghost ?? []).map((g) => g.total)], range, mode, goalLine);
   const y = (cal: number) => BASE - (cal / top) * (BASE - TOP);
   const ticks =
     mode === "steps"
       ? [0, ...(goalLine !== undefined ? [goalLine] : [Math.round(top / 2)])]
       : [0, ...(range ? [range.min, range.max] : [mode === "nutrient" ? Math.round(top / 2) : Math.round(top / 2 / 500) * 500])];
-  const d = shown === null ? null : days[shown];
-  const g = shown === null ? null : ghost?.[shown];
   return (
     <div className="relative">
       <svg role="img" aria-label={label} viewBox={`0 0 ${W} 184`} className="block w-full">
@@ -105,7 +102,10 @@ export default function WeekBars({ days, range, today, mode, ghost, label, moreI
               {day.logged && mode === "nutrient" && day.day === today && (
                 <rect data-today-bar x={c - 8} y={y(day.total)} width={16} height={BASE - y(day.total)} rx={4} fill="none" stroke={fillFor(day, range, moreIsFine).fill} strokeWidth={1.5} strokeDasharray="3 2" />
               )}
-              {day.logged && mode === "steps" && (
+              {day.logged && mode === "steps" && day.day === today && (
+                <rect data-today-bar x={c - 8} y={y(day.total)} width={16} height={BASE - y(day.total)} rx={4} fill="none" stroke={stepsFill(day, goalLine).fill} strokeWidth={1.5} strokeDasharray="3 2" />
+              )}
+              {day.logged && mode === "steps" && day.day !== today && (
                 <rect data-bar x={c - 8} y={y(day.total)} width={16} height={BASE - y(day.total)} rx={4} fill={stepsFill(day, goalLine).fill} fillOpacity={stepsFill(day, goalLine).opacity} />
               )}
               {day.logged &&
@@ -134,33 +134,25 @@ export default function WeekBars({ days, range, today, mode, ghost, label, moreI
         })}
       </svg>
       {/* One button per day over its slot: hover or focus shows that day's figures */}
-      <div className="absolute inset-y-0 right-0 flex" style={{ left: `${(LEFT / W) * 100}%` }}>
-        {days.map((day, i) => {
-          const name = `${short(day.day)}: ${day.logged ? `${fmt(day.total)} ${unit}` : "nothing logged"}`;
+      <HoverSlots
+        count={days.length}
+        className="absolute inset-y-0 right-0 flex"
+        style={{ left: `${(LEFT / W) * 100}%` }}
+        name={(i) => `${short(days[i].day)}: ${days[i].logged ? `${fmt(days[i].total)} ${unit}` : "nothing logged"}`}
+        tooltip={(i) => {
+          const d = days[i];
+          const g = ghost?.[i];
           return (
-            <button
-              key={day.day}
-              type="button"
-              aria-label={name}
-              title={name}
-              onMouseEnter={() => setShown(i)}
-              onMouseLeave={() => setShown(null)}
-              onFocus={() => setShown(i)}
-              onBlur={() => setShown(null)}
-              className="flex-1 rounded-md focus-visible:outline-2 focus-visible:outline-action"
-            />
+            <>
+              <p className="font-semibold">
+                {short(d.day)} · {d.logged ? fmt(d.total) : "Nothing logged"}
+              </p>
+              {mode === "compare" && g && <p className="text-subtle">Last week {g.logged ? fmt(g.total) : "—"}</p>}
+              {mode === "meals" && d.logged && MEALS.map((m) => <p key={m} className="text-subtle">{`${MEAL_LABEL[m]} ${fmt(d.byMeal?.[m] ?? 0)}`}</p>)}
+            </>
           );
-        })}
-      </div>
-      {d && (
-        <div role="tooltip" className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 rounded-lg bg-pressed px-3 py-1.5 text-xs shadow">
-          <p className="font-semibold">
-            {short(d.day)} · {d.logged ? fmt(d.total) : "Nothing logged"}
-          </p>
-          {mode === "compare" && g && <p className="text-subtle">Last week {g.logged ? fmt(g.total) : "—"}</p>}
-          {mode === "meals" && d.logged && MEALS.map((m) => <p key={m} className="text-subtle">{`${MEAL_LABEL[m]} ${fmt(d.byMeal?.[m] ?? 0)}`}</p>)}
-        </div>
-      )}
+        }}
+      />
     </div>
   );
 }

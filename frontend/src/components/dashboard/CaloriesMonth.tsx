@@ -21,6 +21,15 @@ const squareClass = (status: DayStatus, logged: boolean) =>
           ? "bg-error text-on-primary"
           : "bg-brand text-on-primary";
 
+function Key({ swatch, children }: { swatch: string; children: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span aria-hidden="true" className={`inline-block size-2.5 rounded-sm ${swatch}`} />
+      {children}
+    </span>
+  );
+}
+
 export default function CaloriesMonth({ day, setDay }: WidgetProps) {
   const month = day.slice(0, 7);
   const { weekStart } = useSettingsMe();
@@ -87,10 +96,10 @@ export default function CaloriesMonth({ day, setDay }: WidgetProps) {
             })}
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-subtle">
-            <span>Under</span>
-            <span>In range</span>
-            <span className="text-error">Over</span>
-            <span>Not logged: dashed</span>
+            <Key swatch="bg-success/45">Under</Key>
+            <Key swatch="bg-success">In range</Key>
+            <Key swatch="bg-error">Over</Key>
+            <Key swatch="border border-dashed border-muted">Not logged</Key>
           </div>
           {counts && <p className="border-t border-line pt-3 text-sm text-subtle">{`${counts} · tap a day to open its log`}</p>}
         </>

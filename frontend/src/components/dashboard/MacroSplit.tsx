@@ -6,6 +6,8 @@ import type { WidgetProps } from "./widgets";
 
 // "Macro split" (0.28.0 chart widgets): each macro's share of calories (protein and carbs 4 cal/g, fat 9) as one
 // stacked bar for today, this week's average and last week's. The percents are whole and add to 100 (server side).
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shortDate = (day: string) => `${MONTH[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8))}`;
 const PARTS = [
   { key: "protein", name: "Protein", grams: "protein_g", colour: "var(--color-info)" },
   { key: "carbs", name: "Carbs", grams: "carbs_g", colour: "var(--color-warning)" },
@@ -45,7 +47,7 @@ function Row({ name, note, s }: { name: string; note: string; s: Split }) {
   );
 }
 
-export default function MacroSplit({ day }: WidgetProps) {
+export default function MacroSplit({ day, isToday }: WidgetProps) {
   const { data: m, error } = useStats<MacrosStats>(`/api/stats/macros?day=${day}`, day);
   const perDay = (s: Split) => `${fmt(s.calories)} cal/day`;
   return (
@@ -67,7 +69,7 @@ export default function MacroSplit({ day }: WidgetProps) {
             </div>
           )}
           <div className="flex flex-col gap-4">
-            <Row name="Today" note={`${fmt(m.day.calories)} cal so far`} s={m.day} />
+            <Row name={isToday ? "Today" : shortDate(day)} note={`${fmt(m.day.calories)} cal${isToday ? " so far" : ""}`} s={m.day} />
             <Row name="This week avg" note={perDay(m.thisWeek)} s={m.thisWeek} />
             <Row name="Last week avg" note={perDay(m.lastWeek)} s={m.lastWeek} />
           </div>

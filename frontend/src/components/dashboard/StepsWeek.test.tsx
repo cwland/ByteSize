@@ -66,6 +66,14 @@ describe("Steps & workouts", () => {
     expect(c.querySelector("[data-goal-line]")).toBeNull();
   });
 
+  it("the legend has swatches; at the start of a week it doesn't say 0 of 0", async () => {
+    show(weekJson({ summary: { avgSteps: 4100, daysHit: 0, fullDays: 0, workouts: 0, workoutCalories: 0 } }));
+    const c = await card();
+    expect(await within(c).findByText("Goal 8,000/day")).toBeInTheDocument();
+    for (const word of ["Goal hit", "Under goal", "Today so far"]) expect(within(c).getByText(word).querySelector("span[aria-hidden]")).not.toBeNull();
+    expect(c.querySelector("[data-today-bar]")).not.toBeNull();
+  });
+
   it("one workout is singular", async () => {
     show(weekJson({ summary: { avgSteps: 7653, daysHit: 3, fullDays: 5, workouts: 1, workoutCalories: 210 } }));
     expect(await screen.findByText("1 workout · 210 cal earned this week")).toBeInTheDocument();

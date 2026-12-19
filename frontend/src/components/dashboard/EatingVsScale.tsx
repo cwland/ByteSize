@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useSession } from "../../session";
 import { addDays } from "../../selectedDay";
 import { useStats } from "../../stats";
@@ -6,6 +5,7 @@ import type { WeekTrend } from "../../types";
 import { fmt, formatWeight, weightUnit, weightValue } from "../../units";
 import { shortDay, useWeight } from "../../weight";
 import { Notice } from "../ui/Notice";
+import HoverSlots from "./HoverSlots";
 import type { WidgetProps } from "./widgets";
 
 // "Eating vs the scale" (0.28.0 chart widgets): twelve weeks of average calories as bars (coloured by that week's
@@ -17,12 +17,20 @@ const TOP = 18;
 const slot = W / WEEKS;
 const centre = (i: number) => slot * i + slot / 2;
 
+function Key({ swatch, children }: { swatch: string; children: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span aria-hidden="true" className={`inline-block size-2.5 rounded-sm ${swatch}`} />
+      {children}
+    </span>
+  );
+}
+
 export default function EatingVsScale({ day }: WidgetProps) {
   const { user } = useSession();
   const units = user.units;
   const { data: trends, error } = useStats<{ weeks: WeekTrend[] }>(`/api/trends/weekly?weeks=${WEEKS}`, day);
   const { data: weight } = useWeight(addDays(day, -7 * WEEKS));
-  const [shown, setShown] = useState<number | null>(null);
   const weeks = trends?.weeks ?? [];
   // the weekly average weight (kg) of the weigh-ins inside each week; null when there were none
   const kg = weeks.map((w) => {
@@ -44,7 +52,8 @@ export default function EatingVsScale({ day }: WidgetProps) {
   const avgCal = withCals.length ? withCals.reduce((a, b) => a + b, 0) / withCals.length : null;
   const describe = (i: number) => {
     const w = weeks[i];
-    return `${shortDay(w.start)}–${shortDay(w.end)}: ${cals[i] === null ? "nothing logged" : `${fmt(cals[i]!)} cal/day avg`}${kg[i] === null ? "" : ` · ${formatWeight(kg[i]!, units)}`}`;
+    const status = w.status.calories === "above" ? " · over" : w.status.calories === "in" ? " · in range" : w.status.calories === "below" ? " · under" : "";
+    return `${shortDay(w.start)}–${shortDay(w.end)}: ${cals[i] === null ? "nothing logged" : `${fmt(cals[i]!)} cal/day avg${status}`}${kg[i] === null ? "" : ` · ${formatWeight(kg[i]!, units)}`}`;
   };
   return (
     <section aria-label="Eating vs the scale" className="flex flex-col gap-3 rounded-2xl bg-container p-5">
@@ -83,31 +92,16 @@ export default function EatingVsScale({ day }: WidgetProps) {
                 <text x={0} y={160} fontSize="10.5" fill="var(--color-muted)">{weeks[0] ? shortDay(weeks[0].start) : ""}</text>
                 <text x={W} y={160} fontSize="10.5" textAnchor="end" fill="var(--color-muted)">This wk</text>
               </svg>
-              <div className="absolute inset-x-0 top-0 flex" style={{ height: `${(BASE / 176) * 100}%` }}>
-                {weeks.map((w, i) => (
-                  <button
-                    key={w.start}
-                    type="button"
-                    aria-label={describe(i)}
-                    title={describe(i)}
-                    onMouseEnter={() => setShown(i)}
-                    onMouseLeave={() => setShown(null)}
-                    onFocus={() => setShown(i)}
-                    onBlur={() => setShown(null)}
-                    className="flex-1 rounded-md focus-visible:outline-2 focus-visible:outline-action"
-                  />
-                ))}
-              </div>
-              {shown !== null && (
-                <div role="tooltip" className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 rounded-lg bg-pressed px-3 py-1.5 text-xs shadow">
-                  {describe(shown)}
-                </div>
-              )}
+              <HoverSlots count={weeks.length} name={describe} className="absolute inset-x-0 top-0 flex" style={{ height: `${(BASE / 176) * 100}%` }} />
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-subtle">
-              <span>In range</span>
-              <span className="text-error">Over</span>
-              <span className="text-info">Avg weight (line)</span>
+              <Key swatch="bg-success opacity-45">Under</Key>
+              <Key swatch="bg-success opacity-90">In range</Key>
+              <Key swatch="bg-error opacity-90">Over</Key>
+              <span className="flex items-center gap-1.5 text-info">
+                <span aria-hidden="true" className="inline-block h-0 w-3.5 border-t-2 border-info" />
+                Avg weight (line)
+              </span>
             </div>
             {judged.length > 0 && (
               <p className="border-t border-line pt-3 text-sm text-subtle">

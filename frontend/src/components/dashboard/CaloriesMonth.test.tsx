@@ -69,6 +69,12 @@ describe("Month calendar", () => {
     expect(within(c).getByText("13 in range · 3 under · 2 over · 1 not logged · tap a day to open its log")).toBeInTheDocument();
   });
 
+  it("the legend has a swatch for each status", async () => {
+    show();
+    const c = await card();
+    for (const word of ["Under", "In range", "Over", "Not logged"]) expect((await within(c).findByText(word, { selector: "span" })).querySelector("span[aria-hidden]")).not.toBeNull();
+  });
+
   it("a brand-new account: every day not logged, no NaN", async () => {
     const days = monthJson().days.map((d) => ({ ...d, logged: false, total: 0, status: null }));
     show(monthJson({ days, summary: { inRange: 0, under: 0, over: 0, notLogged: 19, daysSoFar: 19 } }));

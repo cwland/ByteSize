@@ -47,6 +47,16 @@ describe("Macro split", () => {
     expect(within(c).getByText("↑ 3 points on last week", { exact: false })).toBeInTheDocument();
   });
 
+  it("a past day: the first row is that date, not Today", async () => {
+    const server = fakeServer({ "GET /api/stats/macros": () => stats(), "GET /api/settings/me": () => settingsMe });
+    renderWithSession(<MacroSplit day="2026-12-06" data={null} isToday={false} wide={false} />, { timezone: "America/Denver" });
+    const c = await card();
+    expect(await within(c).findByText("Dec 6")).toBeInTheDocument();
+    expect(within(c).getByText("1,412 cal")).toBeInTheDocument();
+    expect(within(c).queryByText("Today")).toBeNull();
+    expect(server.sent.some((r) => r.path === "/api/stats/macros?day=2026-12-06")).toBe(true);
+  });
+
   it("last week empty: that row says No food logged", async () => {
     show(stats({ lastWeek: EMPTY }));
     const c = await card();

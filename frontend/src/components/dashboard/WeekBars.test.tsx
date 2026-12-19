@@ -93,4 +93,13 @@ describe("WeekBars", () => {
       expect([under.getAttribute("fill"), under.getAttribute("fill-opacity")]).toEqual(["var(--color-info)", "0.45"]);
     });
   });
+
+  it("steps mode: today's bar is a dashed outline, other days solid", () => {
+    const days = ["2026-12-14", "2026-12-15", "2026-12-16"].map((day) => ({ day, logged: true, total: 6000, status: null }));
+    const { container } = render(<WeekBars days={days} range={null} today="2026-12-16" mode="steps" goalLine={8000} unit="steps" label="Steps" />);
+    expect(container.querySelectorAll("[data-bar]")).toHaveLength(2);
+    const t = container.querySelector("[data-today-bar]")!;
+    expect(t.getAttribute("fill")).toBe("none");
+    expect(t.getAttribute("stroke-dasharray")).toBeTruthy();
+  });
 });

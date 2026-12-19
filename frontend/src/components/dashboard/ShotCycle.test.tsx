@@ -63,6 +63,13 @@ describe("Your shot cycle", () => {
     expect(await within(c).findByText(/Next shot .*Dec 21/)).toBeInTheDocument();
   });
 
+  it("a shot date before today says overdue", async () => {
+    show(cycle({ nextShot: "2026-12-10" }));
+    const c = await card();
+    expect(await within(c).findByText(/Shot overdue since .*Dec 10/)).toBeInTheDocument();
+    expect(within(c).queryByText(/Next shot/)).toBeNull();
+  });
+
   it("no next shot: no line", async () => {
     show(cycle({ nextShot: null }));
     const c = await card();

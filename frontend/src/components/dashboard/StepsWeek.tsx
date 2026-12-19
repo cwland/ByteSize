@@ -9,6 +9,15 @@ import type { WidgetProps } from "./widgets";
 
 // "Steps & workouts" (0.28.0 chart widgets): steps per day this week against the steps goal (a dashed line), and what
 // the week's workouts earned. A day with no steps recorded is empty, not zero.
+function Key({ swatch, children }: { swatch: string; children: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span aria-hidden="true" className={`inline-block size-2.5 rounded-sm ${swatch}`} />
+      {children}
+    </span>
+  );
+}
+
 export default function StepsWeek({ day }: WidgetProps) {
   const { data: w, error } = useStats<Week>(`/api/stats/steps-week?day=${day}`, day);
   const { dateFormat } = useSettingsMe();
@@ -30,7 +39,7 @@ export default function StepsWeek({ day }: WidgetProps) {
                 <span className="text-2xl font-bold tabular">
                   {fmt(s.avgSteps ?? 0)} <span className="text-sm font-normal text-subtle">avg steps/day</span>
                 </span>
-                <span className="text-sm text-subtle">{goal !== null ? `Goal ${fmt(goal)}/day · ${s.daysHit} of ${s.fullDays} full days hit` : "No steps goal"}</span>
+                <span className="text-sm text-subtle">{goal !== null ? `Goal ${fmt(goal)}/day${s.fullDays > 0 ? ` · ${s.daysHit} of ${s.fullDays} full days hit` : ""}` : "No steps goal"}</span>
               </div>
               <WeekBars
                 days={w.days.map((d) => ({ day: d.day, logged: d.steps !== null, total: d.steps ?? 0, status: null }))}
@@ -42,9 +51,9 @@ export default function StepsWeek({ day }: WidgetProps) {
                 label={`Steps per day this week${goal !== null ? ` against a ${fmt(goal)} goal` : ""}`}
               />
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-subtle">
-                {goal !== null && <span>Goal hit</span>}
-                {goal !== null && <span>Under goal</span>}
-                <span>Today so far: dashed</span>
+                {goal !== null && <Key swatch="bg-info">Goal hit</Key>}
+                {goal !== null && <Key swatch="bg-info opacity-45">Under goal</Key>}
+                <Key swatch="border border-dashed border-info">Today so far</Key>
               </div>
             </>
           ) : (

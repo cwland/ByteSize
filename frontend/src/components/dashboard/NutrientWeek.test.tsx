@@ -125,6 +125,20 @@ describe("Nutrients this week", () => {
     expect(row).toBeInTheDocument();
   });
 
+  it("legend swatches; side list rows say which is selected; no empty counts line", async () => {
+    show(true, (n) => {
+      const w = weekJson(n);
+      return { ...w, summary: { ...w.summary, daysIn: 0, daysBelow: 0, daysAbove: 0 } };
+    });
+    const c = await card();
+    const row = await within(c).findByRole("button", { name: /Calories 1,784 cal In range/ });
+    expect(row).toHaveAttribute("aria-pressed", "true");
+    expect(within(c).getByRole("button", { name: /Protein 108 g Under/ })).toHaveAttribute("aria-pressed", "false");
+    expect(c.querySelectorAll("span[aria-hidden] ").length).toBe(4);
+    expect([...c.querySelectorAll("span[aria-hidden]")].map((s) => s.parentElement!.textContent)).toEqual(["Under", "In range", "Over", "Today so far"]);
+    expect(c.querySelector("p.border-t")).toBeNull();
+  });
+
   it("narrow has no side list", async () => {
     show(false);
     const c = await card();

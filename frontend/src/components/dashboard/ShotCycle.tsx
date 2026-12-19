@@ -1,10 +1,12 @@
-import { useState } from "react";
 import { formatDate } from "../../dateFormat";
 import { useSettingsMe } from "../../day";
+import { useSession } from "../../session";
+import { todayIn } from "../../selectedDay";
 import { useStats } from "../../stats";
 import { SIDE_EFFECTS, type AfterInjection } from "../../types";
 import { fmt } from "../../units";
 import { Notice } from "../ui/Notice";
+import HoverSlots from "./HoverSlots";
 import type { WidgetProps } from "./widgets";
 
 // "Your shot cycle" (0.28.0 chart widgets): average calories by day since the shot over the last 12 weeks, with the
@@ -26,7 +28,7 @@ export default function ShotCycle(props: WidgetProps) {
 function Cycle({ day }: WidgetProps) {
   const { data: a, error } = useStats<AfterInjection>("/api/glp1/after-injection", day);
   const { dateFormat } = useSettingsMe();
-  const [shown, setShown] = useState<number | null>(null);
+  const { user } = useSession();
   const days = a?.days ?? [];
   const cals = days.filter((d) => d.avgCalories !== null);
   const lowest = cals.reduce<(typeof cals)[number] | null>((m, d) => (m === null || d.avgCalories! < m.avgCalories! ? d : m), null);
@@ -106,26 +108,7 @@ function Cycle({ day }: WidgetProps) {
                   );
                 })}
               </svg>
-              <div className="absolute inset-y-0 right-0 flex" style={{ left: `${(LEFT / W) * 100}%` }}>
-                {Array.from({ length: 7 }, (_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    aria-label={describe(i)}
-                    title={describe(i)}
-                    onMouseEnter={() => setShown(i)}
-                    onMouseLeave={() => setShown(null)}
-                    onFocus={() => setShown(i)}
-                    onBlur={() => setShown(null)}
-                    className="flex-1 rounded-md focus-visible:outline-2 focus-visible:outline-action"
-                  />
-                ))}
-              </div>
-              {shown !== null && (
-                <div role="tooltip" className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 rounded-lg bg-pressed px-3 py-1.5 text-xs shadow">
-                  {describe(shown)}
-                </div>
-              )}
+              <HoverSlots count={7} name={describe} className="absolute inset-y-0 right-0 flex" style={{ left: `${(LEFT / W) * 100}%` }} />
             </div>
             {effects.length > 0 && (
               <div className="flex items-center gap-1.5 text-xs text-subtle">
@@ -133,7 +116,7 @@ function Cycle({ day }: WidgetProps) {
                 Side effect (bigger = stronger)
               </div>
             )}
-            {a.nextShot && <p className="border-t border-line pt-3 text-sm text-subtle">{`Next shot ${formatDate(a.nextShot, dateFormat)}`}</p>}
+            {a.nextShot && <p className="border-t border-line pt-3 text-sm text-subtle">{`${a.nextShot < todayIn(user.timezone) ? "Shot overdue since" : "Next shot"} ${formatDate(a.nextShot, dateFormat)}`}</p>}
           </>
         ))}
     </section>

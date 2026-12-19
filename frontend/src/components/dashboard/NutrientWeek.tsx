@@ -34,6 +34,15 @@ function remember(n: StatNutrient) {
 }
 const statusColour = (s: DayStatus, moreIsFine: boolean) => (s === "above" ? (moreIsFine ? "text-info" : "text-error") : s === null ? "text-subtle" : "text-success");
 
+function Key({ swatch, children }: { swatch: string; children: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span aria-hidden="true" className={`inline-block size-2.5 rounded-sm ${swatch}`} />
+      {children}
+    </span>
+  );
+}
+
 export default function NutrientWeek({ day, wide }: WidgetProps) {
   const [pick, setPick] = useState<StatNutrient>(remembered);
   const { data: w, error } = useStats<Week>(`/api/stats/nutrient-week?day=${day}&nutrient=${pick}`, `${day}|${pick}`);
@@ -48,6 +57,7 @@ export default function NutrientWeek({ day, wide }: WidgetProps) {
   };
   const shown = w && w.nutrient === pick ? w : null; // the old figures wait out the next fetch
   const unit = unitOf(pick);
+  const counts = shown ? countsText(shown.summary, pick === "calories" ? "over" : "above") : "";
   const today = shown?.days.find((d) => d.isToday && d.logged);
   return (
     <section aria-label="Nutrients this week" className="flex flex-col gap-3 rounded-2xl bg-container p-5">
@@ -95,12 +105,12 @@ export default function NutrientWeek({ day, wide }: WidgetProps) {
                     label={`${LABEL[pick]} per day this week${shown.range ? ` against the ${fmt(shown.range.min)} to ${fmt(shown.range.max)} ${unit} range` : ""}`}
                   />
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-subtle">
-                    <span>Under</span>
-                    <span>In range</span>
-                    <span className={shown.moreIsFine ? "text-info" : "text-error"}>{shown.moreIsFine ? "Above" : "Over"}</span>
-                    <span>Today so far: dashed</span>
+                    <Key swatch="bg-success opacity-45">Under</Key>
+                    <Key swatch="bg-success">In range</Key>
+                    <Key swatch={shown.moreIsFine ? "bg-info" : "bg-error"}>{shown.moreIsFine ? "Above" : "Over"}</Key>
+                    <Key swatch="border border-dashed border-success">Today so far</Key>
                   </div>
-                  {shown.range && <p className="border-t border-line pt-3 text-sm text-subtle">{countsText(shown.summary, pick === "calories" ? "over" : "above")}</p>}
+                  {shown.range && counts && <p className="border-t border-line pt-3 text-sm text-subtle">{counts}</p>}
                 </>
               ) : (
                 <p className="text-subtle">Nothing logged this week yet</p>
@@ -110,7 +120,7 @@ export default function NutrientWeek({ day, wide }: WidgetProps) {
             <ul className="flex flex-col gap-1 self-start">
               {w.available.map((a) => (
                 <li key={a.nutrient}>
-                  <button type="button" onClick={() => choose(a.nutrient)} className={`flex w-full items-baseline justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${a.nutrient === pick ? "bg-pressed" : ""}`}>
+                  <button type="button" aria-pressed={a.nutrient === pick} onClick={() => choose(a.nutrient)} className={`flex w-full items-baseline justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${a.nutrient === pick ? "bg-pressed" : ""}`}>
                     <span className="font-semibold">{LABEL[a.nutrient]}</span>{" "}
                     <span className="tabular text-subtle">{a.avgPerLoggedDay === null ? "—" : `${fmt(a.avgPerLoggedDay)} ${unitOf(a.nutrient)}`}</span>{" "}
                     <span className={`text-xs font-semibold ${statusColour(a.status, a.nutrient !== "calories")}`}>{a.status ? STATUS_WORD[a.status] : ""}</span>
