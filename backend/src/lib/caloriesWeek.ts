@@ -6,15 +6,21 @@ export type WeekMeal = (typeof WEEK_MEALS)[number];
 /** Supplements (and any other meal) count as snacks ("Snacks/Other"). */
 export const weekMealOf = (meal: string): WeekMeal => ((WEEK_MEALS as readonly string[]).includes(meal) ? (meal as WeekMeal) : "snacks");
 
+/** Whole percents of the values that add to exactly 100 (largest remainder; ties in order); null when the sum is not above 0. */
+export function largestRemainderPercents(values: readonly number[]): number[] | null {
+  const sum = values.reduce((a, v) => a + v, 0);
+  if (sum <= 0) return null;
+  const exact = values.map((v) => (v / sum) * 100);
+  const out = exact.map(Math.floor);
+  const order = values.map((_, i) => i).sort((a, b) => exact[b] - out[b] - (exact[a] - out[a]) || a - b);
+  for (let k = 0, left = 100 - out.reduce((a, b) => a + b, 0); k < left; k++) out[order[k]]++;
+  return out;
+}
+
 /** Whole percents of the week per meal that add to exactly 100 (largest remainder; ties in meal order); null when nothing was eaten. */
 export function shares(totals: Record<WeekMeal, number>): Record<WeekMeal, number> | null {
-  const sum = WEEK_MEALS.reduce((a, m) => a + totals[m], 0);
-  if (sum <= 0) return null;
-  const exact = WEEK_MEALS.map((m) => (totals[m] / sum) * 100);
-  const out = exact.map(Math.floor);
-  const order = WEEK_MEALS.map((_, i) => i).sort((a, b) => exact[b] - out[b] - (exact[a] - out[a]) || a - b);
-  for (let k = 0, left = 100 - out.reduce((a, b) => a + b, 0); k < left; k++) out[order[k]]++;
-  return Object.fromEntries(WEEK_MEALS.map((m, i) => [m, out[i]])) as Record<WeekMeal, number>;
+  const out = largestRemainderPercents(WEEK_MEALS.map((m) => totals[m]));
+  return out && (Object.fromEntries(WEEK_MEALS.map((m, i) => [m, out[i]])) as Record<WeekMeal, number>);
 }
 
 export type DayIn = { day: string; logged: boolean; total: number; status: "below" | "in" | "above" | null };
