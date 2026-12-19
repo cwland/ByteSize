@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { averageSideEffects, macroShares, monthDays, statusOf, stepsGoalPerDay } from "../src/lib/stats.js";
+import { averageSideEffects, macroShares, meanOf, monthDays, roundStat, statusOf, stepsGoalPerDay } from "../src/lib/stats.js";
 
 describe("statusOf", () => {
   it("compares a value with its range", () => {
@@ -80,5 +80,16 @@ describe("monthDays", () => {
     expect(monthDays("2028-02")).toHaveLength(29);
     expect(monthDays("2026-12")[0]).toBe("2026-12-01");
     expect(monthDays("2026-12")[30]).toBe("2026-12-31");
+  });
+});
+
+describe("meanOf and roundStat", () => {
+  it("averages, with null (not NaN) for nothing", () => {
+    expect(meanOf([100, 200, 300])).toBe(200);
+    expect(meanOf([])).toBeNull();
+  });
+  it("rounds calories whole and grams to one decimal", () => {
+    expect(roundStat("calories", 1234.5)).toBe(1235);
+    expect(roundStat("protein_g", 95.46)).toBe(95.5);
   });
 });

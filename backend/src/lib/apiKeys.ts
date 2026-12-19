@@ -47,6 +47,11 @@ export const KEY_READ_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/goals/:id",
   "GET /api/insights",
   "GET /api/insights/latest",
+  "GET /api/stats/nutrient-week",
+  "GET /api/stats/calories-month",
+  "GET /api/stats/macros",
+  "GET /api/stats/steps-week",
+  "GET /api/stats/today",
 ]);
 
 // Read and log adds: log entries (water is a log entry), weigh-ins, GLP-1 shots and side effects, steps and workouts

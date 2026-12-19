@@ -68,3 +68,16 @@ export function monthDays(month: string): string[] {
   const first = `${month}-01`;
   return Array.from({ length: daysInMonth(first) }, (_, i) => addDays(first, i));
 }
+
+/** The nutrients the "Nutrients this week" widget can show, in the order its chips run. */
+export const STAT_NUTRIENTS = ["calories", "protein_g", "fiber_g"] as const;
+export type StatNutrient = (typeof STAT_NUTRIENTS)[number];
+
+/** Protein and fibre: going over the range is fine (info, not a warning). */
+export const MORE_IS_FINE: Record<StatNutrient, boolean> = { calories: false, protein_g: true, fiber_g: true };
+
+/** Calories whole, grams to 1 decimal. */
+export const roundStat = (nutrient: string, v: number): number => (nutrient === "calories" ? Math.round(v) : Math.round(v * 10) / 10);
+
+/** The mean of the values; null with none (never NaN). */
+export const meanOf = (values: readonly number[]): number | null => (values.length ? values.reduce((a, v) => a + v, 0) / values.length : null);
