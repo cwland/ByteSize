@@ -9,7 +9,8 @@ import WeekBars from "./WeekBars";
 import type { WidgetProps } from "./widgets";
 
 // "Nutrients this week" (0.28.0 chart widgets): one nutrient at a time against its range, picked by chips. The
-// chip picked last is remembered on this device. Wide cards add a side list: every nutrient's average and status.
+// chip picked last is remembered on this device. Wide viewports add a side list (every nutrient's average and status): beside the chart when the card itself is 42rem or wider
+// (a container query, so a narrow column on a wide screen keeps the chart full width), below it otherwise.
 const KEY = "bytesize.nutrientWeekChip";
 const LABEL: Record<StatNutrient, string> = { calories: "Calories", protein_g: "Protein", fiber_g: "Fiber" };
 const unitOf = (n: StatNutrient) => (n === "calories" ? "cal" : "g");
@@ -60,7 +61,7 @@ export default function NutrientWeek({ day, wide }: WidgetProps) {
   const counts = shown ? countsText(shown.summary, pick === "calories" ? "over" : "above") : "";
   const today = shown?.days.find((d) => d.isToday && d.logged);
   return (
-    <section aria-label="Nutrients this week" className="flex flex-col gap-3 rounded-2xl bg-container p-5">
+    <section aria-label="Nutrients this week" className="@container flex flex-col gap-3 rounded-2xl bg-container p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-bold">Nutrients this week</h2>
         {w && <span className="text-sm text-subtle">{formatDayRange(w.weekStart, w.weekEnd, dateFormat, w.today)}</span>}
@@ -68,7 +69,7 @@ export default function NutrientWeek({ day, wide }: WidgetProps) {
       {error && <Notice msg={{ ok: false, text: error }} />}
       {w && w.available.length === 0 && <p className="text-subtle">Pick a plan to see your ranges</p>}
       {w && w.available.length > 0 && (
-        <div className={wide ? "grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]" : "flex flex-col gap-3"}>
+        <div className={wide ? "grid gap-5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]" : "flex flex-col gap-3"}>
           <div className="flex min-w-0 flex-col gap-3">
             <div className="flex flex-wrap gap-2">
               {w.available.map((a) => (
