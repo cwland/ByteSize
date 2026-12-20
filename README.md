@@ -88,7 +88,7 @@ enters its keys in **Settings › Integrations**.
 | **[USDA FoodData Central](https://fdc.nal.usda.gov)** | Whole foods ("Basic", from the Foundation and SR Legacy data) and US branded foods and barcodes. | free ([sign up](https://fdc.nal.usda.gov/api-key-signup)) | 9999 h |
 | **[FatSecret](https://platform.fatsecret.com)** | Restaurant menus and typed searches. On the paid **Premier** plan, barcodes too (switch Basic/Premier in settings). Your server's IP address must be allowed in the FatSecret account. | client ID + secret | 24 h |
 | **[Spoonacular](https://spoonacular.com/food-api)** | Restaurant menu items (US chains), asked after FatSecret. The free plan's 50 points a day is plenty for one person. | API key | 1 h |
-| **RecipeHub** (optional, per person) | Your own recipe/meal-planning app: pick items from your meal plan or search your recipes while logging. Read-only. | per-person key | n/a |
+| **[RecipeHub](https://github.com/cwland/RecipeHub)** (optional, per person) | Your own recipe/meal-planning app: pick items from your meal plan or search your recipes while logging. Read-only. | per-person key | n/a |
 | **AI services** | Plate photos, nutrition-label photos, **Describe it**, serving-size estimates, and Insights. Supports OpenAI, Claude (Anthropic), Gemini, OpenRouter and a local server (Ollama, LM Studio). List several and the next one is tried if one is down. | per service | n/a |
 | **Apple Health** (iPhone only) | Reads weight, steps and workouts. A weigh-in already in ByteSize wins; Health only fills empty days. Health workouts become ByteSize workouts. Nothing is written back to Health. | none | n/a |
 
@@ -149,7 +149,7 @@ A restore replaces everything on the server with the backup. A `…-before-resto
 everyone has to sign in again afterwards.
 
 Restore onto a fresh server: start ByteSize, create the first admin account, then Settings › Data › Restore from
-a file. Keep the same `JWT_SECRET` as the old server: saved keys (AI, USDA, Spoonacular, FatSecret, RecipeHub) only
+a file. Keep the same `JWT_SECRET` as the old server: saved keys (AI, USDA, Spoonacular, FatSecret, [RecipeHub](https://github.com/cwland/RecipeHub)) only
 open with it. With a different one, Settings › Data lists the keys to enter again.
 Behind a reverse proxy, restoring a large backup file needs the proxy's upload size limit and timeout raised.
 
