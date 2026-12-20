@@ -62,12 +62,13 @@ public enum SharedStore {
 
     // MARK: snapshot
 
-    public static func saveSnapshot(_ s: TodayStats, at date: Date, in defaults: UserDefaults = SharedStore.defaults) {
+    /// `account` is whose numbers these are (the one the fetch was made for); nil takes the group's current account.
+    public static func saveSnapshot(_ s: TodayStats, at date: Date, account: String? = nil, in defaults: UserDefaults = SharedStore.defaults) {
         guard let data = try? JSONEncoder().encode(s) else { return }
         defaults.set(data, forKey: Key.snapshot)
         defaults.set(date.timeIntervalSince1970, forKey: Key.snapshotAt)
         // Whose numbers these are: the account in the group right now (none when signed out)
-        if let id = defaults.string(forKey: Key.accountId) { defaults.set(id, forKey: Key.snapshotAccount) } else { defaults.removeObject(forKey: Key.snapshotAccount) }
+        if let id = account ?? defaults.string(forKey: Key.accountId) { defaults.set(id, forKey: Key.snapshotAccount) } else { defaults.removeObject(forKey: Key.snapshotAccount) }
     }
 
     /// The account the saved snapshot belongs to; nil if none was recorded.

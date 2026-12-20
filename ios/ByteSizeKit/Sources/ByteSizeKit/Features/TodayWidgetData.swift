@@ -20,10 +20,18 @@ public func loadTodayWidget(api: APIClient?, now: Date, defaults: UserDefaults =
         return .stale(stats, asOf: at)
     }
     guard let api else { return saved() }
+    // Whose numbers these will be: the account in the group when the fetch starts
+    guard let account = defaults.string(forKey: SharedStore.Key.accountId) else { return .signedOut }
     do {
         let stats = try await api.send(StatsAPI.today())
-        SharedStore.saveSnapshot(stats, at: now, in: defaults)
+        // The app signed out or switched account while the request was out: these aren't that person's numbers.
+        guard defaults.string(forKey: SharedStore.Key.accountId) == account else { return .signedOut }
+        SharedStore.saveSnapshot(stats, at: now, account: account, in: defaults)
         return .fresh(stats)
+    } catch APIError.unauthorized {
+        // The login is gone (revoked, expired). The app owns sign-out and clears the group; the widget just stops
+        // showing old numbers.
+        return .signedOut
     } catch {
         return saved()
     }
@@ -72,9 +80,13 @@ private func posixFormatter(_ format: String, _ timeZone: TimeZone) -> DateForma
     return f
 }
 
-/// "as of 8:50"
-public func asOfText(_ date: Date, timeZone: TimeZone = .current) -> String {
-    "as of " + posixFormatter("h:mm", timeZone).string(from: date)
+/// "as of 8:50"; "as of Fri 8:50" when `date` isn't `now`'s day in `timeZone` (the account's, never the phone's).
+public func asOfText(_ date: Date, now: Date, timeZone: TimeZone) -> String {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = timeZone
+    let time = posixFormatter("h:mm", timeZone).string(from: date)
+    guard !cal.isDate(date, inSameDayAs: now) else { return "as of " + time }
+    return "as of \(posixFormatter("EEE", timeZone).string(from: date)) " + time
 }
 
 /// "Shot due Mon · 2 days" / "Shot due Tue · 1 day" / "Shot due today" / "Shot overdue"; nil without a next shot.

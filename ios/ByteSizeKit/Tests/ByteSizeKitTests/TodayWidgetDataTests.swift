@@ -103,6 +103,49 @@ final class TodayWidgetDataTests: XCTestCase {
         XCTAssertEqual(state, .signedOut)
     }
 
+    func testUnauthorizedIsSignedOutEvenWithASnapshot() async throws {
+        SharedStore.saveSnapshot(try stats(), at: Date(), in: defaults)
+        HTTPStub.routes(["/api/stats/today": .json(401, #"{"error":"Not signed in"}"#)])
+        let state = await loadTodayWidget(api: api, now: Date(), defaults: defaults)
+        XCTAssertEqual(state, .signedOut)
+        XCTAssertEqual(defaults.string(forKey: "accountId"), "7", "the app owns sign-out; the widget clears nothing")
+        XCTAssertNotNil(SharedStore.snapshot(in: defaults))
+    }
+
+    func testAccountSwitchedDuringTheFetchIsNotSavedAsTheNewAccounts() async throws {
+        nonisolated(unsafe) let d: UserDefaults = defaults
+        let body = json()
+        HTTPStub.routes([:])
+        HTTPStub.handler = { _ in
+            d.set("8", forKey: "accountId") // the app signs in as someone else while this request is out
+            return .json(200, body)
+        }
+        let state = await loadTodayWidget(api: api, now: Date(), defaults: defaults)
+        XCTAssertEqual(state, .signedOut)
+        XCTAssertNil(SharedStore.snapshot(in: defaults))
+    }
+
+    func testSnapshotIsTaggedWithTheAccountThatStartedTheFetch() async throws {
+        HTTPStub.routes(["/api/stats/today": .json(200, json())])
+        _ = await loadTodayWidget(api: api, now: Date(), defaults: defaults)
+        XCTAssertEqual(SharedStore.snapshotAccount(in: defaults), "7")
+        SharedStore.saveSnapshot(try stats(), at: Date(), account: "3", in: defaults)
+        XCTAssertEqual(SharedStore.snapshotAccount(in: defaults), "3")
+    }
+
+    func testUntaggedSnapshotIsNeverShown() async throws {
+        defaults.removeObject(forKey: "accountId")
+        SharedStore.saveSnapshot(try stats(), at: Date(), in: defaults) // saved before snapshots carried an account
+        defaults.set("7", forKey: "accountId")
+        let state = await loadTodayWidget(api: nil, now: Date(), defaults: defaults)
+        XCTAssertEqual(state, .signedOut)
+    }
+
+    func testWidgetAPIIsNilWhenTheKeychainGroupIsNotConfigured() {
+        XCTAssertNil(SharedStore.keychainGroup, "the test bundle has no BSKeychainGroup")
+        XCTAssertNil(SharedStore.widgetAPI(defaults: defaults))
+    }
+
     // MARK: building the client from the group
 
     func testWidgetAPIIsNilWithoutServerAccountOrToken() async {
@@ -140,6 +183,15 @@ final class TodayWidgetDataTests: XCTestCase {
         XCTAssertEqual(h.big, "1,240"); XCTAssertEqual(h.small, "eaten · no plan")
     }
 
+    func testHeadlineFallbacksWithoutAStatus() throws {
+        let over = caloriesHeadline(try cal(json(eaten: 2120, status: "null", toGo: 0, over: 120)))
+        XCTAssertEqual(over.big, "120"); XCTAssertEqual(over.small, "over")
+        let toGo = caloriesHeadline(try cal(json(status: "null")))
+        XCTAssertEqual(toGo.big, "260"); XCTAssertEqual(toGo.small, "to go")
+        let inRange = caloriesHeadline(try cal(json(eaten: 1700, status: "null", toGo: 0)))
+        XCTAssertEqual(inRange.big, "In range"); XCTAssertEqual(inRange.small, "")
+    }
+
     func testEatenOfText() throws {
         XCTAssertEqual(eatenOfText(try cal(json())), "1,240 eaten of 1,500+")
         XCTAssertEqual(eatenOfText(try cal(json(min: "null", max: "null", status: "null", toGo: 0))), "1,240 eaten")
@@ -169,10 +221,20 @@ final class TodayWidgetDataTests: XCTestCase {
 
     // MARK: as of
 
-    func testAsOfText() {
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = denver
-        let t = cal.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 20, minute: 50))!
-        XCTAssertEqual(asOfText(t, timeZone: denver), "as of 8:50")
+    func testAsOfTextSameDayHasNoWeekday() {
+        let t = denverDate(2026, 12, 19, 20, 50)
+        XCTAssertEqual(asOfText(t, now: denverDate(2026, 12, 19, 21, 30), timeZone: denver), "as of 8:50")
+    }
+
+    func testAsOfTextFromAnotherDayShowsTheWeekday() {
+        let t = denverDate(2026, 12, 18, 20, 50) // Friday evening
+        XCTAssertEqual(asOfText(t, now: denverDate(2026, 12, 19, 8, 0), timeZone: denver), "as of Fri 8:50")
+    }
+
+    func testAsOfTextUsesTheAccountZoneForTheDay() {
+        // 23:30 Denver on the 18th is already the 19th in UTC; "today" is judged in the zone passed
+        let t = denverDate(2026, 12, 18, 23, 30)
+        XCTAssertEqual(asOfText(t, now: denverDate(2026, 12, 18, 23, 55), timeZone: denver), "as of 11:30")
     }
 
     // MARK: refresh dates
