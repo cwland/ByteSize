@@ -15,6 +15,15 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.0.0",
+    date: "2026-12-19",
+    title: "iPhone widgets and controls",
+    added: [
+      "iPhone: Home Screen and Lock Screen widgets (Calories, Protein, Today, Shot due) and Track Food / Scan Food controls for Control Center and the Action button.",
+    ],
+    fixed: ["Nutrients this week fits narrow Dashboard columns."],
+  },
+  {
     version: "0.28.0",
     date: "2026-12-19",
     title: "Seven chart widgets for the Dashboard",
