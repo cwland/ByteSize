@@ -106,10 +106,11 @@ struct RangeBar: View {
                         .frame(width: Swift.max(x(eaten), height), height: height)
                         .widgetAccentable()
                 }
-                ForEach([min, max].compactMap { $0 }, id: \.self) { edge in
+                let edges = [min, max].compactMap { $0 }
+                ForEach(edges.indices, id: \.self) { i in
                     Rectangle().fill(theme.bandEdge)
                         .frame(width: 1.5, height: height + 6)
-                        .offset(x: x(edge) - 0.75)
+                        .offset(x: x(edges[i]) - 0.75)
                         .widgetAccentable()
                 }
             }
@@ -217,15 +218,23 @@ struct WidgetFigures {
     let stats: TodayStats
     /// "as of 8:50" when the numbers are the last saved ones
     let asOf: String?
+    /// "8:50" / "Fri": the same, for the Lock Screen gauges
+    let asOfShort: String?
     let timeZone: TimeZone
+    /// The entry's moment (a midnight entry counts the shot down from the new day)
+    let now: Date
 
     init?(_ entry: TodayEntry) {
         switch entry.state {
-        case .fresh(let s): stats = s; asOf = nil
-        case .stale(let s, let at): stats = s; asOf = asOfText(at, now: entry.date, timeZone: entry.timeZone)
+        case .fresh(let s): stats = s; asOf = nil; asOfShort = nil
+        case .stale(let s, let at):
+            stats = s
+            asOf = asOfText(at, now: entry.date, timeZone: entry.timeZone)
+            asOfShort = asOfShortText(at, now: entry.date, timeZone: entry.timeZone)
         case .signedOut: return nil
         }
         timeZone = entry.timeZone
+        now = entry.date
     }
 
     var hasPlan: Bool { stats.calories.min != nil || stats.calories.max != nil }

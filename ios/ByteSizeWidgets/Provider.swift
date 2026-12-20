@@ -10,12 +10,16 @@ struct TodayEntry: TimelineEntry {
 }
 
 /// Loads `/api/stats/today` through the shared login (Task 3's `loadTodayWidget`): an entry now and one at the next
-/// midnight in the account's time zone, and a fresh try 30 minutes on.
+/// midnight in the account's time zone, and a fresh load 30 minutes on or at that midnight, whichever is first, so a
+/// new day loads promptly.
 struct TodayProvider: TimelineProvider {
     func placeholder(in context: Context) -> TodayEntry { WidgetSamples.entry() }
 
+    /// The gallery (`isPreview`) shows the mockup's numbers; anywhere else, the current account's saved numbers (as
+    /// stale) or the sign-in text, never the sample and never another person's figures.
     func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
-        completion(WidgetSamples.entry())
+        if context.isPreview { return completion(WidgetSamples.entry()) }
+        completion(TodayEntry(date: Date(), state: savedTodayWidget(), timeZone: SharedStore.accountTimeZone()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
@@ -30,12 +34,12 @@ struct TodayProvider: TimelineProvider {
 
     static func timeline(state: TodayWidgetState, now: Date, timeZone: TimeZone) -> Timeline<TodayEntry> {
         let (midnight, retry) = nextRefreshDates(now: now, timeZone: timeZone)
-        // At midnight today's figures become yesterday's: show them as the saved ones ("as of Fri 8:50") until the
-        // next load, never as the new day's.
+        // A safety net if the system delays the reload: at midnight today's figures become yesterday's, so show them as
+        // the saved ones ("as of Fri 8:50"), never as the new day's.
         let atMidnight: TodayWidgetState = if case .fresh(let s) = state { .stale(s, asOf: now) } else { state }
         return Timeline(entries: [TodayEntry(date: now, state: state, timeZone: timeZone),
                                   TodayEntry(date: midnight, state: atMidnight, timeZone: timeZone)],
-                        policy: .after(retry))
+                        policy: .after(min(midnight, retry)))
     }
 }
 
@@ -45,8 +49,8 @@ private struct Completion<T>: @unchecked Sendable {
     init(_ call: @escaping (T) -> Void) { self.call = call }
 }
 
-/// The mockup's numbers (Sat 19 Dec: 1,240 eaten of 1,500–2,000, protein 92 of 110 g, fiber 18 of 30 g, water 48 of
-/// 80 oz, shot Mon · 2 days) and the other states, for the gallery, placeholder and previews.
+/// The mockup's numbers (today: 1,240 eaten of 1,500–2,000, protein 92 of 110 g, fiber 18 of 30 g, water 48 of
+/// 80 oz, shot in 2 days) and the other states, for the gallery, placeholder and previews.
 enum WidgetSamples {
     static let zone = TimeZone.current
 
@@ -54,15 +58,27 @@ enum WidgetSamples {
                       toGo: Double = 260, over: Double = 0, protein: Double = 92, shot: Bool = true) -> TodayStats {
         func num(_ v: Double?) -> String { v.map { "\($0)" } ?? "null" }
         let json = """
-        {"day":"2026-12-19","asOf":"2026-12-19T15:50:00.000Z","units":"imperial",
+        {"day":"\(day(0))","asOf":"2026-12-19T15:50:00.000Z","units":"imperial",
          "calories":{"eaten":\(eaten),"min":\(num(min)),"max":\(num(max)),"status":\(status.map { "\"\($0)\"" } ?? "null"),
                      "toGo":\(toGo),"over":\(over)},
          "protein_g":{"value":\(protein),"min":110,"max":null},"fiber_g":{"value":18,"min":30,"max":null},
          "water_ml":{"value":1420,"min":2366,"max":null},
-         "nextShot":\(shot ? #"{"day":"2026-12-21","inDays":2}"# : "null")}
+         "nextShot":\(shot ? "{\"day\":\"\(day(2))\",\"inDays\":2}" : "null")}
         """
         // The JSON above is fixed and always decodes.
         return try! JSONDecoder().decode(TodayStats.self, from: Data(json.utf8))
+    }
+
+    /// Today (plus `offset` days) in `zone`, so the sample's day and its shot two days on stay current
+    static func day(_ offset: Int) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = zone
+        let d = cal.date(byAdding: .day, value: offset, to: Date()) ?? Date()
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = zone
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: d)
     }
 
     static let mockup = stats()

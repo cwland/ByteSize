@@ -13,12 +13,7 @@ public enum TodayWidgetState: Equatable, Sendable {
 /// call both fall back to the saved snapshot, but only one that belongs to the account the group holds now; otherwise
 /// the widget asks to sign in, never showing another person's numbers.
 public func loadTodayWidget(api: APIClient?, now: Date, defaults: UserDefaults = SharedStore.defaults) async -> TodayWidgetState {
-    func saved() -> TodayWidgetState {
-        guard let account = defaults.string(forKey: SharedStore.Key.accountId),
-              SharedStore.snapshotAccount(in: defaults) == account,
-              let (stats, at) = SharedStore.snapshot(in: defaults) else { return .signedOut }
-        return .stale(stats, asOf: at)
-    }
+    func saved() -> TodayWidgetState { savedTodayWidget(defaults: defaults) }
     guard let api else { return saved() }
     // Whose numbers these will be: the account in the group when the fetch starts
     guard let account = defaults.string(forKey: SharedStore.Key.accountId) else { return .signedOut }
@@ -35,6 +30,15 @@ public func loadTodayWidget(api: APIClient?, now: Date, defaults: UserDefaults =
     } catch {
         return saved()
     }
+}
+
+/// The saved snapshot as stale numbers, but only if it belongs to the account the group holds now; otherwise signed out
+/// (never another person's numbers). No network: the widget gallery's quick snapshot uses it.
+public func savedTodayWidget(defaults: UserDefaults = SharedStore.defaults) -> TodayWidgetState {
+    guard let account = defaults.string(forKey: SharedStore.Key.accountId),
+          SharedStore.snapshotAccount(in: defaults) == account,
+          let (stats, at) = SharedStore.snapshot(in: defaults) else { return .signedOut }
+    return .stale(stats, asOf: at)
 }
 
 /// The next midnight in the account's time zone, and when to try again after a failure (30 minutes on).
@@ -89,13 +93,27 @@ public func asOfText(_ date: Date, now: Date, timeZone: TimeZone) -> String {
     return "as of \(posixFormatter("EEE", timeZone).string(from: date)) " + time
 }
 
+/// "8:50", or "Fri" when `date` isn't `now`'s day in `timeZone`: the short "as of" for the Lock Screen gauges.
+public func asOfShortText(_ date: Date, now: Date, timeZone: TimeZone) -> String {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = timeZone
+    let format = cal.isDate(date, inSameDayAs: now) ? "h:mm" : "EEE"
+    return posixFormatter(format, timeZone).string(from: date)
+}
+
 /// "Shot due Mon · 2 days" / "Shot due Tue · 1 day" / "Shot due today" / "Shot overdue"; nil without a next shot.
-/// `inDays` is the server's count from the account's today. The weekday is the shot day's name in `timeZone`.
-public func shotLine(_ shot: TodayStats.NextShot?, timeZone: TimeZone) -> String? {
+/// The days are counted from `now`'s day in `timeZone` (the account's) to the shot day, so a timeline entry at
+/// midnight counts down without a new fetch; the server's `inDays` is used only if the day can't be read.
+public func shotLine(_ shot: TodayStats.NextShot?, now: Date, timeZone: TimeZone) -> String? {
     guard let shot else { return nil }
-    if shot.inDays < 0 { return "Shot overdue" }
-    if shot.inDays == 0 { return "Shot due today" }
-    let days = "\(shot.inDays) day" + (shot.inDays == 1 ? "" : "s")
-    guard let date = posixFormatter("yyyy-MM-dd", timeZone).date(from: shot.day) else { return "Shot due in \(days)" }
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = timeZone
+    let date = posixFormatter("yyyy-MM-dd", timeZone).date(from: shot.day)
+    let inDays = date.flatMap { cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: $0)).day }
+        ?? shot.inDays
+    if inDays < 0 { return "Shot overdue" }
+    if inDays == 0 { return "Shot due today" }
+    let days = "\(inDays) day" + (inDays == 1 ? "" : "s")
+    guard let date else { return "Shot due in \(days)" }
     return "Shot due \(posixFormatter("EEE", timeZone).string(from: date)) · \(days)"
 }

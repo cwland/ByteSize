@@ -108,7 +108,7 @@ struct CaloriesView: View {
                     let inRange = f.hasPlan && h.small.isEmpty
                     CircularLabel(big: f.hasPlan && !inRange ? h.big : groupedText(c.eaten),
                                   small: !f.hasPlan ? "No plan yet" : inRange ? h.big : h.small,
-                                  asOf: f.asOf, theme: theme)
+                                  asOfShort: f.asOfShort, theme: theme)
                 }
             } else {
                 SignInPrompt(theme: theme, size: 10).padding(6)
@@ -117,11 +117,12 @@ struct CaloriesView: View {
     }
 }
 
-/// The value and its word inside a Lock Screen gauge, with the "as of" time when stale.
+/// The value and its word inside a Lock Screen gauge. When the numbers are the saved ones the word gives way to a clock
+/// glyph and the short "as of" ("8:50", or "Fri" from another day), legible at Lock Screen size.
 struct CircularLabel: View {
     let big: String
     let small: String
-    let asOf: String?
+    let asOfShort: String?
     let theme: WidgetTheme
 
     var body: some View {
@@ -129,27 +130,25 @@ struct CircularLabel: View {
             Text(big)
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-            if !small.isEmpty {
-                Text(small)
-                    .font(.system(size: 8.5))
-                    .foregroundStyle(theme.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
+            Group {
+                if let asOfShort {
+                    HStack(spacing: 1.5) {
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 8, weight: .semibold))
+                        Text(asOfShort)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("as of \(asOfShort)")
+                } else if !small.isEmpty {
+                    Text(small)
+                }
             }
-            if let asOf {
-                Text(asOf)
-                    .font(.system(size: 7))
-                    .foregroundStyle(theme.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    // Clear of the arc's ends, which sit beside the third line
-                    .frame(maxWidth: 38)
-            }
+            .font(.system(size: 10))
+            .foregroundStyle(theme.muted)
+            .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: 46)
-        .offset(y: asOf == nil ? 0 : -2)
+        .lineLimit(1)
+        .frame(maxWidth: 48)
     }
 }
 

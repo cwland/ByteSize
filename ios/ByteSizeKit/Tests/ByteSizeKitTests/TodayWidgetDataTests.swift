@@ -209,14 +209,49 @@ final class TodayWidgetDataTests: XCTestCase {
     }
 
     func testShotLineDays() throws {
-        XCTAssertEqual(shotLine(try shot(#"{"day":"2026-12-21","inDays":2}"#), timeZone: denver), "Shot due Mon · 2 days")
-        XCTAssertEqual(shotLine(try shot(#"{"day":"2026-12-22","inDays":1}"#), timeZone: denver), "Shot due Tue · 1 day")
-        XCTAssertEqual(shotLine(try shot(#"{"day":"2026-12-20","inDays":0}"#), timeZone: denver), "Shot due today")
-        XCTAssertEqual(shotLine(try shot(#"{"day":"2026-12-17","inDays":-2}"#), timeZone: denver), "Shot overdue")
+        let sat = denverDate(2026, 12, 19, 20, 50)
+        XCTAssertEqual(shotLine(try shot(#"{"day":"2026-12-21","inDays":2}"#), now: sat, timeZone: denver), "Shot due Mon · 2 days")
+        XCTAssertEqual(shotLine(try shot(#"{"day":"2026-12-20","inDays":1}"#), now: sat, timeZone: denver), "Shot due Sun · 1 day")
+        XCTAssertEqual(shotLine(try shot(#"{"day":"2026-12-19","inDays":0}"#), now: sat, timeZone: denver), "Shot due today")
+        XCTAssertEqual(shotLine(try shot(#"{"day":"2026-12-17","inDays":-2}"#), now: sat, timeZone: denver), "Shot overdue")
+    }
+
+    func testShotLineCountsFromTheEntrysDayNotTheServersCount() throws {
+        // Fetched Saturday evening (inDays 2); the midnight entry is Sunday 00:00 in Denver: 1 day left.
+        let s = try shot(#"{"day":"2026-12-21","inDays":2}"#)
+        XCTAssertEqual(shotLine(s, now: denverDate(2026, 12, 20, 0, 0), timeZone: denver), "Shot due Mon · 1 day")
+        XCTAssertEqual(shotLine(s, now: denverDate(2026, 12, 21, 0, 0), timeZone: denver), "Shot due today")
+        XCTAssertEqual(shotLine(s, now: denverDate(2026, 12, 22, 0, 0), timeZone: denver), "Shot overdue")
+        // Still Saturday in Denver though already Sunday in UTC
+        XCTAssertEqual(shotLine(s, now: denverDate(2026, 12, 19, 23, 30), timeZone: denver), "Shot due Mon · 2 days")
+    }
+
+    func testShotLineFallsBackToTheServersCountForAnUnreadableDay() throws {
+        let s = try shot(#"{"day":"soon","inDays":3}"#)
+        XCTAssertEqual(shotLine(s, now: denverDate(2026, 12, 19, 8, 0), timeZone: denver), "Shot due in 3 days")
     }
 
     func testNoShotHasNoLine() throws {
-        XCTAssertNil(shotLine(try stats(json(shot: "null")).nextShot, timeZone: denver))
+        XCTAssertNil(shotLine(try stats(json(shot: "null")).nextShot, now: Date(), timeZone: denver))
+    }
+
+    func testAsOfShortTextIsTheTimeTodayElseTheWeekday() {
+        let now = denverDate(2026, 12, 19, 21, 30)
+        XCTAssertEqual(asOfShortText(denverDate(2026, 12, 19, 8, 50), now: now, timeZone: denver), "8:50")
+        XCTAssertEqual(asOfShortText(denverDate(2026, 12, 18, 20, 50), now: now, timeZone: denver), "Fri")
+    }
+
+    // MARK: saved snapshot
+
+    func testSavedStateIsThisAccountsSnapshotElseSignedOut() throws {
+        XCTAssertEqual(savedTodayWidget(defaults: defaults), .signedOut)
+        let at = denverDate(2026, 12, 19, 8, 50)
+        SharedStore.saveSnapshot(try stats(), at: at, account: "7", in: defaults)
+        XCTAssertEqual(savedTodayWidget(defaults: defaults), .stale(try stats(), asOf: at))
+        defaults.set("8", forKey: "accountId")
+        XCTAssertEqual(savedTodayWidget(defaults: defaults), .signedOut)
+        defaults.removeObject(forKey: "accountId")
+        XCTAssertEqual(savedTodayWidget(defaults: defaults), .signedOut)
     }
 
     // MARK: as of

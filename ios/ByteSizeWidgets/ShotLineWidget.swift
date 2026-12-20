@@ -29,7 +29,7 @@ struct ShotLineView: View {
 
     var body: some View {
         if let f = WidgetFigures(entry) {
-            let line = shotLine(f.stats.nextShot, timeZone: f.timeZone)
+            let line = shotLine(f.stats.nextShot, now: f.now, timeZone: f.timeZone)
             let symbol = line == nil ? "fork.knife" : "syringe"
             let words = line ?? inlineCalories(f)
             // The longest that fits: with the "as of" time when stale, else without it.

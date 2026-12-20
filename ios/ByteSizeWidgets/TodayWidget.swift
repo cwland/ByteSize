@@ -94,29 +94,30 @@ struct TodayView: View {
     // MARK: Lock Screen
 
     private var rectangular: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 0) {
             if let f = WidgetFigures(entry) {
                 Text(f.asOf.map { "ByteSize · \($0)" } ?? "ByteSize · today")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.footnote.weight(.bold))
                     .widgetAccentable()
                 Text("\(groupedText(f.stats.calories.eaten)) cal · \(f.calorieStatus)")
-                    .font(.system(size: 13))
+                    .font(.subheadline.weight(.medium))
                 Text("Protein \(gramsOfText(f.stats.protein_g))")
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundStyle(theme.muted)
             } else {
                 Text("ByteSize")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.footnote.weight(.bold))
                     .widgetAccentable()
                 Text("Open ByteSize to sign in")
-                    .font(.system(size: 13))
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(2)
             }
         }
         .foregroundStyle(theme.ink)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
     }
 }
 

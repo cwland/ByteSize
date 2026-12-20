@@ -82,13 +82,20 @@ struct ProteinView: View {
             if let f = WidgetFigures(entry) {
                 let p = f.stats.protein_g
                 ArcGauge(fraction: gaugeFraction(p), theme: theme) {
-                    CircularLabel(big: "\(groupedText(p.value))g", small: "protein", asOf: f.asOf, theme: theme)
+                    CircularLabel(big: "\(groupedText(p.value))g", small: circularWord(p), asOfShort: f.asOfShort, theme: theme)
                 }
             } else {
                 SignInPrompt(theme: theme, size: 10).padding(6)
             }
         }
     }
+}
+
+/// Under the grams: "protein" until the goal, then "in range", or "above" past a top (more protein is fine, so no alarm).
+private func circularWord(_ g: StatsGauge) -> String {
+    if let max = g.max, g.value > max { return "above" }
+    if let min = g.min { return g.value >= min ? "in range" : "protein" }
+    return g.max != nil ? "in range" : "protein"
 }
 
 #Preview("Protein small", as: .systemSmall) {
