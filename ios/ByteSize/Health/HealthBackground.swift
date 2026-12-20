@@ -35,12 +35,12 @@ final class HealthBackground {
     /// Signs in from the Keychain (no screens) and syncs what's switched on. Health can't be read while the phone
     /// is locked; then nothing is sent and the next open catches up.
     func syncInBackground() async {
-        let session = SessionStore(tokens: KeychainTokenStore())
+        let session = SessionStore(tokens: SharedStore.appTokens(), shared: SharedStore.defaults)
         await session.restore()
         guard case .signedIn(let user) = session.state, let api = session.api else { return }
         let zone = user.timezone.flatMap(TimeZone.init(identifier:)) ?? .current
         let days = DayStore(api: api, timeZone: zone)
-        let sync = HealthSync(api: api, dayStore: days, store: HealthKitStore.shared, account: "\(session.server?.host ?? "")|\(user.id)")
+        let sync = HealthSync(api: api, dayStore: days, store: HealthKitStore.shared, account: "\(session.server?.host ?? "")|\(user.id)", widgets: WidgetCenterReloader())
         await sync.syncNow()
     }
 }

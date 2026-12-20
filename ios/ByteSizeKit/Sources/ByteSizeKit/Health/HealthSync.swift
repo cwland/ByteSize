@@ -22,6 +22,7 @@ public final class HealthSync {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let account: String
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let widgets: WidgetReloader?
 
     /// A type's first sync reads this many days (today included); later ones start 2 days before the last sync.
     static let firstDays = 30
@@ -29,7 +30,8 @@ public final class HealthSync {
     static let stepDays = 7
 
     /// `account`: who these switches belong to (server and user), so another sign-in starts with them off.
-    public init(api: APIClient, dayStore: DayStore, store: HealthStore, defaults: UserDefaults = .standard, account: String, now: @escaping () -> Date = Date.init) {
+    public init(api: APIClient, dayStore: DayStore, store: HealthStore, defaults: UserDefaults = .standard, account: String, now: @escaping () -> Date = Date.init, widgets: WidgetReloader? = nil) {
+        self.widgets = widgets
         self.api = api
         self.dayStore = dayStore
         self.store = store
@@ -111,6 +113,8 @@ public final class HealthSync {
         if stepDays > 0 { parts.append(stepDays == 1 ? "steps for 1 day" : "steps for \(stepDays) days") }
         if workouts > 0 { parts.append(workouts == 1 ? "1 workout" : "\(workouts) workouts") }
         result = parts.isEmpty ? "Up to date" : parts.joined(separator: ", ")
+        // Steps and workouts move the calories left; a sync that found nothing new (every foreground) changes nothing
+        if !parts.isEmpty { widgets?.reloadTimelines() }
         message = problems.isEmpty ? nil : problems.joined(separator: "\n")
     }
 
@@ -145,12 +149,20 @@ public final class HealthSync {
     private func syncSteps() async throws -> Int {
         let today = dayStore.today
         let days = try await store.dailySteps(from: windowStart(.steps), to: now(), zone: dayStore.zone)
-        var sent = 0
+        // Every foreground sends the same days again; only a day whose total moved since the last send counts as new
+        var lastSent = defaults.dictionary(forKey: key("sentSteps", .steps)) as? [String: Int] ?? [:]
+        var changed = 0
         for (day, steps) in days.sorted(by: { $0.key < $1.key }) where steps > 0 && day <= today {
             guard stillOn(.steps) else { break }
-            if try await sendOne(ActivityAPI.healthSteps(day: day, steps: steps)) != nil { sent += 1 }
+            if try await sendOne(ActivityAPI.healthSteps(day: day, steps: steps)) != nil, lastSent[day] != steps {
+                lastSent[day] = steps
+                changed += 1
+            }
         }
-        return sent
+        // Keep only the days still in the window
+        let cutoff = DayMath.add(-Self.stepDays - 7, to: today)
+        defaults.set(lastSent.filter { $0.key >= cutoff }, forKey: key("sentSteps", .steps))
+        return changed
     }
 
     private func syncWorkouts() async throws -> Int {

@@ -23,16 +23,21 @@ public final class SessionStore {
     private var generation = 0
     private let tokens: TokenStore
     private let defaults: UserDefaults
+    /// The App Group defaults the widgets read: server, account id, time zone (cleared on sign-out).
+    private let shared: UserDefaults?
     private let session: URLSession
+    private let widgets: WidgetReloader?
 
     private enum Key {
         static let server = "serverAddress"
         static let lastUser = "lastUser"
     }
 
-    public init(tokens: TokenStore, defaults: UserDefaults = .standard, session: URLSession = .shared) {
+    public init(tokens: TokenStore, defaults: UserDefaults = .standard, shared: UserDefaults? = nil, session: URLSession = .shared, widgets: WidgetReloader? = nil) {
+        self.widgets = widgets
         self.tokens = tokens
         self.defaults = defaults
+        self.shared = shared
         self.session = session
         server = defaults.string(forKey: Key.server).flatMap { ServerAddress($0) }
         // Nothing saved: straight to sign-in (no restore step to wait for)
@@ -57,12 +62,13 @@ public final class SessionStore {
         let api = client(for: server)
         do {
             let me = try await api.send(Auth.me())
-            signedIn(me.user, api: api)
+            // After an update the group is empty until now: a widget added before this launch must reload to sign in
+            if signedIn(me.user, api: api) { widgets?.reloadTimelines() }
         } catch APIError.unauthorized {
             // handleUnauthorized has already signed out
         } catch let error as APIError {
             if let user = lastUser {
-                signedIn(user, api: api)
+                if signedIn(user, api: api) { widgets?.reloadTimelines() }
             } else {
                 state = .signedOut(notice: error.message)
             }
@@ -97,7 +103,9 @@ public final class SessionStore {
     public func update(_ user: User) {
         guard case .signedIn = state else { return }
         defaults.set(try? JSONEncoder().encode(user), forKey: Key.lastUser)
+        mirror(user)
         state = .signedIn(user)
+        widgets?.reloadTimelines() // units or time zone changed: the widgets show water and the day's end by them
     }
 
     func handleUnauthorized(from made: Int) {
@@ -117,19 +125,44 @@ public final class SessionStore {
         defaults.set(server.url.absoluteString, forKey: Key.server)
         self.server = server
         signedIn(login.user, api: api)
+        widgets?.reloadTimelines() // the widgets can show this account now
     }
 
-    private func signedIn(_ user: User, api: APIClient) {
+    /// True when what the widgets read from the group changed.
+    @discardableResult
+    private func signedIn(_ user: User, api: APIClient) -> Bool {
         defaults.set(try? JSONEncoder().encode(user), forKey: Key.lastUser)
+        let changed = mirror(user)
         self.api = api
         state = .signedIn(user)
+        return changed
+    }
+
+    /// Copies what the widgets need to the App Group; a different account (id or server) than before drops its
+    /// snapshot. Returns whether the server, account or time zone actually changed.
+    @discardableResult
+    private func mirror(_ user: User) -> Bool {
+        guard let shared else { return false }
+        let id = String(user.id)
+        let url = server?.url.absoluteString ?? shared.string(forKey: SharedStore.Key.serverURL)
+        let before = (shared.string(forKey: SharedStore.Key.serverURL), shared.string(forKey: SharedStore.Key.accountId), shared.string(forKey: SharedStore.Key.timeZone))
+        if let previous = SharedStore.account(in: shared), previous != SharedStore.identity(server: url, id: id) {
+            SharedStore.clearSnapshot(in: shared)
+        }
+        if let url { shared.set(url, forKey: SharedStore.Key.serverURL) }
+        shared.set(id, forKey: SharedStore.Key.accountId)
+        if let zone = user.timezone { shared.set(zone, forKey: SharedStore.Key.timeZone) } else { shared.removeObject(forKey: SharedStore.Key.timeZone) }
+        let after = (shared.string(forKey: SharedStore.Key.serverURL), shared.string(forKey: SharedStore.Key.accountId), shared.string(forKey: SharedStore.Key.timeZone))
+        return before != after
     }
 
     private func clear(notice: String?) {
         generation += 1
         tokens.write(nil)
         defaults.removeObject(forKey: Key.lastUser)
+        if let shared { SharedStore.clear(in: shared) }
         api = nil
         state = .signedOut(notice: notice)
+        widgets?.reloadTimelines() // signed out or revoked: the widgets must stop showing this account's numbers
     }
 }

@@ -8,6 +8,8 @@ struct RootView: View {
     @State private var signIn: SignInModel
     @State private var shell = ShellModel()
     @State private var today: TodayModels?
+    /// A bytesize:// link that arrived before the app could act on it (cold launch: still checking the saved login).
+    @State private var pendingLink: DeepLink?
     @Environment(\.palette) private var palette
 
     init(session: SessionStore, profile: ProfileModel) {
@@ -37,17 +39,49 @@ struct RootView: View {
                 }
             }
         }
+        // Links from the widgets and Control Center: bytesize://today|track|scan (anything else, such as the
+        // sign-in sheet's own bytesize://oauth, isn't ours to route). Signed out they only bring the app up to sign-in.
+        .onOpenURL { url in
+            guard let link = DeepLink.route(for: url) else { return }
+            if case .signedOut = session.state { return }
+            pendingLink = link
+        }
+        .onChange(of: pendingLink) { applyPendingLink() }
+        .onChange(of: today.map(ObjectIdentifier.init)) { applyPendingLink() }
         .onChange(of: session.state) { _, state in
             // A fresh form each time someone lands on sign-in (password cleared, remembered server kept)
             switch state {
             case .signedOut:
                 signIn = SignInModel(session: session)
                 today = nil
+                pendingLink = nil // a link only opens the app to sign-in; it isn't kept for after
             case .signedIn(let user):
                 // The same person with a changed account (units saved in Profile): fresh models, same screen
                 if today?.userId != user.id { shell = ShellModel() } // each sign-in starts on the Dashboard
                 startToday(user)
             case .restoring: break
+            }
+        }
+    }
+
+    /// Goes where the link says once signed in with the app's models ready; Today also shows today's date.
+    private func applyPendingLink() {
+        guard let link = pendingLink, case .signedIn = session.state, let today else { return }
+        pendingLink = nil
+        if link != .today, shell.hasSheetUp {
+            // A sheet still up (Profile, another action): let it go, then open this one once it's away
+            shell.closeSheets()
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                shell.apply(link)
+            }
+        } else {
+            shell.apply(link)
+        }
+        if link == .today {
+            Task {
+                await today.days.dayMayHaveChanged()
+                await today.days.select(today.days.today)
             }
         }
     }

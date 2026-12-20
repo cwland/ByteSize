@@ -54,6 +54,8 @@ paying and living with that, the goal was to build a replacement, **using AI to 
   logging streak and badges. It's built from widgets you can rearrange (Edit dashboard).
   Seven optional chart widgets (Nutrients this week, Weight trend, Eating vs the scale, Your shot cycle, Month
   calendar, Macro split, Steps & workouts) are added from Edit › Add widget, on the web and the iPhone.
+  The iPhone also has Home Screen and Lock Screen widgets (Calories, Protein, Today, Shot due) and Track Food / Scan
+  Food controls for Control Center and the Action button.
 - **Fast logging:** add food from recents, search, a barcode (scanned on the iPhone, or a photo of one on the web), a
   photo of your plate or a nutrition label, or **Describe it** ("two eggs and toast"), logged as one meal or as
   separate items. Use ¼ ⅓ ½ ¾ portions, and move or copy entries to another day or meal.

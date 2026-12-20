@@ -4,3 +4,4 @@ Local.xcconfig
 build/
 ByteSizeKit/.build/
 ByteSizeKit/.swiftpm/
+ByteSizeWidgets/Info.plist

@@ -8,6 +8,25 @@ public protocol TokenStore: Sendable {
     func write(_ token: String?)
 }
 
+extension TokenStore {
+    /// Moves a login from the old store into this one, safely: the old token is deleted only after this store
+    /// holds it (read back equal). If this store already has a token it wins and the old one is just removed.
+    /// Returns true when this store now holds a token and can be used; false leaves the old token untouched
+    /// (the app keeps using the old store).
+    @discardableResult
+    public func migrate(from old: TokenStore) -> Bool {
+        if read() != nil {
+            old.write(nil)
+            return true
+        }
+        guard let token = old.read() else { return false }
+        write(token)
+        guard read() == token else { return false } // the write didn't stick: keep the old one
+        old.write(nil)
+        return true
+    }
+}
+
 public final class InMemoryTokenStore: TokenStore, @unchecked Sendable {
     private let lock = NSLock()
     private var token: String?
@@ -23,14 +42,19 @@ public final class InMemoryTokenStore: TokenStore, @unchecked Sendable {
 public struct KeychainTokenStore: TokenStore {
     public let service: String
     public let account: String
+    /// The Keychain access group the item lives in (shared with the widget extension); nil = the app's own group.
+    public let accessGroup: String?
 
-    public init(service: String = "com.cwland.bytesize", account: String = "login-token") {
+    public init(service: String = "com.cwland.bytesize", account: String = "login-token", accessGroup: String? = nil) {
         self.service = service
         self.account = account
+        self.accessGroup = accessGroup
     }
 
     private var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+        if let accessGroup { q[kSecAttrAccessGroup as String] = accessGroup }
+        return q
     }
 
     public func read() -> String? {

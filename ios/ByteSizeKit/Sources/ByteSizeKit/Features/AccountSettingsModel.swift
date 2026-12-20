@@ -28,7 +28,10 @@ public final class AccountSettingsModel {
     public func load() async {
         do {
             let loaded = try await api.send(BodyAPI.settings())
+            // Changed on the web since the app last looked (a plan, meal times): the widgets may be out of date
+            let changedElsewhere = settings != nil && settings != loaded
             settings = loaded
+            if changedElsewhere { dayStore.reloadWidgets() }
             apply(loaded)
             message = nil
         } catch {
@@ -82,6 +85,7 @@ public final class AccountSettingsModel {
         do {
             let saved = try await api.send(BodyAPI.saveSettings(.init(new)))
             settings = saved
+            dayStore.reloadWidgets()
             apply(saved)
             message = nil
         } catch {

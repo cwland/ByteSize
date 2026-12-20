@@ -12,6 +12,10 @@ final class StubServer: URLProtocol, @unchecked Sendable {
 
     static var isOn: Bool { CommandLine.arguments.contains(launchArgument) }
 
+    /// With -UITestSignedIn too, launch already signed in as "alex" (a saved login), so tests that open a link or a
+    /// screen directly skip the sign-in form.
+    static var startsSignedIn: Bool { CommandLine.arguments.contains("-UITestSignedIn") }
+
     /// With -UITestStubOldServer too, the stub is a 0.27.0 server: the chart widgets' routes answer 404 and the
     /// after-injection view comes without the side effects and next shot the Shot cycle card needs. (0.27.0's weekly
     /// trends already had status, so Eating vs the scale works there.)
