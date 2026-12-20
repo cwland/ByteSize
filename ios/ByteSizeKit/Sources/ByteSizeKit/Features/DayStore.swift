@@ -61,6 +61,7 @@ public final class DayStore {
     private let api: APIClient
     private let timeZone: TimeZone
     private let now: () -> Date
+    private let widgets: WidgetReloader?
     private var latest = 0 // the newest load; older answers are dropped
     private var lastToday: String
     /// Days already loaded this session: shown at once when chosen again, then refreshed quietly.
@@ -68,7 +69,8 @@ public final class DayStore {
     /// Windows of /api/days/logged already fetched (the server answers at most 62 days at a time).
     private var loggedWindows: [ClosedRange<String>] = []
 
-    public init(api: APIClient, timeZone: TimeZone, weekStart: Int = 0, now: @escaping () -> Date = Date.init) {
+    public init(api: APIClient, timeZone: TimeZone, weekStart: Int = 0, now: @escaping () -> Date = Date.init, widgets: WidgetReloader? = nil) {
+        self.widgets = widgets
         self.api = api
         self.timeZone = timeZone
         self.weekStart = weekStart
@@ -145,7 +147,10 @@ public final class DayStore {
     /// new today. A day the person chose stays put.
     public func dayMayHaveChanged() async {
         let now = DayMath.string(self.now(), in: timeZone)
-        if today != now { today = now }
+        if today != now {
+            today = now
+            widgets?.reloadTimelines() // a new day in the account's zone: the widgets start it at zero
+        }
         if selected == lastToday, now != lastToday {
             await select(now)
         }
@@ -158,8 +163,14 @@ public final class DayStore {
     /// The refresh after an add (2026-12-09), running on its own so the add's ✓ doesn't wait for it.
     @ObservationIgnored public private(set) var refreshing: Task<Void, Never>?
 
-    /// After an add: the day (and anything in `then`, e.g. a screen's lists) reloads without holding up the caller.
+    /// A log write worked (an add, an edit, a delete, a move or copy): the widgets reload, once. The day's own reload
+    /// afterwards (also what a pull to refresh does) isn't a write, so it doesn't call this.
+    public func logWritten() { widgets?.reloadTimelines() }
+
+    /// After a successful add: the widgets reload, and the day (and anything in `then`, e.g. a screen's lists) reloads
+    /// without holding up the caller.
     public func reloadSoon(then: (@MainActor @Sendable () async -> Void)? = nil) {
+        logWritten() // only called after the write went through
         refreshing = Task {
             await reload()
             await then?()

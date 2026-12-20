@@ -22,6 +22,7 @@ public final class HealthSync {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let account: String
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let widgets: WidgetReloader?
 
     /// A type's first sync reads this many days (today included); later ones start 2 days before the last sync.
     static let firstDays = 30
@@ -29,7 +30,8 @@ public final class HealthSync {
     static let stepDays = 7
 
     /// `account`: who these switches belong to (server and user), so another sign-in starts with them off.
-    public init(api: APIClient, dayStore: DayStore, store: HealthStore, defaults: UserDefaults = .standard, account: String, now: @escaping () -> Date = Date.init) {
+    public init(api: APIClient, dayStore: DayStore, store: HealthStore, defaults: UserDefaults = .standard, account: String, now: @escaping () -> Date = Date.init, widgets: WidgetReloader? = nil) {
+        self.widgets = widgets
         self.api = api
         self.dayStore = dayStore
         self.store = store
@@ -111,6 +113,8 @@ public final class HealthSync {
         if stepDays > 0 { parts.append(stepDays == 1 ? "steps for 1 day" : "steps for \(stepDays) days") }
         if workouts > 0 { parts.append(workouts == 1 ? "1 workout" : "\(workouts) workouts") }
         result = parts.isEmpty ? "Up to date" : parts.joined(separator: ", ")
+        // Steps and workouts move the calories left; a sync that found nothing new (every foreground) changes nothing
+        if !parts.isEmpty { widgets?.reloadTimelines() }
         message = problems.isEmpty ? nil : problems.joined(separator: "\n")
     }
 

@@ -16,14 +16,20 @@ struct ByteSizeApp: App {
             // @AppStorage keeps to the standard defaults: start each test without the last one's (an expanded Overview,
             // the Nutrients chip) so no test depends on the order they run in
             for key in ["overviewExpanded", "nutrientWeekChip"] { UserDefaults.standard.removeObject(forKey: key) }
-            session = SessionStore(tokens: InMemoryTokenStore(), defaults: defaults, session: StubServer.session)
+            // -UITestSignedIn: a saved login the stub accepts (restored at launch), for tests that start inside the app
+            let tokens = InMemoryTokenStore()
+            if StubServer.startsSignedIn {
+                tokens.write("stub-token")
+                defaults.set("https://stub.test", forKey: "serverAddress")
+            }
+            session = SessionStore(tokens: tokens, defaults: defaults, session: StubServer.session)
             _session = State(initialValue: session)
             _profile = State(initialValue: ProfileModel(session: session, defaults: defaults))
             AddedNotice.shared.holdFor = .seconds(5) // long enough to check after a screen change and the keyboard
             return
         }
         #endif
-        session = SessionStore(tokens: SharedStore.appTokens(), shared: SharedStore.defaults)
+        session = SessionStore(tokens: SharedStore.appTokens(), shared: SharedStore.defaults, widgets: WidgetCenterReloader())
         _session = State(initialValue: session)
         _profile = State(initialValue: ProfileModel(session: session))
     }

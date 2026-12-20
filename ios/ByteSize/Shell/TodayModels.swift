@@ -30,7 +30,7 @@ final class TodayModels {
         self.user = user
         let units = Units(user.units)
         let zone = user.timezone.flatMap(TimeZone.init(identifier:)) ?? .current
-        let days = DayStore(api: api, timeZone: zone)
+        let days = DayStore(api: api, timeZone: zone, widgets: WidgetCenterReloader())
         let dashboard = DashboardModel(api: api, dayStore: days, units: units)
         self.units = units
         self.days = days
@@ -39,7 +39,7 @@ final class TodayModels {
         // A weigh-in logged or deleted on the Goals tab also updates the Dashboard's weight card
         goals = GoalsModel(api: api, dayStore: days, units: units) { await dashboard.reloadWeight() }
         myFoods = MyFoodsModel(api: api, dayStore: days)
-        health = HealthSync(api: api, dayStore: days, store: Self.healthStore, defaults: Self.appDefaults, account: account)
+        health = HealthSync(api: api, dayStore: days, store: Self.healthStore, defaults: Self.appDefaults, account: account, widgets: WidgetCenterReloader())
         sources = SourceFilter(defaults: Self.appDefaults, account: account)
         accountSettings = AccountSettingsModel(api: api, dayStore: days, session: session)
         recentChanges = RecentChangesModel(api: api, appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")

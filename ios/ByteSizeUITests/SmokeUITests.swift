@@ -517,6 +517,36 @@ final class SmokeUITests: XCTestCase {
         app.buttons[title].tap()
     }
 
+    /// Relaunches already signed in (-UITestSignedIn: a saved login the stub server accepts), so a link has somewhere to go.
+    private func relaunchSignedIn() {
+        app.terminate()
+        app.launchArguments = ["-UITestStubServer", "-UITestSignedIn"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Dashboard"].waitForExistence(timeout: 10), "signed in without the sign-in form")
+    }
+
+    /// Widgets and Control Center open bytesize://track in the running app: Track Food's sheet, search ready.
+    func testOpenTrackFoodLink() {
+        relaunchSignedIn()
+        app.open(URL(string: "bytesize://track")!)
+        XCTAssertTrue(app.textFields["trackSearch"].waitForExistence(timeout: 10), "Track Food's search field")
+    }
+
+    /// The same link when the app isn't running yet (cold launch, the Action button): Scan Food opens after sign-in.
+    func testOpenScanFoodLinkAtLaunch() {
+        app.terminate()
+        app.launchArguments = ["-UITestStubServer", "-UITestSignedIn"]
+        app.open(URL(string: "bytesize://scan")!)
+        XCTAssertTrue(app.navigationBars["Scan Food"].waitForExistence(timeout: 15), "Scan Food's sheet")
+    }
+
+    /// Signed out, a link only opens the app to sign-in: no sheet.
+    func testLinkWhileSignedOutOnlyShowsSignIn() {
+        app.open(URL(string: "bytesize://track")!)
+        XCTAssertTrue(app.textFields["serverField"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["trackSearch"].exists)
+    }
+
     func testTrackFoodSearchAndLog() {
         signedIn()
         openAction("Track Food")

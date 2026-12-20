@@ -8,5 +8,9 @@ struct ByteSizeWidgetsBundle: WidgetBundle {
         ProteinWidget()
         TodayWidget()
         ShotLineWidget()
+        if #available(iOS 18, *) {
+            TrackFoodControl()
+            ScanFoodControl()
+        }
     }
 }

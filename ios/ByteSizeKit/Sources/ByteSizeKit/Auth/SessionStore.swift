@@ -26,13 +26,15 @@ public final class SessionStore {
     /// The App Group defaults the widgets read: server, account id, time zone (cleared on sign-out).
     private let shared: UserDefaults?
     private let session: URLSession
+    private let widgets: WidgetReloader?
 
     private enum Key {
         static let server = "serverAddress"
         static let lastUser = "lastUser"
     }
 
-    public init(tokens: TokenStore, defaults: UserDefaults = .standard, shared: UserDefaults? = nil, session: URLSession = .shared) {
+    public init(tokens: TokenStore, defaults: UserDefaults = .standard, shared: UserDefaults? = nil, session: URLSession = .shared, widgets: WidgetReloader? = nil) {
+        self.widgets = widgets
         self.tokens = tokens
         self.defaults = defaults
         self.shared = shared
@@ -121,6 +123,7 @@ public final class SessionStore {
         defaults.set(server.url.absoluteString, forKey: Key.server)
         self.server = server
         signedIn(login.user, api: api)
+        widgets?.reloadTimelines() // the widgets can show this account now
     }
 
     private func signedIn(_ user: User, api: APIClient) {
@@ -149,5 +152,6 @@ public final class SessionStore {
         if let shared { SharedStore.clear(in: shared) }
         api = nil
         state = .signedOut(notice: notice)
+        widgets?.reloadTimelines() // signed out or revoked: the widgets must stop showing this account's numbers
     }
 }

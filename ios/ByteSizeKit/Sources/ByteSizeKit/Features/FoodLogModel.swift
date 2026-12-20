@@ -122,6 +122,7 @@ public final class FoodLogModel {
             message = (error as? APIError)?.message ?? error.localizedDescription
             worked = false
         }
+        if worked { dayStore.logWritten() }
         await dayStore.reload()
         return worked
     }
