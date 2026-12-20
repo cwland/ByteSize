@@ -193,6 +193,16 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertNotNil(SharedStore.snapshot(in: shared))
     }
 
+    func testSameAccountIdOnAnotherServerDropsTheSnapshot() async throws {
+        _ = try await signedInStore()
+        SharedStore.saveSnapshot(try JSONDecoder().decode(TodayStats.self, from: Data(SessionStoreTests.statsJSON.utf8)), at: Date(), in: shared)
+        XCTAssertNotNil(SharedStore.snapshot(in: shared))
+        let other = ServerAddress("https://other.test")!
+        HTTPStub.routes(["/api/auth/login": .json(200, #"{"token":"def","user":\#(userJSON)}"#)])
+        try await store().signIn(server: other, username: "alex", password: "pw") // same user id 1, different server
+        XCTAssertNil(SharedStore.snapshot(in: shared))
+    }
+
     func testAUnauthorizedSignOutClearsTheGroupDefaultsToo() async throws {
         let s = try await signedInStore()
         s.handleUnauthorized(from: 0)

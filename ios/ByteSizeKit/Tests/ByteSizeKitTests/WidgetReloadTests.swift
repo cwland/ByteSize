@@ -174,6 +174,25 @@ final class WidgetReloadTests: XCTestCase {
         XCTAssertEqual(fake.count, 0, "every launch isn't a change")
     }
 
+    private func restoringStore(_ defaults: UserDefaults, shared: UserDefaults, userJSON: String = AuthServiceTests.userJSON) -> SessionStore {
+        HTTPStub.routes(["/api/auth/me": .json(200, #"{"user":\#(userJSON)}"#)])
+        return SessionStore(tokens: { let t = InMemoryTokenStore(); t.write("abc"); return t }(), defaults: defaults, shared: shared, session: HTTPStub.session, widgets: fake)
+    }
+
+    func testFirstRestoreAfterAnUpdateReloadsOnceThenQuietUntilSomethingChanges() async {
+        let defaults = UserDefaults(suiteName: "WidgetReload-\(UUID().uuidString)")!
+        defaults.set("https://h.test", forKey: "serverAddress")
+        let shared = UserDefaults(suiteName: "WidgetReload-shared-\(UUID().uuidString)")!
+        await restoringStore(defaults, shared: shared).restore() // 0.28.0 -> 1.0.0: the group is empty
+        XCTAssertEqual(fake.count, 1, "a widget added before the first launch can sign in now")
+        await restoringStore(defaults, shared: shared).restore()
+        XCTAssertEqual(fake.count, 1, "an unchanged launch isn't a change")
+        let newYork = AuthServiceTests.userJSON.replacingOccurrences(of: "America/Denver", with: "America/New_York")
+        await restoringStore(defaults, shared: shared, userJSON: newYork).restore() // changed on the web
+        XCTAssertEqual(fake.count, 2)
+        XCTAssertEqual(shared.string(forKey: "timeZone"), "America/New_York")
+    }
+
     // MARK: Health
 
     func testAHealthSyncThatBroughtSomethingInReloads() async {

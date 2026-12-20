@@ -62,12 +62,13 @@ public final class SessionStore {
         let api = client(for: server)
         do {
             let me = try await api.send(Auth.me())
-            signedIn(me.user, api: api)
+            // After an update the group is empty until now: a widget added before this launch must reload to sign in
+            if signedIn(me.user, api: api) { widgets?.reloadTimelines() }
         } catch APIError.unauthorized {
             // handleUnauthorized has already signed out
         } catch let error as APIError {
             if let user = lastUser {
-                signedIn(user, api: api)
+                if signedIn(user, api: api) { widgets?.reloadTimelines() }
             } else {
                 state = .signedOut(notice: error.message)
             }
@@ -127,23 +128,32 @@ public final class SessionStore {
         widgets?.reloadTimelines() // the widgets can show this account now
     }
 
-    private func signedIn(_ user: User, api: APIClient) {
+    /// True when what the widgets read from the group changed.
+    @discardableResult
+    private func signedIn(_ user: User, api: APIClient) -> Bool {
         defaults.set(try? JSONEncoder().encode(user), forKey: Key.lastUser)
-        mirror(user)
+        let changed = mirror(user)
         self.api = api
         state = .signedIn(user)
+        return changed
     }
 
-    /// Copies what the widgets need to the App Group; a different account than before drops its snapshot.
-    private func mirror(_ user: User) {
-        guard let shared else { return }
+    /// Copies what the widgets need to the App Group; a different account (id or server) than before drops its
+    /// snapshot. Returns whether the server, account or time zone actually changed.
+    @discardableResult
+    private func mirror(_ user: User) -> Bool {
+        guard let shared else { return false }
         let id = String(user.id)
-        if let previous = shared.string(forKey: SharedStore.Key.accountId), previous != id {
+        let url = server?.url.absoluteString ?? shared.string(forKey: SharedStore.Key.serverURL)
+        let before = (shared.string(forKey: SharedStore.Key.serverURL), shared.string(forKey: SharedStore.Key.accountId), shared.string(forKey: SharedStore.Key.timeZone))
+        if let previous = SharedStore.account(in: shared), previous != SharedStore.identity(server: url, id: id) {
             SharedStore.clearSnapshot(in: shared)
         }
-        if let server { shared.set(server.url.absoluteString, forKey: SharedStore.Key.serverURL) }
+        if let url { shared.set(url, forKey: SharedStore.Key.serverURL) }
         shared.set(id, forKey: SharedStore.Key.accountId)
         if let zone = user.timezone { shared.set(zone, forKey: SharedStore.Key.timeZone) } else { shared.removeObject(forKey: SharedStore.Key.timeZone) }
+        let after = (shared.string(forKey: SharedStore.Key.serverURL), shared.string(forKey: SharedStore.Key.accountId), shared.string(forKey: SharedStore.Key.timeZone))
+        return before != after
     }
 
     private func clear(notice: String?) {

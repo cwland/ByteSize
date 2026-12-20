@@ -8,7 +8,7 @@ struct ShotLineWidget: Widget {
         StaticConfiguration(kind: "ShotLineWidget", provider: TodayProvider()) { entry in
             ShotLineEntryView(entry: entry)
         }
-        .configurationDisplayName("Shot line")
+        .configurationDisplayName("Shot due")
         .description("When your next shot is due, or calories to go.")
         .supportedFamilies([.accessoryInline])
     }

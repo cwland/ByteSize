@@ -1,6 +1,6 @@
 import Foundation
 
-// The Home Screen / Lock Screen widgets' data (0.29.0): what the timeline provider shows and the words it uses.
+// The Home Screen / Lock Screen widgets' data (1.0.0): what the timeline provider shows and the words it uses.
 
 public enum TodayWidgetState: Equatable, Sendable {
     case fresh(TodayStats)
@@ -16,16 +16,18 @@ public func loadTodayWidget(api: APIClient?, now: Date, defaults: UserDefaults =
     func saved() -> TodayWidgetState { savedTodayWidget(defaults: defaults) }
     guard let api else { return saved() }
     // Whose numbers these will be: the account in the group when the fetch starts
-    guard let account = defaults.string(forKey: SharedStore.Key.accountId) else { return .signedOut }
+    guard let account = SharedStore.account(in: defaults) else { return .signedOut }
     do {
         let stats = try await api.send(StatsAPI.today())
         // The app signed out or switched account while the request was out: these aren't that person's numbers.
-        guard defaults.string(forKey: SharedStore.Key.accountId) == account else { return .signedOut }
+        guard SharedStore.account(in: defaults) == account else { return .signedOut }
         SharedStore.saveSnapshot(stats, at: now, account: account, in: defaults)
         return .fresh(stats)
     } catch APIError.unauthorized {
-        // The login is gone (revoked, expired). The app owns sign-out and clears the group; the widget just stops
-        // showing old numbers.
+        // The login is gone (revoked, expired). The app owns sign-out and the rest of the group; the widget drops this
+        // account's snapshot so a later network failure can't show the revoked login's numbers (but never a newer
+        // account's, if the app switched while the request was out).
+        if SharedStore.account(in: defaults) == account { SharedStore.clearSnapshot(in: defaults) }
         return .signedOut
     } catch {
         return saved()
@@ -35,7 +37,7 @@ public func loadTodayWidget(api: APIClient?, now: Date, defaults: UserDefaults =
 /// The saved snapshot as stale numbers, but only if it belongs to the account the group holds now; otherwise signed out
 /// (never another person's numbers). No network: the widget gallery's quick snapshot uses it.
 public func savedTodayWidget(defaults: UserDefaults = SharedStore.defaults) -> TodayWidgetState {
-    guard let account = defaults.string(forKey: SharedStore.Key.accountId),
+    guard let account = SharedStore.account(in: defaults),
           SharedStore.snapshotAccount(in: defaults) == account,
           let (stats, at) = SharedStore.snapshot(in: defaults) else { return .signedOut }
     return .stale(stats, asOf: at)

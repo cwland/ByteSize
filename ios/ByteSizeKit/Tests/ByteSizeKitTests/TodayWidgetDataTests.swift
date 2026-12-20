@@ -37,7 +37,7 @@ final class TodayWidgetDataTests: XCTestCase {
         let saved = try XCTUnwrap(SharedStore.snapshot(in: defaults))
         XCTAssertEqual(saved.0, try stats())
         XCTAssertEqual(saved.1, now)
-        XCTAssertEqual(SharedStore.snapshotAccount(in: defaults), "7")
+        XCTAssertEqual(SharedStore.snapshotAccount(in: defaults), "https://h.test|7")
     }
 
     func testServerErrorFallsBackToTheSnapshotWithItsTime() async throws {
@@ -108,8 +108,29 @@ final class TodayWidgetDataTests: XCTestCase {
         HTTPStub.routes(["/api/stats/today": .json(401, #"{"error":"Not signed in"}"#)])
         let state = await loadTodayWidget(api: api, now: Date(), defaults: defaults)
         XCTAssertEqual(state, .signedOut)
-        XCTAssertEqual(defaults.string(forKey: "accountId"), "7", "the app owns sign-out; the widget clears nothing")
+        XCTAssertEqual(defaults.string(forKey: "accountId"), "7", "the app owns sign-out; the widget leaves the rest of the group alone")
+        XCTAssertEqual(defaults.string(forKey: "serverURL"), "https://h.test")
+        XCTAssertNil(SharedStore.snapshot(in: defaults), "a later network failure must not show the revoked login's numbers")
+    }
+
+    func testUnauthorizedAfterAnAccountSwitchKeepsTheNewAccountsSnapshot() async throws {
+        nonisolated(unsafe) let d: UserDefaults = defaults
+        SharedStore.saveSnapshot(try stats(), at: Date(), account: "https://h.test|8", in: defaults)
+        HTTPStub.routes([:])
+        HTTPStub.handler = { _ in
+            d.set("8", forKey: "accountId") // the app signs in as account 8 while the request for 7 is out
+            return .json(401, #"{"error":"Not signed in"}"#)
+        }
+        let state = await loadTodayWidget(api: api, now: Date(), defaults: defaults)
+        XCTAssertEqual(state, .signedOut)
         XCTAssertNotNil(SharedStore.snapshot(in: defaults))
+    }
+
+    func testSameAccountIdOnAnotherServerIsAnotherAccount() throws {
+        SharedStore.saveSnapshot(try stats(), at: Date(), in: defaults) // account 7 on h.test
+        if case .stale = savedTodayWidget(defaults: defaults) {} else { XCTFail("should show") }
+        defaults.set("https://other.test", forKey: "serverURL") // ids repeat across servers
+        XCTAssertEqual(savedTodayWidget(defaults: defaults), .signedOut)
     }
 
     func testAccountSwitchedDuringTheFetchIsNotSavedAsTheNewAccounts() async throws {
@@ -128,9 +149,14 @@ final class TodayWidgetDataTests: XCTestCase {
     func testSnapshotIsTaggedWithTheAccountThatStartedTheFetch() async throws {
         HTTPStub.routes(["/api/stats/today": .json(200, json())])
         _ = await loadTodayWidget(api: api, now: Date(), defaults: defaults)
-        XCTAssertEqual(SharedStore.snapshotAccount(in: defaults), "7")
-        SharedStore.saveSnapshot(try stats(), at: Date(), account: "3", in: defaults)
-        XCTAssertEqual(SharedStore.snapshotAccount(in: defaults), "3")
+        XCTAssertEqual(SharedStore.snapshotAccount(in: defaults), "https://h.test|7")
+        SharedStore.saveSnapshot(try stats(), at: Date(), account: "https://h.test|3", in: defaults)
+        XCTAssertEqual(SharedStore.snapshotAccount(in: defaults), "https://h.test|3")
+    }
+
+    func testSnapshotTaggedWithTheBareIdIsNeverShown() throws {
+        SharedStore.saveSnapshot(try stats(), at: Date(), account: "7", in: defaults) // the id alone: not this server's account
+        XCTAssertEqual(savedTodayWidget(defaults: defaults), .signedOut)
     }
 
     func testUntaggedSnapshotIsNeverShown() async throws {
@@ -246,7 +272,7 @@ final class TodayWidgetDataTests: XCTestCase {
     func testSavedStateIsThisAccountsSnapshotElseSignedOut() throws {
         XCTAssertEqual(savedTodayWidget(defaults: defaults), .signedOut)
         let at = denverDate(2026, 12, 19, 8, 50)
-        SharedStore.saveSnapshot(try stats(), at: at, account: "7", in: defaults)
+        SharedStore.saveSnapshot(try stats(), at: at, account: "https://h.test|7", in: defaults)
         XCTAssertEqual(savedTodayWidget(defaults: defaults), .stale(try stats(), asOf: at))
         defaults.set("8", forKey: "accountId")
         XCTAssertEqual(savedTodayWidget(defaults: defaults), .signedOut)

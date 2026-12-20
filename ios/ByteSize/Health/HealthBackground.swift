@@ -40,7 +40,7 @@ final class HealthBackground {
         guard case .signedIn(let user) = session.state, let api = session.api else { return }
         let zone = user.timezone.flatMap(TimeZone.init(identifier:)) ?? .current
         let days = DayStore(api: api, timeZone: zone)
-        let sync = HealthSync(api: api, dayStore: days, store: HealthKitStore.shared, account: "\(session.server?.host ?? "")|\(user.id)")
+        let sync = HealthSync(api: api, dayStore: days, store: HealthKitStore.shared, account: "\(session.server?.host ?? "")|\(user.id)", widgets: WidgetCenterReloader())
         await sync.syncNow()
     }
 }
