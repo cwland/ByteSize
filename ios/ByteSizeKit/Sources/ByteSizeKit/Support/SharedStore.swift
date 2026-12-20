@@ -14,6 +14,7 @@ public enum SharedStore {
         static let timeZone = "timeZone"
         static let snapshot = "snapshot"
         static let snapshotAt = "snapshotAt"
+        static let snapshotAccount = "snapshotAccount"
         static let tokenMigrated = "tokenMigrated"
     }
 
@@ -65,6 +66,23 @@ public enum SharedStore {
         guard let data = try? JSONEncoder().encode(s) else { return }
         defaults.set(data, forKey: Key.snapshot)
         defaults.set(date.timeIntervalSince1970, forKey: Key.snapshotAt)
+        // Whose numbers these are: the account in the group right now (none when signed out)
+        if let id = defaults.string(forKey: Key.accountId) { defaults.set(id, forKey: Key.snapshotAccount) } else { defaults.removeObject(forKey: Key.snapshotAccount) }
+    }
+
+    /// The account the saved snapshot belongs to; nil if none was recorded.
+    public static func snapshotAccount(in defaults: UserDefaults = SharedStore.defaults) -> String? {
+        defaults.string(forKey: Key.snapshotAccount)
+    }
+
+    /// The widget's API client from what the group holds (server, account) and the shared token; nil when any is
+    /// missing or the Keychain can't be read yet (before first unlock).
+    public static func widgetAPI(defaults: UserDefaults = SharedStore.defaults, tokens: TokenStore? = nil, session: URLSession = .shared) -> APIClient? {
+        guard defaults.string(forKey: Key.accountId) != nil,
+              let typed = defaults.string(forKey: Key.serverURL), let base = ServerAddress(typed) else { return nil }
+        guard let store = tokens ?? keychainGroup.map({ KeychainTokenStore(service: tokenService, accessGroup: $0) as TokenStore }),
+              let token = store.read() else { return nil }
+        return APIClient(base: base, token: { token }, session: session)
     }
 
     /// The last good numbers and when they were fetched; nil if none or unreadable.
@@ -78,6 +96,7 @@ public enum SharedStore {
     public static func clearSnapshot(in defaults: UserDefaults = SharedStore.defaults) {
         defaults.removeObject(forKey: Key.snapshot)
         defaults.removeObject(forKey: Key.snapshotAt)
+        defaults.removeObject(forKey: Key.snapshotAccount)
     }
 
     /// Sign-out: forget the server, account, time zone and the snapshot.
