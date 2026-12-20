@@ -133,4 +133,12 @@ final class SharedStoreTests: XCTestCase {
         XCTAssertNil(SharedStore.snapshot(in: defaults))
         for key in ["serverURL", "accountId", "timeZone"] { XCTAssertNil(defaults.object(forKey: key)) }
     }
+
+    func testAccountTimeZoneIsTheSavedOneElseThePhones() {
+        XCTAssertEqual(SharedStore.accountTimeZone(in: defaults), .current)
+        defaults.set("America/Boise", forKey: "timeZone")
+        XCTAssertEqual(SharedStore.accountTimeZone(in: defaults).identifier, "America/Boise")
+        defaults.set("Not/AZone", forKey: "timeZone")
+        XCTAssertEqual(SharedStore.accountTimeZone(in: defaults), .current)
+    }
 }

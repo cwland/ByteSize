@@ -86,6 +86,11 @@ public enum SharedStore {
         return APIClient(base: base, token: { token }, session: session)
     }
 
+    /// The account's time zone (the widgets' "today", midnight and "as of" times); the phone's when none is saved.
+    public static func accountTimeZone(in defaults: UserDefaults = SharedStore.defaults) -> TimeZone {
+        defaults.string(forKey: Key.timeZone).flatMap(TimeZone.init(identifier:)) ?? .current
+    }
+
     /// The last good numbers and when they were fetched; nil if none or unreadable.
     public static func snapshot(in defaults: UserDefaults = SharedStore.defaults) -> (TodayStats, Date)? {
         guard let data = defaults.data(forKey: Key.snapshot),
