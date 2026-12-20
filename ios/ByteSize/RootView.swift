@@ -68,7 +68,16 @@ struct RootView: View {
     private func applyPendingLink() {
         guard let link = pendingLink, case .signedIn = session.state, let today else { return }
         pendingLink = nil
-        shell.apply(link)
+        if link != .today, shell.hasSheetUp {
+            // A sheet still up (Profile, another action): let it go, then open this one once it's away
+            shell.closeSheets()
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                shell.apply(link)
+            }
+        } else {
+            shell.apply(link)
+        }
         if link == .today {
             Task {
                 await today.days.dayMayHaveChanged()

@@ -24,13 +24,24 @@ extension ShellModel {
     func apply(_ link: DeepLink) {
         switch link {
         case .today:
-            activeAction = nil
-            profileOpen = false
+            closeSheets()
             select(.dashboard)
-        case .track: open(.track)
-        case .scan: open(.scan)
+        case .track:
+            profileOpen = false // Profile would sit in the way
+            open(.track)
+        case .scan:
+            profileOpen = false
+            open(.scan)
         }
     }
+
+    /// Profile and the (+) action sheets, whichever is up.
+    func closeSheets() {
+        activeAction = nil
+        profileOpen = false
+    }
+
+    var hasSheetUp: Bool { profileOpen || activeAction != nil }
 }
 
 /// Reloads the widgets' timelines through WidgetKit.

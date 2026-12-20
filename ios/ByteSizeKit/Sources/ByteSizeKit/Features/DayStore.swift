@@ -165,7 +165,10 @@ public final class DayStore {
 
     /// A log write worked (an add, an edit, a delete, a move or copy): the widgets reload, once. The day's own reload
     /// afterwards (also what a pull to refresh does) isn't a write, so it doesn't call this.
-    public func logWritten() { widgets?.reloadTimelines() }
+    public func logWritten() { reloadWidgets() }
+
+    /// Something the widgets show changed other than by a log write (units, plan, the account's time zone).
+    public func reloadWidgets() { widgets?.reloadTimelines() }
 
     /// After a successful add: the widgets reload, and the day (and anything in `then`, e.g. a screen's lists) reloads
     /// without holding up the caller.

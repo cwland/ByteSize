@@ -3,7 +3,8 @@ import SwiftUI
 import WidgetKit
 
 // Control Center / Lock Screen / Action button controls (iOS 18+): one tap opens ByteSize on Track Food or Scan Food,
-// the same links the Today widget's buttons use (the app routes bytesize://track and bytesize://scan).
+// the same links the Today widget's buttons use (the app routes bytesize://track and bytesize://scan). The intents
+// are in Shared/OpenFoodIntents.swift, built into the app too.
 
 @available(iOS 18.0, *)
 struct TrackFoodControl: ControlWidget {
@@ -11,7 +12,7 @@ struct TrackFoodControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind) {
-            ControlWidgetButton(action: OpenURLIntent(trackURL)) {
+            ControlWidgetButton(action: TrackFoodIntent()) {
                 Label("Track Food", systemImage: "magnifyingglass")
             }
         }
@@ -26,7 +27,7 @@ struct ScanFoodControl: ControlWidget {
 
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: Self.kind) {
-            ControlWidgetButton(action: OpenURLIntent(scanURL)) {
+            ControlWidgetButton(action: ScanFoodIntent()) {
                 Label("Scan Food", systemImage: "barcode.viewfinder")
             }
         }

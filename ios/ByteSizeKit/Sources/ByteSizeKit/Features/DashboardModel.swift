@@ -110,6 +110,7 @@ public final class DashboardModel {
         do {
             _ = try await api.send(LogAPI.water(ml: ml, day: dayStore.selected))
             message = nil
+            dayStore.logWritten() // the Today widget's water ring
         } catch {
             message = (error as? APIError)?.message ?? error.localizedDescription
         }
@@ -130,6 +131,7 @@ public final class DashboardModel {
     public func logShot(_ form: ShotForm) async throws {
         let dose = form.sentDose
         _ = try await api.send(BodyAPI.logShot(day: form.day, site: form.site, doseMg: dose?.mg, doseUnit: dose?.unit, note: form.note))
+        dayStore.reloadWidgets() // the Shot line widget
         await loadGlp1()
     }
 

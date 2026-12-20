@@ -149,12 +149,20 @@ public final class HealthSync {
     private func syncSteps() async throws -> Int {
         let today = dayStore.today
         let days = try await store.dailySteps(from: windowStart(.steps), to: now(), zone: dayStore.zone)
-        var sent = 0
+        // Every foreground sends the same days again; only a day whose total moved since the last send counts as new
+        var lastSent = defaults.dictionary(forKey: key("sentSteps", .steps)) as? [String: Int] ?? [:]
+        var changed = 0
         for (day, steps) in days.sorted(by: { $0.key < $1.key }) where steps > 0 && day <= today {
             guard stillOn(.steps) else { break }
-            if try await sendOne(ActivityAPI.healthSteps(day: day, steps: steps)) != nil { sent += 1 }
+            if try await sendOne(ActivityAPI.healthSteps(day: day, steps: steps)) != nil, lastSent[day] != steps {
+                lastSent[day] = steps
+                changed += 1
+            }
         }
-        return sent
+        // Keep only the days still in the window
+        let cutoff = DayMath.add(-Self.stepDays - 7, to: today)
+        defaults.set(lastSent.filter { $0.key >= cutoff }, forKey: key("sentSteps", .steps))
+        return changed
     }
 
     private func syncWorkouts() async throws -> Int {

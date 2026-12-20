@@ -21,7 +21,7 @@ targets:
   ByteSize:
     type: application
     platform: iOS
-    sources: [ByteSize]
+    sources: [ByteSize, Shared]
     dependencies:
       - package: ByteSizeKit
       - target: ByteSizeWidgets
@@ -52,7 +52,7 @@ targets:
   ByteSizeWidgets:
     type: app-extension
     platform: iOS
-    sources: [ByteSizeWidgets]
+    sources: [ByteSizeWidgets, Shared]
     dependencies:
       - package: ByteSizeKit
     settings:

@@ -104,6 +104,7 @@ public final class SessionStore {
         defaults.set(try? JSONEncoder().encode(user), forKey: Key.lastUser)
         mirror(user)
         state = .signedIn(user)
+        widgets?.reloadTimelines() // units or time zone changed: the widgets show water and the day's end by them
     }
 
     func handleUnauthorized(from made: Int) {

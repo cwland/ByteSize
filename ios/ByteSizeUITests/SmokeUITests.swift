@@ -532,6 +532,16 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.textFields["trackSearch"].waitForExistence(timeout: 10), "Track Food's search field")
     }
 
+    /// A link while Profile is open closes it and opens Track Food (Profile would otherwise block the sheet).
+    func testLinkWhileProfileIsOpenOpensTrackFood() {
+        relaunchSignedIn()
+        app.buttons["Profile"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["settingsUnits"].waitForExistence(timeout: 5))
+        app.open(URL(string: "bytesize://track")!)
+        XCTAssertTrue(app.textFields["trackSearch"].waitForExistence(timeout: 10), "Track Food over Profile")
+        XCTAssertFalse(app.buttons["settingsUnits"].exists)
+    }
+
     /// The same link when the app isn't running yet (cold launch, the Action button): Scan Food opens after sign-in.
     func testOpenScanFoodLinkAtLaunch() {
         app.terminate()
@@ -544,7 +554,9 @@ final class SmokeUITests: XCTestCase {
     func testLinkWhileSignedOutOnlyShowsSignIn() {
         app.open(URL(string: "bytesize://track")!)
         XCTAssertTrue(app.textFields["serverField"].waitForExistence(timeout: 5))
+        sleep(2) // a sheet that was going to open would have by now
         XCTAssertFalse(app.textFields["trackSearch"].exists)
+        XCTAssertTrue(app.textFields["serverField"].exists, "still on sign-in")
     }
 
     func testTrackFoodSearchAndLog() {

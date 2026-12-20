@@ -45,6 +45,29 @@ final class DeepLinkTests: XCTestCase {
         XCTAssertFalse(shell.profileOpen)
     }
 
+    func testTrackAndScanCloseProfileFirst() {
+        let shell = ShellModel()
+        shell.profileOpen = true
+        shell.apply(.track)
+        XCTAssertFalse(shell.profileOpen)
+        XCTAssertEqual(shell.activeAction, .track)
+        shell.profileOpen = true
+        shell.apply(.scan)
+        XCTAssertFalse(shell.profileOpen)
+        XCTAssertEqual(shell.activeAction, .scan)
+    }
+
+    func testCloseSheetsClosesWhateverIsUp() {
+        let shell = ShellModel()
+        XCTAssertFalse(shell.hasSheetUp)
+        shell.open(.photo)
+        XCTAssertTrue(shell.hasSheetUp)
+        shell.closeSheets()
+        XCTAssertFalse(shell.hasSheetUp)
+        shell.profileOpen = true
+        XCTAssertTrue(shell.hasSheetUp)
+    }
+
     func testTrackFromAnotherTabLeavesTheTabAlone() {
         let shell = ShellModel()
         shell.select(.goals)

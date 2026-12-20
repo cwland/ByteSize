@@ -5,6 +5,7 @@ import XCTest
 final class FakeWidgetReloader: WidgetReloader, @unchecked Sendable {
     private(set) var count = 0
     func reloadTimelines() { count += 1 }
+    func reset() { count = 0 }
 }
 
 /// Task 5: the widgets reload once per successful log write, after a Health sync that brought something in, on
@@ -23,6 +24,8 @@ final class WidgetReloadTests: XCTestCase {
         try await super.tearDown()
     }
 
+    nonisolated private static let settingsJSON = #"{"mealWindows":{"breakfast":"10:30","lunch":"14:30","snacks":"17:00","dinner":"21:00"},"waterButtonsMl":[237,473],"weekStart":0,"dateFormat":"weekday-long-month-short","glp1On":true}"#
+
     private func iso(_ s: String) -> Date { ISO8601DateFormatter().date(from: s)! }
 
     private func serveEverything() {
@@ -38,6 +41,18 @@ final class WidgetReloadTests: XCTestCase {
             case ("GET", "/api/weight"):
                 return .json(200, #"{"weighIns":[],"start":null,"latest":null,"goalKg":null,"trendKg":null,"lostKg":null}"#)
             case ("POST", "/api/weigh-ins/health-match"): return .json(200, #"{"matched":0}"#)
+            case ("POST", "/api/log"): return .json(200, #"{"entry":{"id":99,"day":"2026-11-19","meal":"supplements","name":"Water","brand":null,"icon":"💧","servingIndex":0,"unit":"ml","quantity":237,"fraction":1,"servings":[],"nutrients":{"water_ml":237},"aiEstimated":false,"source":"water"}}"#)
+            case ("GET", "/api/glp1"): return .json(200, #"{"settings":null,"lastShot":{"day":"2026-11-13","medication":"Zepbound","doseMg":5,"site":"abdomen_left"},"nextDue":"2026-11-20","status":"upcoming","overdueDays":0,"suggestedSite":"abdomen_right"}"#)
+            case ("PUT", _) where path.hasPrefix("/api/glp1/shots/"): return .json(200, #"{"ok":true}"#)
+            case ("PUT", _) where path.hasPrefix("/api/steps/"): return .json(200, #"{"day":"x","steps":1,"stepsSource":"health"}"#)
+            case ("GET", "/api/settings/me"): return .json(200, WidgetReloadTests.settingsJSON)
+            case ("PUT", "/api/settings/me"):
+                let body = HTTPStub.requests.last?.body ?? Data()
+                var json = (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
+                json["glp1On"] = false
+                return .json(200, String(decoding: (try? JSONSerialization.data(withJSONObject: json)) ?? Data(), as: UTF8.self))
+            case ("PATCH", "/api/profile"):
+                return .json(200, #"{"user":\#(AuthServiceTests.userJSON.replacingOccurrences(of: #""units":"imperial""#, with: #""units":"metric""#))}"#)
             default: return .json(404, #"{"error":"Not found"}"#)
             }
         }
@@ -173,5 +188,138 @@ final class WidgetReloadTests: XCTestCase {
         store.weightList = []
         await sync.syncNow()
         XCTAssertEqual(fake.count, 1, "an up-to-date sync (every foreground) changes nothing")
+    }
+
+    func testSameStepsAgainDoNotReloadButChangedStepsDo() async {
+        serveEverything()
+        let store = FakeHealthStore()
+        store.steps = ["2026-11-18": 8123, "2026-11-19": 2400]
+        let defaults = UserDefaults(suiteName: "WidgetReload-steps-\(UUID().uuidString)")!
+        let now = iso("2026-11-19T19:00:00Z")
+        let sync = HealthSync(api: api, dayStore: days { now }, store: store, defaults: defaults, account: "h|1", now: { now }, widgets: fake)
+        await sync.setOn(.steps, true)
+        XCTAssertEqual(fake.count, 1)
+        await sync.syncNow() // every foreground resends the same totals
+        await sync.syncNow()
+        XCTAssertEqual(fake.count, 1, "the same steps again changed nothing")
+        store.steps["2026-11-19"] = 3100
+        await sync.syncNow()
+        XCTAssertEqual(fake.count, 2, "today's steps moved")
+        await sync.syncNow()
+        XCTAssertEqual(fake.count, 2)
+    }
+
+    func testStepsAlreadySentBeforeALaunchAreRemembered() async {
+        serveEverything()
+        let store = FakeHealthStore()
+        store.steps = ["2026-11-19": 2400]
+        let defaults = UserDefaults(suiteName: "WidgetReload-steps2-\(UUID().uuidString)")!
+        let now = iso("2026-11-19T19:00:00Z")
+        let first = HealthSync(api: api, dayStore: days { now }, store: store, defaults: defaults, account: "h|1", now: { now }, widgets: fake)
+        await first.setOn(.steps, true)
+        XCTAssertEqual(fake.count, 1)
+        let relaunched = HealthSync(api: api, dayStore: days { now }, store: store, defaults: defaults, account: "h|1", now: { now }, widgets: fake)
+        await relaunched.syncNow()
+        XCTAssertEqual(fake.count, 1)
+    }
+
+    // MARK: water, shots, settings
+
+    private func dashboard(_ s: DayStore) -> DashboardModel { DashboardModel(api: api, dayStore: s, units: .imperial) }
+
+    func testWaterReloadsOnceWhenItWorks() async {
+        serveEverything()
+        let s = days { self.iso("2026-11-19T19:00:00Z") }
+        await dashboard(s).addWater(ml: 237)
+        await s.refreshing?.value
+        XCTAssertEqual(fake.count, 1)
+    }
+
+    func testAFailedWaterAddDoesNotReload() async {
+        serveEverything()
+        let base = HTTPStub.handler
+        HTTPStub.handler = { req in req.httpMethod == "POST" && req.url?.path() == "/api/log" ? .json(500, #"{"error":"Something went wrong"}"#) : base(req) }
+        let s = days { self.iso("2026-11-19T19:00:00Z") }
+        await dashboard(s).addWater(ml: 237)
+        XCTAssertEqual(fake.count, 0)
+    }
+
+    func testAShotReloadsOnceWhenItWorks() async throws {
+        serveEverything()
+        let s = days { self.iso("2026-11-19T19:00:00Z") }
+        let m = dashboard(s)
+        await m.load()
+        let form = ShotForm(view: try XCTUnwrap(m.glp1), today: s.today)
+        form.site = "abdomen_right"
+        try await m.logShot(form)
+        XCTAssertEqual(fake.count, 1)
+    }
+
+    func testAFailedShotDoesNotReload() async throws {
+        serveEverything()
+        let s = days { self.iso("2026-11-19T19:00:00Z") }
+        let m = dashboard(s)
+        await m.load()
+        let form = ShotForm(view: try XCTUnwrap(m.glp1), today: s.today)
+        let base = HTTPStub.handler
+        HTTPStub.handler = { req in req.httpMethod == "PUT" && (req.url?.path() ?? "").hasPrefix("/api/glp1/shots/") ? .json(500, #"{"error":"Something went wrong"}"#) : base(req) }
+        _ = try? await m.logShot(form)
+        XCTAssertEqual(fake.count, 0)
+    }
+
+    private func settingsModel(_ s: DayStore) async throws -> (AccountSettingsModel, SessionStore) {
+        HTTPStub.routes(["/api/auth/login": .json(200, #"{"token":"abc","user":\#(AuthServiceTests.userJSON)}"#)])
+        let account = session()
+        try await account.signIn(server: server, username: "alex", password: "pw")
+        serveEverything()
+        let m = AccountSettingsModel(api: api, dayStore: s, session: account)
+        await m.load()
+        fake.reset()
+        return (m, account)
+    }
+
+    func testSavingASettingReloadsOnce() async throws {
+        let s = days { self.iso("2026-11-19T19:00:00Z") }
+        let (m, _) = try await settingsModel(s)
+        await m.setWeekStart(1)
+        XCTAssertEqual(fake.count, 1)
+    }
+
+    func testAFailedSettingSaveDoesNotReload() async throws {
+        let s = days { self.iso("2026-11-19T19:00:00Z") }
+        let (m, _) = try await settingsModel(s)
+        let base = HTTPStub.handler
+        HTTPStub.handler = { req in req.httpMethod == "PUT" ? .json(400, #"{"error":"No"}"#) : base(req) }
+        await m.setWeekStart(1)
+        XCTAssertEqual(fake.count, 0)
+    }
+
+    func testSavingUnitsReloadsOnce() async throws {
+        let s = days { self.iso("2026-11-19T19:00:00Z") }
+        let (m, _) = try await settingsModel(s)
+        await m.setUnits(.metric)
+        XCTAssertEqual(fake.count, 1, "the widgets show water and weight in the account's units")
+    }
+
+    func testSettingsChangedOnTheWebReloadWhenTheAppComesBack() async throws {
+        let s = days { self.iso("2026-11-19T19:00:00Z") }
+        let (m, _) = try await settingsModel(s)
+        await m.load()
+        XCTAssertEqual(fake.count, 0, "nothing changed")
+        let base = HTTPStub.handler
+        HTTPStub.handler = { req in req.httpMethod == "GET" && req.url?.path() == "/api/settings/me" ? .json(200, WidgetReloadTests.settingsJSON.replacingOccurrences(of: #""weekStart":0"#, with: #""weekStart":1"#)) : base(req) }
+        await m.load()
+        XCTAssertEqual(fake.count, 1)
+    }
+
+    func testAnAccountChangedOnTheWebReloads() async throws {
+        let s = days { self.iso("2026-11-19T19:00:00Z") }
+        let (m, session) = try await settingsModel(s)
+        let base = HTTPStub.handler
+        let moved = AuthServiceTests.userJSON.replacingOccurrences(of: #""America/Denver""#, with: #""America/New_York""#)
+        HTTPStub.handler = { req in req.url?.path() == "/api/auth/me" ? .json(200, #"{"user":\#(moved)}"#) : base(req) }
+        await m.refresh()
+        XCTAssertEqual(fake.count, 1, "the time zone moves the widgets' day")
+        _ = session
     }
 }
