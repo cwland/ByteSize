@@ -58,14 +58,14 @@ describe("Goals on a wide screen", () => {
   it("weekly trends are a table: a row a week, columns for each average, weight and days logged", async () => {
     show();
     const table = await screen.findByRole("table", { name: "Weekly trends" });
-    expect(within(table).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Week", "Calories / day", "Protein", "Fiber", "Water", "Carbs", "Fat", "Sat. fat", "Added sugar", "Sodium", "Weight", "Logged"]);
+    expect(within(table).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Week", "Calories / day", "Protein", "Fiber", "Water", "Weight", "Logged"]);
     const [, first, second] = within(table).getAllByRole("row");
     expect(within(first).getByRole("rowheader")).toHaveTextContent("Nov 15–21");
     const cells = within(first).getAllByRole("cell");
-    expect(cells.map((c) => c.textContent)).toEqual(["1,850✓", "98 g↓", "31 g✓", "80 fl oz↑", "—", "—", "—", "—", "—", "−1.4 lb", "6 days"]);
+    expect(cells.map((c) => c.textContent)).toEqual(["1,850✓", "98 g↓", "31 g✓", "80 fl oz↑", "−1.4 lb", "6 days"]);
     expect(within(cells[1]).getByRole("img", { name: "below range" })).toBeInTheDocument();
     // An empty week: dashes, not zeros
-    expect(within(second).getAllByRole("cell").map((c) => c.textContent)).toEqual([...Array(10).fill("—"), "Nothing logged"]);
+    expect(within(second).getAllByRole("cell").map((c) => c.textContent)).toEqual(["—", "—", "—", "—", "—", "Nothing logged"]);
     // The phone list is gone
     expect(within(screen.getByRole("region", { name: "Weekly trends" })).queryByRole("listitem")).not.toBeInTheDocument();
   });
