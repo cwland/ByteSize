@@ -47,7 +47,8 @@ paying and living with that, the goal was to build a replacement, **using AI to 
 
 - **Plan picker:** enter your height, weight, goal, age and activity (and whether you're on a GLP-1) and it offers four
   plans, Relaxed to Vigorous, with a safe, GLP-1-aware "Recommended for you". Your plan sets a calorie *range* plus
-  protein, fiber and water targets (editable under Goals). Plans apply from the day you pick until you change them,
+  protein, fiber, water, carb and fat targets, and limits for saturated fat, added sugar and sodium from the USDA
+  2025–2030 guidelines (all editable under Goals). Plans apply from the day you pick until you change them,
   so past reports stay correct.
 - **Dashboard:** the day's food log by meal, a calorie gauge counting down to the top of your range,
   protein/fiber/water rings that fill to their minimums, quick water buttons, steps and workouts, weight trend,

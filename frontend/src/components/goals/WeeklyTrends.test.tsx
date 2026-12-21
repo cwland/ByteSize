@@ -45,6 +45,34 @@ describe("Weekly trends", () => {
     expect(second).not.toHaveTextContent("in range");
   });
 
+  const judged = {
+    ...weeks[0],
+    avg: { ...weeks[0].avg, carbs_g: 190.2, fat_g: 80, saturated_fat_g: 20, added_sugar_g: null, sodium_mg: 2410 },
+    status: { ...weeks[0].status, carbs_g: "in", fat_g: "above", saturated_fat_g: "in", added_sugar_g: null, sodium_mg: "above" },
+    missing: { saturated_fat_g: 0, added_sugar_g: 9, sodium_mg: 1 },
+  };
+  it("shows the nutrient targets with their marks, and how many foods had no data", async () => {
+    fakeServer({ "GET /api/trends/weekly": () => ({ weeks: [judged] }) });
+    renderWithSession(<WeeklyTrends />);
+    const [first] = await rows();
+    expect(cell(first, "Carbs")).toHaveTextContent("190 g✓");
+    expect(cell(first, "Fat")).toHaveTextContent("80 g↑");
+    expect(cell(first, "Sat. fat")).toHaveTextContent("20 g✓");
+    expect(cell(first, "Added sugar")).toHaveTextContent("—");
+    expect(cell(first, "Sodium")).toHaveTextContent("2,410 mg↑");
+    expect(first).toHaveTextContent("9 foods had no added sugar data · 1 food had no sodium data");
+    expect(first).not.toHaveTextContent("no saturated fat data");
+  });
+
+  it("wide: a column for each, and the foods with no data", async () => {
+    wideScreen();
+    fakeServer({ "GET /api/trends/weekly": () => ({ weeks: [judged] }) });
+    renderWithSession(<WeeklyTrends />);
+    const table = await screen.findByRole("table", { name: "Weekly trends" });
+    expect(within(table).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Week", "Calories / day", "Protein", "Fiber", "Water", "Carbs", "Fat", "Sat. fat", "Added sugar", "Sodium", "Weight", "Logged"]);
+    expect(within(table).getByRole("cell", { name: /2,410 mg/ })).toHaveTextContent("1 food had no data");
+  });
+
   it("wide: the Logged column says how many were in range too", async () => {
     wideScreen();
     fakeServer({ "GET /api/trends/weekly": () => ({ weeks: [{ ...weeks[0], caloriesInRange: 4 }] }) });

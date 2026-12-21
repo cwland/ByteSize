@@ -35,7 +35,8 @@ export const INJECTION_WEEKDAY = 5;
 export const MEDICATION = "Zepbound";
 export const START_LB = 245;
 export const GOAL_LB = 185;
-const DEMO_TARGETS = { caloriesMin: 1500, caloriesMax: 2000, proteinMin: 110, proteinMax: 130, fiberMin: 30, fiberMax: 35, waterMin: 1893, waterMax: 3785 };
+const DEMO_TARGETS = { caloriesMin: 1500, caloriesMax: 2000, proteinMin: 110, proteinMax: 130, fiberMin: 30, fiberMax: 35, waterMin: 1893, waterMax: 3785,
+  carbsMin: 70, carbsMax: 296, fatMin: 42, fatMax: 78, saturatedFatMin: 0, saturatedFatMax: 22, addedSugarMin: 0, addedSugarMax: 50, sodiumMin: 0, sodiumMax: 2300 };
 const GLASS_ML = 237;
 
 // ---------- seeded randomness ----------

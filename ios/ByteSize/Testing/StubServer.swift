@@ -215,6 +215,11 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             "calories": (1500, 2000, false, [1680, 1450, 1910, 2120, 1760, 1240]),
             "protein_g": (110, 130, true, [124, 98, 131, 115, 108, 72]),
             "fiber_g": (25, 35, true, [28, 19, 31, 24, 37, 14]),
+            "carbs_g": (127, 226, false, [150, 180, 120, 210, 240, 90]),
+            "fat_g": (54, 79, false, [60, 70, 50, 85, 66, 40]),
+            "saturated_fat_g": (0, 23, false, [18, 20, 25, 22, 19, 9]),
+            "added_sugar_g": (0, 51, false, [30, 44, 60, 12, 25, 8]),
+            "sodium_mg": (0, 2300, false, [2100, 1900, 2650, 2200, 2480, 1200]),
         ]
 
         private static func statusWord(_ v: Double, _ min: Double, _ max: Double) -> String { v < min ? "below" : v > max ? "above" : "in" }
@@ -232,10 +237,10 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                 }
                 let status = Self.statusWord(t.vals[i], t.min, t.max)
                 if i < 5 { counts[status, default: 0] += 1 }
-                rows.append(["day": day, "logged": true, "total": t.vals[i], "rangeMin": t.min, "rangeMax": t.max, "status": status, "isToday": i == 5])
+                rows.append(["day": day, "logged": true, "total": t.vals[i], "rangeMin": t.min, "rangeMax": t.max, "status": status, "isToday": i == 5, "missing": nutrient == "sodium_mg" && i == 1 ? 2 : 0])
             }
             func avg(_ v: [Double]) -> Double { (v.reduce(0, +) / Double(v.count)).rounded() }
-            let available = ["calories", "protein_g", "fiber_g"].map { n -> [String: Any] in
+            let available = ["calories", "protein_g", "fiber_g", "carbs_g", "fat_g", "saturated_fat_g", "added_sugar_g", "sodium_mg"].map { n -> [String: Any] in
                 let x = Self.nutrientTable[n]!
                 let a = avg(x.vals)
                 return ["nutrient": n, "avgPerLoggedDay": a, "status": Self.statusWord(a, x.min, x.max)]
@@ -384,7 +389,7 @@ final class StubServer: URLProtocol, @unchecked Sendable {
             case ("GET", "/api/goals"):
                 return (200, Self.goalsJSON)
             case ("GET", "/api/targets"):
-                return (200, #"{"targets":{"calories":{"min":1500,"max":2000},"protein_g":{"min":110,"max":130},"fiber_g":{"min":25,"max":35},"water_ml":{"min":2000,"max":3000}}}"#)
+                return (200, #"{"targets":{"calories":{"min":1500,"max":2000},"protein_g":{"min":110,"max":130},"fiber_g":{"min":25,"max":35},"water_ml":{"min":2000,"max":3000},"carbs_g":{"min":127,"max":226},"fat_g":{"min":54,"max":79},"saturated_fat_g":{"min":0,"max":23},"added_sugar_g":{"min":0,"max":51},"sodium_mg":{"min":0,"max":2300}}}"#)
             case ("PUT", _) where path.hasPrefix("/api/weigh-ins/"):
                 let day = String(path.dropFirst("/api/weigh-ins/".count))
                 // I5: from Health it only fills an empty day
@@ -646,7 +651,9 @@ final class StubServer: URLProtocol, @unchecked Sendable {
                     j["restaurant"] = e.brand.map { restaurants.contains($0) } ?? false
                     return j
                 }, "totals": sum(mine), "meals": meals,
-                "targets": ["calories": ["min": 1500, "max": 2000], "protein_g": ["min": 110, "max": 130], "fiber_g": ["min": 25, "max": 35], "water_ml": ["min": 2000, "max": 3000]],
+                "targets": ["calories": ["min": 1500, "max": 2000], "protein_g": ["min": 110, "max": 130], "fiber_g": ["min": 25, "max": 35], "water_ml": ["min": 2000, "max": 3000],
+                            "carbs_g": ["min": 127, "max": 226], "fat_g": ["min": 54, "max": 79], "saturated_fat_g": ["min": 0, "max": 23],
+                            "added_sugar_g": ["min": 0, "max": 51], "sodium_mg": ["min": 0, "max": 2300]],
                 "streak": 12,
             ]
         }

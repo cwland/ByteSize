@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { useSession } from "../../session";
 import { dayRange } from "../../format";
-import type { TrendKey, Units, WeekTrend } from "../../types";
+import type { ExtraNutrient, TrendKey, Units, WeekTrend } from "../../types";
+import { EXTRA_ROWS, foodsWithout, isLimit, LIMITS, missingText } from "../../nutrientTargets";
 import { fmt, kgToLb, waterUnit, waterValue } from "../../units";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
 import { linkButton } from "../ui/styles";
@@ -17,6 +18,9 @@ const MARKS = {
   below: { sign: "↓", label: "below range", tone: "text-warning" },
   above: { sign: "↑", label: "above range", tone: "text-warning" },
 } as const;
+
+// The nutrient targets, with names short enough for a column
+const EXTRA = EXTRA_ROWS.map((r) => ({ ...r, label: r.key === "saturated_fat_g" ? "Sat. fat" : r.label }));
 
 // "−1.4 lb" / "+0.6 kg" / "0 lb"; unknown stays "—"
 export function weightChange(kg: number | null, units: Units) {
@@ -59,6 +63,7 @@ function averages(week: WeekTrend, units: Units) {
     protein_g: show(avg.protein_g, (n) => `${fmt(n)} g`),
     fiber_g: show(avg.fiber_g, (n) => `${fmt(n)} g`),
     water_ml: show(avg.water_ml, (n) => `${fmt(waterValue(n, units))} ${waterUnit(units)}`),
+    ...(Object.fromEntries(EXTRA.map(({ key, unit }) => [key, show(avg[key] ?? null, (n) => `${fmt(n)} ${unit}`)])) as Record<ExtraNutrient, string | null>),
   };
 }
 
@@ -68,6 +73,9 @@ function WeekRow({ week, units }: { week: WeekTrend; units: Units }) {
   const inRange = week.daysLogged > 0 && week.caloriesInRange !== undefined ? ` · ${week.caloriesInRange} in range` : "";
   const logged = week.daysLogged === 0 ? "Nothing logged" : `${week.daysLogged} ${week.daysLogged === 1 ? "day" : "days"} logged${inRange}`;
   const a = averages(week, units);
+  const gaps = LIMITS.flatMap((k) => missingText(k, week.missing?.[k]) ?? []);
+  // Weeks from before nutrient targets, with none of them eaten or judged, don't get a row of dashes
+  const extras = EXTRA.some(({ key }) => a[key] !== null);
   return (
     <li className="py-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -82,23 +90,31 @@ function WeekRow({ week, units }: { week: WeekTrend; units: Units }) {
         <Cell name="Fiber" value={a.fiber_g} status={status.fiber_g} />
         <Cell name="Water" value={a.water_ml} status={status.water_ml} />
       </div>
+      {extras && (
+        <div className="mt-1.5 grid grid-cols-3 gap-2">
+          {EXTRA.map(({ key, label }) => (
+            <Cell key={key} name={label} value={a[key]} status={status[key]} />
+          ))}
+        </div>
+      )}
+      {extras && gaps.length > 0 && <p className="mt-1.5 text-xs text-muted">{gaps.join(" · ")}</p>}
     </li>
   );
 }
 
 // Wide screens: the weeks as a table (scrolls sideways when narrow)
-const KEYS: TrendKey[] = ["calories", "protein_g", "fiber_g", "water_ml"];
+const KEYS: TrendKey[] = ["calories", "protein_g", "fiber_g", "water_ml", ...EXTRA.map((r) => r.key)];
 function WeekTable({ weeks, units }: { weeks: WeekTrend[]; units: Units }) {
   const num = "px-3 py-2.5 text-right whitespace-nowrap";
   return (
     <div className="mt-3 overflow-x-auto">
-      <table aria-label="Weekly trends" className="w-full min-w-[40rem] text-sm tabular">
+      <table aria-label="Weekly trends" className="w-full min-w-[64rem] text-sm tabular">
         <thead>
           <tr className="border-b border-line text-xs text-muted">
             <th scope="col" className="py-2 pr-3 text-left font-semibold">
               Week
             </th>
-            {["Calories / day", "Protein", "Fiber", "Water", "Weight", "Logged"].map((h) => (
+            {["Calories / day", "Protein", "Fiber", "Water", ...EXTRA.map((r) => r.label), "Weight", "Logged"].map((h) => (
               <th key={h} scope="col" className="px-3 py-2 text-right font-semibold last:pr-0">
                 {h}
               </th>
@@ -117,6 +133,7 @@ function WeekTable({ weeks, units }: { weeks: WeekTrend[]; units: Units }) {
                   <td key={k} className={`${num} font-semibold`}>
                     {a[k] ?? "—"}
                     <Mark value={a[k]} status={w.status[k]} />
+                    {isLimit(k) && !!w.missing?.[k] && <span className="block text-xs font-normal text-muted">{`${foodsWithout(w.missing[k])} data`}</span>}
                   </td>
                 ))}
                 <td className={`${num} font-semibold`}>{weightChange(w.weightChangeKg, units)}</td>

@@ -84,6 +84,7 @@ describe("plan flow", () => {
     expect(within(steady).getByText("Eat 1,937–2,037 calories")).toBeInTheDocument();
     expect(within(steady).getByText("Protein 162–180 g")).toBeInTheDocument();
     expect(within(steady).getByText("Fiber 30–35 g")).toBeInTheDocument();
+    for (const text of ["Carbs 127–226 g", "Fat 54–79 g", "Saturated fat under 23 g", "Added sugar under 51 g", "Sodium under 2,300 mg"]) expect(within(steady).getByText(text)).toBeInTheDocument();
     expect(within(steady).getByText("Lose 1 lb per week")).toBeInTheDocument();
     expect(within(steady).getByText("About 46 weeks to reach your goal")).toBeInTheDocument();
     const vigorous = screen.getByRole("group", { name: "Vigorous" });

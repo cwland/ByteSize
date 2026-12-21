@@ -264,6 +264,18 @@ export const targets = pgTable(
     fiberMax: doublePrecision("fiber_max").notNull(),
     waterMin: doublePrecision("water_min").notNull(),
     waterMax: doublePrecision("water_max").notNull(),
+    // Since 1.1.0; null on rows from before: no target for that nutrient then. Saturated fat, added sugar and sodium
+    // are limits (min 0). Grams, sodium in mg.
+    carbsMin: doublePrecision("carbs_min"),
+    carbsMax: doublePrecision("carbs_max"),
+    fatMin: doublePrecision("fat_min"),
+    fatMax: doublePrecision("fat_max"),
+    saturatedFatMin: doublePrecision("saturated_fat_min"),
+    saturatedFatMax: doublePrecision("saturated_fat_max"),
+    addedSugarMin: doublePrecision("added_sugar_min"),
+    addedSugarMax: doublePrecision("added_sugar_max"),
+    sodiumMin: doublePrecision("sodium_min"),
+    sodiumMax: doublePrecision("sodium_max"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("targets_user_from_idx").on(t.userId, t.effectiveFrom)]

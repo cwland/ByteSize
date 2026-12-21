@@ -18,6 +18,13 @@ export const NUTRIENT_KEYS = [
 
 export type NutrientKey = (typeof NUTRIENT_KEYS)[number];
 export type Nutrients = Partial<Record<NutrientKey, number>>;
+
+/** Nutrients with an upper limit (a target range from 0). Foods often leave these out, so a low total may be a gap. */
+export const LIMIT_KEYS = ["saturated_fat_g", "added_sugar_g", "sodium_mg"] as const;
+export type LimitKey = (typeof LIMIT_KEYS)[number];
+export const isLimit = (k: string): k is LimitKey => (LIMIT_KEYS as readonly string[]).includes(k);
+/** How many of the foods say nothing about `k`. */
+export const missingCount = (foods: readonly Nutrients[], k: NutrientKey): number => foods.filter((n) => typeof n[k] !== "number" || !Number.isFinite(n[k])).length;
 /**
  * servings[0] is the base the nutrients are for. approx: the ml was estimated from the grams
  * (1 g ≈ 1 ml) for a drink known only by weight; it plays no other part in the maths.

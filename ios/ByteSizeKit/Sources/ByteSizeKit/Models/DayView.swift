@@ -16,6 +16,12 @@ public struct DayTargets: Codable, Equatable, Sendable {
     public let protein_g: TargetRange
     public let fiber_g: TargetRange
     public let water_ml: TargetRange
+    // Since 1.1.0; nil on a plan from before, or from an older server. The last three are limits (ranges from 0).
+    public let carbs_g: TargetRange?
+    public let fat_g: TargetRange?
+    public let saturated_fat_g: TargetRange?
+    public let added_sugar_g: TargetRange?
+    public let sodium_mg: TargetRange?
 }
 
 public struct MealTotals: Codable, Equatable, Sendable {

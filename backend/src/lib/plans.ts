@@ -15,7 +15,9 @@ export type Body = {
   activity: Activity;
   glp1: boolean;
 };
-export type PlanTargets = { calories: Range; protein_g: Range; fiber_g: Range; water_ml: Range };
+/** Targets since 1.1.0. Saturated fat, added sugar and sodium are limits: ranges from 0. */
+export type NutrientTargets = { carbs_g: Range; fat_g: Range; saturated_fat_g: Range; added_sugar_g: Range; sodium_mg: Range };
+export type PlanTargets = { calories: Range; protein_g: Range; fiber_g: Range; water_ml: Range } & NutrientTargets;
 export type Plan = {
   id: PlanId;
   name: string;
@@ -69,6 +71,26 @@ const WATER_ML: Range = { min: 1893, max: 3785 };
 /** On a GLP-1, never recommend a plan faster than this (design §9, 2026-11-16 23:20). */
 const GLP1_FASTEST: PlanId = "accelerated";
 
+/** USDA Dietary Guidelines for Americans 2025–2030: under 2,300 mg of sodium a day (14 and older). */
+const SODIUM_LIMIT_MG = 2300;
+
+/**
+ * Carbs, fat and the three limits for a calorie and protein range. The limits are the USDA 2025–2030 guidelines (added
+ * sugar and saturated fat each under 10% of calories); fat is 25–35% of calories and carbs are what's left.
+ * Migration 0035 does the same sums in SQL.
+ */
+export function nutrientTargets(calories: Range, protein: Range): NutrientTargets {
+  const fat = { min: Math.round((calories.min * 25) / 900), max: Math.round((calories.max * 35) / 900) };
+  const carbsMin = Math.max(0, Math.round((calories.min - 4 * protein.max - 9 * fat.max) / 4));
+  return {
+    carbs_g: { min: carbsMin, max: Math.max(carbsMin, Math.round((calories.max - 4 * protein.min - 9 * fat.min) / 4)) },
+    fat_g: fat,
+    saturated_fat_g: { min: 0, max: Math.round(calories.max / 90) },
+    added_sugar_g: { min: 0, max: Math.round(calories.max / 40) },
+    sodium_mg: { min: 0, max: SODIUM_LIMIT_MG },
+  };
+}
+
 const ymd = (d: string) => d.split("-").map(Number) as [number, number, number];
 
 /**
@@ -96,11 +118,14 @@ function planTargets(body: Body, def: PlanDef, calories: number, floor: number |
   // floor null: a "Not recommended" plan keeps its own range, shown honestly
   const spread = def.spread ?? CALORIE_SPREAD;
   const min = floor === null ? calories - spread : Math.max(calories - spread, floor);
+  const range = { min, max: Math.max(calories + spread, min) };
+  const protein = { min: Math.round(def.protein[0] * lbs), max: Math.round(def.protein[1] * lbs) };
   return {
-    calories: { min, max: Math.max(calories + spread, min) },
-    protein_g: { min: Math.round(def.protein[0] * lbs), max: Math.round(def.protein[1] * lbs) },
+    calories: range,
+    protein_g: protein,
     fiber_g: { ...def.fiber },
     water_ml: { ...WATER_ML },
+    ...nutrientTargets(range, protein),
   };
 }
 

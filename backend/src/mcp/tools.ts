@@ -80,7 +80,7 @@ const TOOLS: Record<string, Tool> = {
   get_side_effects: { method: "GET", path: "/api/side-effects", level: "read", title: "Side effects", description: "Side effects logged per day in a range (1 mild, 2 medium, 3 strong).", input: range },
   get_body: { method: "GET", path: "/api/body", level: "read", title: "Body details", description: "Height, sex, birth year and activity level used for the targets.", input: {} },
   get_plans: { method: "GET", path: "/api/plans", level: "read", title: "Plans", description: "The person's plans over time (each applies from its start day until changed).", input: {} },
-  get_targets: { method: "GET", path: "/api/targets", level: "read", title: "Targets", description: "Today's calorie and nutrient targets (ranges, set in the app).", input: {} },
+  get_targets: { method: "GET", path: "/api/targets", level: "read", title: "Targets", description: "Today's calorie and nutrient targets (ranges, set in the app). Saturated fat, added sugar and sodium are limits: ranges that start at 0. Null: no target for that nutrient.", input: {} },
   get_weekly_trends: { method: "GET", path: "/api/trends/weekly", level: "read", title: "Weekly trends", description: "Week-by-week averages: calories, protein, weight, logging days.", input: { weeks: z.number().int().min(1).max(104).optional().describe("How many weeks back (default 12)") } },
   get_badges: { method: "GET", path: "/api/badges", level: "read", title: "Badges", description: "Badges earned and streaks.", input: {} },
   get_vacations: { method: "GET", path: "/api/vacations", level: "read", title: "Vacations", description: "Vacation-mode ranges (streaks are kept over them).", input: {} },

@@ -12,6 +12,16 @@ export const steadyTargets = {
   effectiveFrom: "2026-11-16",
 };
 
+// The targets added in 1.1.0 (null on a plan from before)
+export const nutrientRanges = {
+  carbs_g: { min: 127, max: 226 },
+  fat_g: { min: 54, max: 79 },
+  saturated_fat_g: { min: 0, max: 23 },
+  added_sugar_g: { min: 0, max: 51 },
+  sodium_mg: { min: 0, max: 2300 },
+};
+export const noNutrientRanges = { carbs_g: null, fat_g: null, saturated_fat_g: null, added_sugar_g: null, sodium_mg: null };
+
 // Alex's body (plan Task A): born 1974-06-01, desk job plus a daily walk
 export const bodyA = {
   sex: "male",
@@ -40,7 +50,7 @@ export const plansA = {
       targets: { calories: r(2187, 2287), protein_g: r(144, 162), fiber_g: r(30, 35), water_ml: water } },
     { id: "steady", name: "Steady", lbsPerWeek: 1, calories: 1987, weeksToGoal: 46, recommended: true, notRecommended: false,
       bestFor: "The sweet spot: sustainable loss, high energy, no muscle loss",
-      targets: { calories: r(1937, 2037), protein_g: r(162, 180), fiber_g: r(30, 35), water_ml: water } },
+      targets: { calories: r(1937, 2037), protein_g: r(162, 180), fiber_g: r(30, 35), water_ml: water, ...nutrientRanges } },
     { id: "accelerated", name: "Accelerated", lbsPerWeek: 1.5, calories: 1737, weeksToGoal: 31, recommended: false, notRecommended: false,
       bestFor: "Strong appetite suppression, when eating more feels forced",
       targets: { calories: r(1687, 1787), protein_g: r(171, 189), fiber_g: r(28, 32), water_ml: water } },

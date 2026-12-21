@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setupTestApp, type TestApp } from "./helpers.js";
-import { buildPlans, planExplanation } from "../src/lib/plans.js";
+import { buildPlans, nutrientTargets, planExplanation } from "../src/lib/plans.js";
 import { localDay } from "../src/lib/days.js";
-import { userBody } from "../src/db/schema.js";
+import { targets, userBody, users } from "../src/db/schema.js";
 
 let t: TestApp;
 beforeAll(async () => (t = await setupTestApp()));
@@ -14,7 +14,7 @@ afterAll(async () => t.close());
 
 // Body A from the plan tests (240 lb → 180 lb, 5'10", sedentary man on a GLP-1)
 const A = { sex: "male", birthDate: "1986-01-01", heightCm: 177.8, weightKg: 113.3980925, goalWeightKg: 81.6466266, activity: "sitting", glp1: true } as const;
-const STEADY = { calories: { min: 1910, max: 2010 }, protein_g: { min: 162, max: 180 }, fiber_g: { min: 30, max: 35 }, water_ml: { min: 1893, max: 3785 } };
+const STEADY = { calories: { min: 1910, max: 2010 }, protein_g: { min: 162, max: 180 }, fiber_g: { min: 30, max: 35 }, water_ml: { min: 1893, max: 3785 }, ...nutrientTargets({ min: 1910, max: 2010 }, { min: 162, max: 180 }) };
 
 // 05:30 UTC on Nov 18 is still Nov 17 in Denver (UTC−7)
 const DAY1 = new Date("2026-11-18T05:30:00Z");
@@ -44,7 +44,7 @@ describe("body and plans", () => {
     expect(res.body.tdee).toBe(2460);
     expect(res.body.floor).toBe(1599);
     expect(res.body.current).toBeNull();
-    expect(res.body.plans.find((p: any) => p.id === "steady").targets).toEqual(STEADY);
+    expect(res.body.plans.find((p: any) => p.id === "steady").targets).toMatchObject(STEADY);
     expect(res.body.plans.every((p: any) => typeof p.bestFor === "string" && p.bestFor.length > 0)).toBe(true);
     expect(res.body.plans.map((p: any) => [p.id, p.calories, p.recommended, p.notRecommended])).toEqual([
       ["maintenance", 2460, false, false],
@@ -167,7 +167,8 @@ describe("targets", () => {
     const manual = { calories: { min: 1500, max: 2000 }, protein_g: { min: 130, max: 170 }, fiber_g: { min: 30, max: 40 }, water_ml: { min: 2000, max: 3000 } };
     const put = await t.api("PUT", "/api/targets", manual);
     expect(put.status).toBe(200);
-    expect(put.body).toEqual({ targets: { ...manual, plan: null, effectiveFrom: "2026-11-19" } });
+    // Left out (an older app): carbs, fat and the limits are worked out from the calories and protein
+    expect(put.body).toEqual({ targets: { ...manual, ...nutrientTargets(manual.calories, manual.protein_g), plan: null, effectiveFrom: "2026-11-19" } });
 
     expect((await t.api("GET", "/api/targets?day=2026-11-18")).body).toEqual({ targets: { ...STEADY, plan: "steady", effectiveFrom: "2026-11-17" } });
     expect((await t.api("GET", "/api/targets?day=2026-11-19")).body).toEqual(put.body);
@@ -178,6 +179,23 @@ describe("targets", () => {
     expect((await t.api("GET", "/api/targets?day=yesterday")).status).toBe(400);
     expect((await t.api("PUT", "/api/targets", { ...manual, calories: { min: 2000, max: 1500 } })).status).toBe(400);
     expect((await t.api("PUT", "/api/targets", { ...manual, water_ml: undefined })).status).toBe(400);
+  });
+
+  it("saves nutrient targets set by hand, fills in only those left out, and a limit starts at 0", async () => {
+    at("2026-11-19T18:00:00Z");
+    const base = { calories: { min: 1500, max: 2000 }, protein_g: { min: 130, max: 170 }, fiber_g: { min: 30, max: 40 }, water_ml: { min: 2000, max: 3000 } };
+    const put = await t.api("PUT", "/api/targets", { ...base, sodium_mg: { min: 0, max: 1500 }, carbs_g: { min: 100, max: 180 } });
+    expect(put.status).toBe(200);
+    expect(put.body.targets).toMatchObject({ ...nutrientTargets(base.calories, base.protein_g), sodium_mg: { min: 0, max: 1500 }, carbs_g: { min: 100, max: 180 } });
+    for (const k of ["sodium_mg", "added_sugar_g", "saturated_fat_g"]) expect((await t.api("PUT", "/api/targets", { ...base, [k]: { min: 5, max: 20 } })).status).toBe(400);
+    expect((await t.api("PUT", "/api/targets", { ...base, fat_g: { min: 90, max: 40 } })).status).toBe(400);
+  });
+
+  it("targets saved before nutrient targets have none for them", async () => {
+    at("2026-11-19T18:00:00Z");
+    const [{ id: me }] = await t.db.select({ id: users.id }).from(users);
+    await t.db.insert(targets).values({ userId: me, effectiveFrom: "2026-11-01", caloriesMin: 1500, caloriesMax: 2000, proteinMin: 110, proteinMax: 130, fiberMin: 25, fiberMax: 35, waterMin: 2000, waterMax: 3000 });
+    expect((await t.api("GET", "/api/targets")).body.targets).toMatchObject({ carbs_g: null, fat_g: null, saturated_fat_g: null, added_sugar_g: null, sodium_mg: null });
   });
 });
 

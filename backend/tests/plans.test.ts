@@ -85,11 +85,11 @@ describe("plan calculator", () => {
     expect(r.plans.map((p) => p.notRecommended)).toEqual([false, false, false, false, true]);
     expect(r.plans.map((p) => p.weeksToGoal)).toEqual([null, 92, 46, 31, 23]);
     const water = { min: 1893, max: 3785 };
-    expect(byId(r, "relaxed").targets).toEqual({ calories: { min: 2187, max: 2287 }, protein_g: { min: 144, max: 162 }, fiber_g: { min: 30, max: 35 }, water_ml: water });
-    expect(byId(r, "steady").targets).toEqual({ calories: { min: 1937, max: 2037 }, protein_g: { min: 162, max: 180 }, fiber_g: { min: 30, max: 35 }, water_ml: water });
-    expect(byId(r, "accelerated").targets).toEqual({ calories: { min: 1687, max: 1787 }, protein_g: { min: 171, max: 189 }, fiber_g: { min: 28, max: 32 }, water_ml: water });
+    expect(byId(r, "relaxed").targets).toMatchObject({ calories: { min: 2187, max: 2287 }, protein_g: { min: 144, max: 162 }, fiber_g: { min: 30, max: 35 }, water_ml: water });
+    expect(byId(r, "steady").targets).toMatchObject({ calories: { min: 1937, max: 2037 }, protein_g: { min: 162, max: 180 }, fiber_g: { min: 30, max: 35 }, water_ml: water });
+    expect(byId(r, "accelerated").targets).toMatchObject({ calories: { min: 1687, max: 1787 }, protein_g: { min: 171, max: 189 }, fiber_g: { min: 28, max: 32 }, water_ml: water });
     // Not recommended: its own range, not pulled up to the floor
-    expect(byId(r, "vigorous").targets).toEqual({ calories: { min: 1437, max: 1537 }, protein_g: { min: 180, max: 198 }, fiber_g: { min: 25, max: 30 }, water_ml: water });
+    expect(byId(r, "vigorous").targets).toMatchObject({ calories: { min: 1437, max: 1537 }, protein_g: { min: 180, max: 198 }, fiber_g: { min: 25, max: 30 }, water_ml: water });
     for (const p of r.plans) {
       expect(typeof p.bestFor).toBe("string");
       expect(p.bestFor).toBe(PLAN_DEFS.find((d) => d.id === p.id)!.bestFor);
@@ -110,7 +110,7 @@ describe("plan calculator", () => {
 
   it("body A: targets for the steady plan (thin wrapper agrees with the card)", () => {
     const steady = byId(buildPlans(A, today), "steady");
-    expect(steady.targets).toEqual({
+    expect(steady.targets).toMatchObject({
       calories: { min: 1910, max: 2010 },
       protein_g: { min: 162, max: 180 },
       fiber_g: { min: 30, max: 35 },
@@ -196,7 +196,7 @@ describe("plan calculator", () => {
     const r = buildPlans(ALEX, today);
     const m = byId(r, "maintenance");
     expect(m).toMatchObject({ name: "Maintenance", lbsPerWeek: 0, calories: 2487, weeksToGoal: null, recommended: false, notRecommended: false });
-    expect(m.targets).toEqual({ calories: { min: 2387, max: 2587 }, protein_g: { min: 144, max: 180 }, fiber_g: { min: 30, max: 35 }, water_ml: { min: 1893, max: 3785 } });
+    expect(m.targets).toMatchObject({ calories: { min: 2387, max: 2587 }, protein_g: { min: 144, max: 180 }, fiber_g: { min: 30, max: 35 }, water_ml: { min: 1893, max: 3785 } });
     expect(m.bestFor).toMatch(/goal|break|vacation/i);
     expect(r.recommended).toBe("steady");
   });
