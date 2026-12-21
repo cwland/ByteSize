@@ -99,6 +99,19 @@ describe("Goals", () => {
     expect(Object.keys(server.writes()[0].body as object)).toEqual(["calories", "protein_g", "fiber_g", "water_ml"]);
   });
 
+  it("a carbs target of 0-0 (protein takes all the calories) doesn't stop the others being saved", async () => {
+    const server = fakeServer({
+      ...m3Routes,
+      "GET /api/targets": () => ({ targets: { ...steadyTargets, ...nutrientRanges, carbs_g: { min: 0, max: 0 } } }),
+      "PUT /api/targets": (b) => ({ targets: { ...b, plan: null, effectiveFrom: "2026-11-16" } }),
+    });
+    renderWithSession(<GoalsPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Edit targets" }));
+    await user.click(screen.getByRole("button", { name: "Save targets" }));
+    expect(server.writes()[0].body).toMatchObject({ carbs_g: { min: 0, max: 0 } });
+  });
+
   it("asks for today's targets in the person's time zone", async () => {
     const server = fakeServer({ ...m3Routes, "GET /api/targets": () => ({ targets: null }) });
     renderWithSession(<GoalsPage />);

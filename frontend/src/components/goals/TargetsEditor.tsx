@@ -49,8 +49,8 @@ export default function TargetsEditor({ initial, onSaved, onCancel }: { initial:
       const [low, high] = [isLimit(r.key) ? "0" : values[`${r.key}.min`], values[`${r.key}.max`]];
       if (extra && !high && (isLimit(r.key) || !low)) continue; // left blank: the server works it out
       const [min, max] = [Number(low), Number(high)];
-      if (isLimit(r.key) && !(max > 0)) return setMsg({ ok: false, text: `Enter a max for ${r.label.toLowerCase()}` });
-      if (!low || !high || !(extra ? min >= 0 : min > 0) || !(max > 0)) return setMsg({ ok: false, text: `Enter a min and max for ${r.label.toLowerCase()}` });
+      if (isLimit(r.key) && !(max >= 0)) return setMsg({ ok: false, text: `Enter a max for ${r.label.toLowerCase()}` });
+      if (!low || !high || !(extra ? min >= 0 && max >= 0 : min > 0 && max > 0)) return setMsg({ ok: false, text: `Enter a min and max for ${r.label.toLowerCase()}` });
       if (min > max) return setMsg({ ok: false, text: `${r.label} min is above its max` });
       const toMl = (v: number) => Math.round(user.units === "metric" ? v : flOzToMl(v));
       out[r.key] = r.key === "water_ml" ? { min: toMl(min), max: toMl(max) } : { min, max };

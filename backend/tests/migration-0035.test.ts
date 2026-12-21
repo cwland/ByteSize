@@ -33,7 +33,7 @@ const NOW = { calories: { min: 1937, max: 2037 }, protein: { min: 162, max: 180 
 
 let t: TestApp;
 const ids: Record<string, number> = {};
-const zones: Record<string, string> = { two: "Pacific/Kiritimati", today: "America/Denver", odd: "Not/AZone", none: "UTC", extreme: "UTC" };
+const zones: Record<string, string> = { two: "Pacific/Kiritimati", today: "America/Denver", odd: "Not/AZone", none: "UTC", extreme: "UTC", ahead: "UTC" };
 const todayIn = (name: string) => localDay(name === "odd" ? "UTC" : zones[name], new Date());
 
 beforeAll(async () => {
@@ -51,6 +51,9 @@ beforeAll(async () => {
     await add("today", todayIn("today"), null, OLD);
     await add("odd", "2026-11-01", null, OLD);
     await add("extreme", "2026-11-01", null, { calories: { min: 800, max: 900 }, protein: { min: 250, max: 300 } });
+    // Picked a plan, then moved to a time zone further west: the row in force from tomorrow
+    await add("ahead", "2026-11-01", null, OLD);
+    await add("ahead", addDays(todayIn("ahead"), 2), "steady", NOW);
     await runMigrations(db);
   });
 });
@@ -80,6 +83,13 @@ describe("migration 0035", () => {
     expect(rows).toHaveLength(2);
     expect(rows[1].effectiveFrom >= rows[0].effectiveFrom).toBe(true);
     expect(five(rows[1])).toEqual(nutrientTargets(OLD.calories, OLD.protein));
+  });
+  it("a plan that starts after today gets the targets on its own row, so they don't vanish when it starts", async () => {
+    const [past, future, today] = await rowsOf("ahead");
+    expect(past.sodiumMax).toBeNull();
+    expect(future.effectiveFrom > today.effectiveFrom).toBe(true);
+    expect(five(future)).toEqual(nutrientTargets(NOW.calories, NOW.protein));
+    expect(five(today)).toEqual(nutrientTargets(OLD.calories, OLD.protein));
   });
   it("a time zone PostgreSQL doesn't know uses UTC; carbs stay at 0 when protein takes it all; no plan stays no plan", async () => {
     expect((await rowsOf("odd"))).toHaveLength(2);

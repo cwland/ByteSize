@@ -67,7 +67,10 @@ public struct TotalRow: Equatable, Sendable {
     public let name: String
     public let amount: String
     public let target: String
-    public init(name: String, amount: String, target: String) {
+    /// A limit whose figure has gaps: "2 foods had no sodium data"
+    public let note: String?
+    public init(name: String, amount: String, target: String, note: String? = nil) {
+        self.note = note
         self.name = name
         self.amount = amount
         self.target = target
@@ -86,7 +89,10 @@ public func dailyTotals(_ day: DayView, units: Units) -> [TotalRow] {
     // Without a target: "—" for the rows always shown, no row for the others
     let extra = { (name: String, key: String, r: TargetRange?, always: Bool) -> TotalRow? in
         guard always || r != nil else { return nil }
-        return TotalRow(name: name, amount: "\(whole(day.totals[key])) \(NutrientWords.unit(key))", target: r.map { NutrientWords.range(key, $0) } ?? "—")
+        // Foods that don't say count as 0: said wherever a limit is judged, as on the web
+        let silent = r == nil ? 0 : day.entries.filter { !$0.isWater && $0.nutrients.values[key] == nil }.count
+        return TotalRow(name: name, amount: "\(whole(day.totals[key])) \(NutrientWords.unit(key))", target: r.map { NutrientWords.range(key, $0) } ?? "—",
+                        note: NutrientWords.missing(key, silent))
     }
     let rows: [TotalRow?] = [
         TotalRow(name: "Calories", amount: whole(day.totals["calories"]), target: range(t?.calories, "")),

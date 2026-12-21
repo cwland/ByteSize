@@ -273,7 +273,7 @@ struct NutrientWeekCard: View {
     @AppStorage("nutrientWeekChip") private var chip = "calories"
     @Environment(\.palette) private var palette
 
-    private var nutrient: String { NutrientWords.chip(chip) == nil ? "calories" : chip }
+    private var nutrient: String { NutrientWords.shown(chosen: chip, available: dashboard.nutrientWeek.value?.available.map(\.nutrient)) }
     private var isLimit: Bool { NutrientWords.isLimit(nutrient) }
     private var key: String { dashboard.nutrientWeekKey(nutrient) }
     private var unit: String { NutrientWords.unit(nutrient) }
@@ -289,10 +289,6 @@ struct NutrientWeekCard: View {
             }
         }
         .task(id: "\(key)|\(dashboard.chartRevision)") { await dashboard.showNutrientWeek(nutrient: nutrient) }
-        // a remembered nutrient this person no longer has a range for: the first one they do
-        .onChange(of: model.value?.available.map(\.nutrient)) { _, list in
-            if let list, let first = list.first, !list.contains(nutrient) { chip = first }
-        }
     }
 
     /// Chips wrap onto more lines; they never scroll sideways

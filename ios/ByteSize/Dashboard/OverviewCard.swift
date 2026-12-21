@@ -122,13 +122,16 @@ struct OverviewCard: View {
     private func totals(_ rows: [TotalRow]) -> some View {
         VStack(spacing: 6) {
             ForEach(rows, id: \.name) { row in
-                HStack {
-                    Text(row.name).font(.subheadline).foregroundStyle(palette.color("ink"))
-                    Spacer()
-                    Text(row.amount).font(.subheadline.weight(.semibold)).foregroundStyle(palette.color("ink"))
-                        .contentTransition(.numericText())
-                    Text(row.target).font(.caption).foregroundStyle(palette.color("muted"))
-                        .frame(width: 110, alignment: .trailing)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack {
+                        Text(row.name).font(.subheadline).foregroundStyle(palette.color("ink"))
+                        Spacer()
+                        Text(row.amount).font(.subheadline.weight(.semibold)).foregroundStyle(palette.color("ink"))
+                            .contentTransition(.numericText())
+                        Text(row.target).font(.caption).foregroundStyle(palette.color("muted"))
+                            .frame(width: 110, alignment: .trailing)
+                    }
+                    if let note = row.note { Text(note).font(.caption2).foregroundStyle(palette.color("muted")) }
                 }
                 .monospacedDigit()
             }

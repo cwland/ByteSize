@@ -30,7 +30,11 @@ final class NutrientTargetsTests: XCTestCase {
         XCTAssertEqual(rows[2].target, "127–226 g")
         XCTAssertEqual(rows[4].target, "Under 23 g")
         XCTAssertEqual(rows[6].target, "—", "total sugar has no target")
-        XCTAssertEqual(rows[8], TotalRow(name: "Sodium", amount: "0 mg", target: "Under 2,300 mg"))
+        let foods = try Fixtures.decodeDay(day).entries.filter { !$0.isWater }
+        let silent = foods.filter { $0.nutrients.values["sodium_mg"] == nil }.count
+        XCTAssertGreaterThan(silent, 0, "the fixture has a food with no sodium data")
+        XCTAssertEqual(rows[8], TotalRow(name: "Sodium", amount: "0 mg", target: "Under 2,300 mg", note: "\(silent) \(silent == 1 ? "food" : "foods") had no sodium data"))
+        XCTAssertNil(rows[2].note, "only the limits say so")
     }
 
     func testMissingText() {
@@ -45,6 +49,14 @@ final class NutrientTargetsTests: XCTestCase {
         XCTAssertEqual(["calories", "protein_g", "saturated_fat_g", "sodium_mg"].map(NutrientWords.chip), ["Calories", "Protein", "Sat. fat", "Sodium"])
         XCTAssertEqual(["calories", "carbs_g", "sodium_mg"].map(NutrientWords.unit), ["cal", "g", "mg"])
         XCTAssertNil(NutrientWords.chip("potassium_mg"), "a nutrient this app doesn't know gets no chip")
+    }
+
+    func testShownNutrientKeepsTheChoice() {
+        XCTAssertEqual(NutrientWords.shown(chosen: "sodium_mg", available: nil), "sodium_mg", "before anything loaded")
+        XCTAssertEqual(NutrientWords.shown(chosen: "sodium_mg", available: ["calories", "sodium_mg"]), "sodium_mg")
+        XCTAssertEqual(NutrientWords.shown(chosen: "sodium_mg", available: ["calories", "protein_g"]), "calories", "a day from before the target")
+        XCTAssertEqual(NutrientWords.shown(chosen: "sodium_mg", available: []), "sodium_mg", "no plan")
+        XCTAssertEqual(NutrientWords.shown(chosen: "zinc_mg", available: nil), "calories")
     }
 
     func testWeekDecodesMissing() throws {

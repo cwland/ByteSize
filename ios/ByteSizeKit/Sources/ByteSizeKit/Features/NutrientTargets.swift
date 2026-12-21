@@ -14,6 +14,14 @@ public enum NutrientWords {
     public static func unit(_ nutrient: String) -> String { nutrient == "calories" ? "cal" : nutrient.hasSuffix("_mg") ? "mg" : "g" }
     public static func isLimit(_ nutrient: String) -> Bool { limits[nutrient] != nil }
 
+    /// The nutrient to show: the one picked, or the first available on a day it has no target. The pick itself is kept,
+    /// so it's back on the next day that has it.
+    public static func shown(chosen: String, available: [String]?) -> String {
+        let known = (available ?? []).filter { chips[$0] != nil }
+        if let first = known.first, !known.contains(chosen) { return first }
+        return chips[chosen] == nil ? "calories" : chosen
+    }
+
     /// "3 foods had no sodium data": they count as 0, so a low figure may be a gap. Nil for none, or not a limit.
     public static func missing(_ nutrient: String, _ count: Int?) -> String? {
         guard let count, count > 0, let name = limits[nutrient] else { return nil }

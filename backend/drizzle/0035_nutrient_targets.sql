@@ -31,3 +31,24 @@ INSERT INTO "targets" ("user_id", "effective_from", "plan", "calories_min", "cal
 SELECT "user_id", "day", "plan", "calories_min", "calories_max", "protein_min", "protein_max", "fiber_min", "fiber_max", "water_min", "water_max",
   "c_min", greatest("c_min", "c_max"), "f_min", "f_max", 0, round("calories_max" / 90.0), 0, round("calories_max" / 40.0), 0, 2300
 FROM "carbs";
+--> statement-breakpoint
+-- A plan dated after the person's today (picked before they moved to a time zone further west) isn't in force yet, so
+-- it gets the same sums on its own row; without them the new targets would vanish the day it starts.
+UPDATE "targets" "t" SET
+  "carbs_min" = "s"."c_min", "carbs_max" = greatest("s"."c_min", "s"."c_max"), "fat_min" = "s"."f_min", "fat_max" = "s"."f_max",
+  "saturated_fat_min" = 0, "saturated_fat_max" = round("t"."calories_max" / 90.0),
+  "added_sugar_min" = 0, "added_sugar_max" = round("t"."calories_max" / 40.0),
+  "sodium_min" = 0, "sodium_max" = 2300
+FROM (
+  SELECT "f".*,
+    greatest(0, round(("f"."calories_min" - 4 * "f"."protein_max"::numeric - 9 * "f"."f_max") / 4)) AS "c_min",
+    round(("f"."calories_max" - 4 * "f"."protein_min"::numeric - 9 * "f"."f_min") / 4) AS "c_max"
+  FROM (
+    SELECT "x"."id", "x"."calories_min", "x"."calories_max", "x"."protein_min", "x"."protein_max",
+      round("x"."calories_min" * 25 / 900.0) AS "f_min", round("x"."calories_max" * 35 / 900.0) AS "f_max"
+    FROM "targets" "x" JOIN "users" "u" ON "u"."id" = "x"."user_id"
+    WHERE "x"."sodium_max" IS NULL
+      AND "x"."effective_from" > (now() AT TIME ZONE coalesce((SELECT "z"."name" FROM "pg_timezone_names" "z" WHERE lower("z"."name") = lower("u"."timezone") LIMIT 1), 'UTC'))::date
+  ) "f"
+) "s"
+WHERE "t"."id" = "s"."id";
