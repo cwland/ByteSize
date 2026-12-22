@@ -9,9 +9,10 @@ import { todayFor } from "../lib/days.js";
 import { KG_PER_LB } from "../lib/weight.js";
 import { logEvent } from "../lib/appLog.js";
 import { saveWeighIn } from "../lib/weighIns.js";
-import { ACTIVITIES, age, buildPlans, planExplanation, type Body, type PlanId, type PlanResult, type PlanTargets } from "../lib/plans.js";
+import { ACTIVITIES, age, buildPlans, nutrientTargets, planExplanation, type Body, type NutrientTargets, type PlanId, type PlanResult, type PlanTargets, type Range } from "../lib/plans.js";
 
-export type Targets = PlanTargets & { plan: PlanId | null; effectiveFrom: string };
+/** Carbs, fat and the limits are null on targets saved before 1.1.0. */
+export type Targets = Omit<PlanTargets, keyof NutrientTargets> & { [K in keyof NutrientTargets]: Range | null } & { plan: PlanId | null; effectiveFrom: string };
 
 const PLAN_IDS = ["maintenance", "relaxed", "steady", "accelerated", "vigorous"] as const;
 const AI_EXPLAIN_MS = 8000;
@@ -28,6 +29,9 @@ const range = (max: number, int = false) => {
     .object({ min: n, max: n })
     .refine((r) => r.min <= r.max, "The low end must not be above the high end");
 };
+
+/** A limit is a range from 0: anything up to it is fine. */
+const limit = (max: number) => z.object({ min: z.literal(0, { error: "A limit starts at 0" }), max: z.number().min(0).max(max) });
 
 const isRealDate = (d: string) => {
   const [y, m, day] = d.split("-").map(Number);
@@ -53,7 +57,14 @@ const bodySchema = (today: string) =>
       glp1: z.boolean(),
     });
 
-const targetsSchema = z.object({ calories: range(10000, true), protein_g: range(1000), fiber_g: range(500), water_ml: range(20000) });
+const targetsSchema = z.object({
+  calories: range(10000, true), protein_g: range(1000), fiber_g: range(500), water_ml: range(20000),
+  // Left out (an app from before 1.1.0): worked out from the calories and protein
+  carbs_g: range(2000).optional(), fat_g: range(1000).optional(), saturated_fat_g: limit(1000).optional(), added_sugar_g: limit(1000).optional(), sodium_mg: limit(50000).optional() });
+
+/** What was sent, without the keys left undefined (they would hide the worked-out ones). */
+const given = <T extends object>(t: T) => Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) as T & Record<keyof NutrientTargets, Range>;
+const nullable = (min: number | null, max: number | null): Range | null => (min === null || max === null ? null : { min, max });
 
 function rowToTargets(r: typeof targets.$inferSelect): Targets {
   return {
@@ -61,6 +72,11 @@ function rowToTargets(r: typeof targets.$inferSelect): Targets {
     protein_g: { min: r.proteinMin, max: r.proteinMax },
     fiber_g: { min: r.fiberMin, max: r.fiberMax },
     water_ml: { min: r.waterMin, max: r.waterMax },
+    carbs_g: nullable(r.carbsMin, r.carbsMax),
+    fat_g: nullable(r.fatMin, r.fatMax),
+    saturated_fat_g: nullable(r.saturatedFatMin, r.saturatedFatMax),
+    added_sugar_g: nullable(r.addedSugarMin, r.addedSugarMax),
+    sodium_mg: nullable(r.sodiumMin, r.sodiumMax),
     plan: (r.plan as PlanId | null) ?? null,
     effectiveFrom: r.effectiveFrom,
   };
@@ -92,6 +108,16 @@ async function saveTargets(db: Db, userId: number, day: string, t: PlanTargets, 
       fiberMax: t.fiber_g.max,
       waterMin: t.water_ml.min,
       waterMax: t.water_ml.max,
+      carbsMin: t.carbs_g.min,
+      carbsMax: t.carbs_g.max,
+      fatMin: t.fat_g.min,
+      fatMax: t.fat_g.max,
+      saturatedFatMin: t.saturated_fat_g.min,
+      saturatedFatMax: t.saturated_fat_g.max,
+      addedSugarMin: t.added_sugar_g.min,
+      addedSugarMax: t.added_sugar_g.max,
+      sodiumMin: t.sodium_mg.min,
+      sodiumMax: t.sodium_mg.max,
     })
     .returning();
   return rowToTargets(row);
@@ -214,6 +240,7 @@ export default async function bodyPlanRoutes(app: FastifyInstance) {
   app.put("/api/targets", async (req) => {
     const userId = requireUser(req);
     const t = targetsSchema.parse(req.body ?? {});
-    return { targets: await saveTargets(db, userId, await todayFor(app, userId), t, null) };
+    const all: PlanTargets = { ...nutrientTargets(t.calories, t.protein_g), ...given(t) };
+    return { targets: await saveTargets(db, userId, await todayFor(app, userId), all, null) };
   });
 }

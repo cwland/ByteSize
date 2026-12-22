@@ -43,6 +43,7 @@ struct GoalsView: View {
                 targetRow("Protein", "\(whole(t.protein_g.min))–\(whole(t.protein_g.max)) g")
                 targetRow("Fiber", "\(whole(t.fiber_g.min))–\(whole(t.fiber_g.max)) g")
                 targetRow("Water", "\(units.water(ml: t.water_ml.min)) – \(units.water(ml: t.water_ml.max))")
+                ForEach(t.nutrientRows) { targetRow($0.name, $0.text) }
             } else if model.loaded {
                 Text("No targets set").foregroundStyle(palette.color("subtle"))
             }

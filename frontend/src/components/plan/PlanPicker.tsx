@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { EXTRA_ROWS, rangeText } from "../../nutrientTargets";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "../../api";
 import { useSession } from "../../session";
@@ -189,6 +190,12 @@ export default function PlanPicker({ data, onSelected, onOwnTargets }: { data: P
                 <li className="text-lg">Eat {range(p.targets.calories)} calories</li>
                 <li>Protein {range(p.targets.protein_g)} g</li>
                 <li>Fiber {range(p.targets.fiber_g)} g</li>
+              </ul>
+              <ul className="flex flex-col gap-0.5 text-sm text-subtle tabular">
+                {EXTRA_ROWS.map(({ key, label }) => {
+                  const r = p.targets[key];
+                  return r && <li key={key}>{`${label} ${rangeText(key, r)}`}</li>;
+                })}
               </ul>
               <ul className="flex flex-col gap-1">
                 {p.lbsPerWeek === 0 ? (

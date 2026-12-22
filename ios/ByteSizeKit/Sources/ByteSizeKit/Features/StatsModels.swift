@@ -22,6 +22,8 @@ public struct NutrientWeek: Codable, Equatable, Sendable {
         public let rangeMax: Double?
         public let status: StatStatus?
         public let isToday: Bool
+        /// Limits only: foods that didn't say (counted as 0); nil from an older server
+        public let missing: Int?
         public var id: String { day }
     }
 

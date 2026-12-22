@@ -67,14 +67,17 @@ public struct TotalRow: Equatable, Sendable {
     public let name: String
     public let amount: String
     public let target: String
-    public init(name: String, amount: String, target: String) {
+    /// A limit whose figure has gaps: "2 foods had no sodium data"
+    public let note: String?
+    public init(name: String, amount: String, target: String, note: String? = nil) {
+        self.note = note
         self.name = name
         self.amount = amount
         self.target = target
     }
 }
 
-/// The web's Daily Totals, in its order: Calories, Protein, Carbs, Fat, Fiber, Sugar, Sodium, Water.
+/// The web's Daily Totals, in its order: Calories, Protein, Carbs, Fat, Fiber, Sugar, Sodium, Water (and saturated fat and added sugar once they have targets).
 public func dailyTotals(_ day: DayView, units: Units) -> [TotalRow] {
     let t = day.targets
     let range = { (r: TargetRange?, unit: String) -> String in
@@ -83,16 +86,27 @@ public func dailyTotals(_ day: DayView, units: Units) -> [TotalRow] {
     }
     let water = { (ml: Double) in units.waterValue(ml: ml) }
     let waterRange = t.map { TargetRange(min: water($0.water_ml.min), max: water($0.water_ml.max)) }
-    return [
+    // Without a target: "—" for the rows always shown, no row for the others
+    let extra = { (name: String, key: String, r: TargetRange?, always: Bool) -> TotalRow? in
+        guard always || r != nil else { return nil }
+        // Foods that don't say count as 0: said wherever a limit is judged, as on the web
+        let silent = r == nil ? 0 : day.entries.filter { !$0.isWater && $0.nutrients.values[key] == nil }.count
+        return TotalRow(name: name, amount: "\(whole(day.totals[key])) \(NutrientWords.unit(key))", target: r.map { NutrientWords.range(key, $0) } ?? "—",
+                        note: NutrientWords.missing(key, silent))
+    }
+    let rows: [TotalRow?] = [
         TotalRow(name: "Calories", amount: whole(day.totals["calories"]), target: range(t?.calories, "")),
         TotalRow(name: "Protein", amount: "\(whole(day.totals["protein_g"])) g", target: range(t?.protein_g, "g")),
-        TotalRow(name: "Carbs", amount: "\(whole(day.totals["carbs_g"])) g", target: "—"),
-        TotalRow(name: "Fat", amount: "\(whole(day.totals["fat_g"])) g", target: "—"),
+        extra("Carbs", "carbs_g", t?.carbs_g, true),
+        extra("Fat", "fat_g", t?.fat_g, true),
+        extra("Saturated fat", "saturated_fat_g", t?.saturated_fat_g, false),
         TotalRow(name: "Fiber", amount: "\(whole(day.totals["fiber_g"])) g", target: range(t?.fiber_g, "g")),
         TotalRow(name: "Sugar", amount: "\(whole(day.totals["sugar_g"])) g", target: "—"),
-        TotalRow(name: "Sodium", amount: "\(whole(day.totals["sodium_mg"])) mg", target: "—"),
+        extra("Added sugar", "added_sugar_g", t?.added_sugar_g, false),
+        extra("Sodium", "sodium_mg", t?.sodium_mg, true),
         TotalRow(name: "Water", amount: "\(whole(water(day.totals["water_ml"]))) \(units.waterUnit)", target: range(waterRange, units.waterUnit)),
     ]
+    return rows.compactMap { $0 }
 }
 
 /// The Food Log's summary bar (SPEC-06).

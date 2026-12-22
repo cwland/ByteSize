@@ -15,6 +15,17 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.0",
+    date: "2026-12-21",
+    title: "Targets for carbs, fat, saturated fat, added sugar and sodium",
+    added: [
+      "Plans now set targets for carbs, fat, saturated fat, added sugar and sodium. Change them in Goals › Edit targets; the last three show the USDA guideline and can go back to it.",
+      "Nutrients this week, Weekly trends and Day totals show the new targets, and say when foods had no sodium, added sugar or saturated fat data.",
+      "iPhone: the new targets on Goals, the Dashboard's daily totals and Nutrients this week.",
+    ],
+    changed: ["Your current plan gets the new targets from the day of this update. Earlier days have none."],
+  },
+  {
     version: "1.0.0",
     date: "2026-12-19",
     title: "iPhone widgets and controls",

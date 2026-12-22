@@ -5,7 +5,7 @@ import GoalsPage from "./GoalsPage";
 import { planPickerHref } from "../../plans";
 import { fakeServer } from "../../test/fakeServer";
 import { renderWithSession } from "../../test/renderWithSession";
-import { bodyA, m3Routes, plansA, steadyTargets } from "../../test/fixtures";
+import { bodyA, m3Routes, plansA, noNutrientRanges, nutrientRanges, steadyTargets } from "../../test/fixtures";
 import { glp1View } from "../../test/glp1Fixtures";
 import { weightJson } from "../../test/weightFixtures";
 
@@ -48,6 +48,68 @@ describe("Goals", () => {
     });
     expect(await screen.findByText("Your own targets")).toBeInTheDocument();
     expect(screen.getByText("1,810–2,000 cals")).toBeInTheDocument();
+  });
+
+  it("shows and edits the nutrient targets: limits only have a max, with the USDA guideline to go back to", async () => {
+    const server = fakeServer({
+      ...m3Routes,
+      "GET /api/targets": () => ({ targets: { ...steadyTargets, ...nutrientRanges, sodium_mg: { min: 0, max: 1500 } } }),
+      "PUT /api/targets": (b) => ({ targets: { ...b, plan: null, effectiveFrom: "2026-11-16" } }),
+    });
+    renderWithSession(<GoalsPage />);
+    const plan = await screen.findByRole("region", { name: "Plan" });
+    for (const text of ["127–226 g", "54–79 g", "under 23 g", "under 51 g", "under 1,500 mg"]) expect(within(plan).getByText(text)).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Edit targets" }));
+    expect(screen.queryByLabelText("Sodium min (mg)")).toBeNull();
+    expect(screen.getByLabelText("Sodium max (mg)")).toHaveValue(1500);
+    expect(screen.getByText("USDA: under 2,300 mg")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Use guideline for sodium" }));
+    expect(screen.getByLabelText("Sodium max (mg)")).toHaveValue(2300);
+    // The guideline follows the calories being typed
+    await user.clear(screen.getByLabelText("Calories max"));
+    await user.type(screen.getByLabelText("Calories max"), "2000");
+    expect(screen.getByText("USDA: under 10% of calories (about 50 g)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Use guideline for added sugar" }));
+    await user.clear(screen.getByLabelText("Carbs min (g)"));
+    await user.type(screen.getByLabelText("Carbs min (g)"), "0"); // 0 is a fine low end for carbs
+    await user.click(screen.getByRole("button", { name: "Save targets" }));
+    const put = server.writes().find((w) => w.method === "PUT" && w.path === "/api/targets")!;
+    expect(put.body).toMatchObject({ ...nutrientRanges, carbs_g: { min: 0, max: 226 }, added_sugar_g: { min: 0, max: 50 } });
+  });
+
+  it("a plan from before nutrient targets doesn't list them; left blank they aren't sent; half a range is an error", async () => {
+    const server = fakeServer({
+      ...m3Routes,
+      "GET /api/targets": () => ({ targets: { ...steadyTargets, ...noNutrientRanges } }),
+      "PUT /api/targets": (b) => ({ targets: { ...b, ...nutrientRanges, plan: null, effectiveFrom: "2026-11-16" } }),
+    });
+    renderWithSession(<GoalsPage />);
+    const plan = await screen.findByRole("region", { name: "Plan" });
+    expect(within(plan).queryByText("Sodium")).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Edit targets" }));
+    await user.type(screen.getByLabelText("Fat max (g)"), "70");
+    await user.click(screen.getByRole("button", { name: "Save targets" }));
+    expect(screen.getByText("Enter a min and max for fat")).toBeInTheDocument();
+    expect(server.writes()).toEqual([]);
+    await user.clear(screen.getByLabelText("Fat max (g)"));
+    await user.click(screen.getByRole("button", { name: "Save targets" }));
+    expect(Object.keys(server.writes()[0].body as object)).toEqual(["calories", "protein_g", "fiber_g", "water_ml"]);
+  });
+
+  it("a carbs target of 0-0 (protein takes all the calories) doesn't stop the others being saved", async () => {
+    const server = fakeServer({
+      ...m3Routes,
+      "GET /api/targets": () => ({ targets: { ...steadyTargets, ...nutrientRanges, carbs_g: { min: 0, max: 0 } } }),
+      "PUT /api/targets": (b) => ({ targets: { ...b, plan: null, effectiveFrom: "2026-11-16" } }),
+    });
+    renderWithSession(<GoalsPage />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Edit targets" }));
+    await user.click(screen.getByRole("button", { name: "Save targets" }));
+    expect(server.writes()[0].body).toMatchObject({ carbs_g: { min: 0, max: 0 } });
   });
 
   it("asks for today's targets in the person's time zone", async () => {

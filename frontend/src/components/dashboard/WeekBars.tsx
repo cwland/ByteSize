@@ -27,7 +27,7 @@ const short = (day: string) => {
 
 type Ghost = { day: string; logged: boolean; total: number };
 /** One day's bar: the calorie week's days fit this, and so do the nutrient and steps weeks' once mapped. */
-export type BarDay = { day: string; logged: boolean; total: number; status: DayStatus; byMeal?: Record<WeekMeal, number>; hit?: boolean };
+export type BarDay = { day: string; logged: boolean; total: number; status: DayStatus; byMeal?: Record<WeekMeal, number>; hit?: boolean; note?: string /* said after the figure: "2 foods had no sodium data" */ };
 type Mode = "compare" | "meals" | "nutrient" | "steps";
 type Props = {
   days: BarDay[];
@@ -68,10 +68,14 @@ const statusWord = (s: DayStatus, moreIsFine?: boolean) => (s === "below" ? ", u
 export default function WeekBars({ days, range, today, mode, ghost, label, moreIsFine, goalLine, unit = "calories" }: Props) {
   const top = scaleTop([...days.map((d) => d.total), ...(ghost ?? []).map((g) => g.total)], range, mode, goalLine);
   const y = (cal: number) => BASE - (cal / top) * (BASE - TOP);
-  const ticks =
-    mode === "steps"
-      ? [0, ...(goalLine !== undefined ? [goalLine] : [Math.round(top / 2)])]
-      : [0, ...(range ? [range.min, range.max] : [mode === "nutrient" ? Math.round(top / 2) : Math.round(top / 2 / 500) * 500])];
+  // A limit's range starts at 0, the same place as the axis
+  const ticks = [
+    ...new Set(
+      mode === "steps"
+        ? [0, ...(goalLine !== undefined ? [goalLine] : [Math.round(top / 2)])]
+        : [0, ...(range ? [range.min, range.max] : [mode === "nutrient" ? Math.round(top / 2) : Math.round(top / 2 / 500) * 500])],
+    ),
+  ];
   return (
     <div className="relative">
       <svg role="img" aria-label={label} viewBox={`0 0 ${W} 184`} className="block w-full">
@@ -142,7 +146,7 @@ export default function WeekBars({ days, range, today, mode, ghost, label, moreI
         count={days.length}
         className="absolute inset-y-0 right-0 flex"
         style={{ left: `${(LEFT / W) * 100}%` }}
-        name={(i) => `${short(days[i].day)}: ${days[i].logged ? `${fmt(days[i].total)} ${unit}${mode === "nutrient" ? statusWord(days[i].status, moreIsFine) : ""}` : "nothing logged"}`}
+        name={(i) => `${short(days[i].day)}: ${days[i].logged ? `${fmt(days[i].total)} ${unit}${mode === "nutrient" ? statusWord(days[i].status, moreIsFine) : ""}${days[i].note ? `, ${days[i].note}` : ""}` : "nothing logged"}`}
         tooltip={(i) => {
           const d = days[i];
           const g = ghost?.[i];
@@ -151,6 +155,7 @@ export default function WeekBars({ days, range, today, mode, ghost, label, moreI
               <p className="font-semibold">
                 {short(d.day)} · {d.logged ? fmt(d.total) : "Nothing logged"}
               </p>
+              {d.logged && d.note && <p className="text-subtle">{d.note}</p>}
               {mode === "compare" && g && <p className="text-subtle">Last week {g.logged ? fmt(g.total) : "—"}</p>}
               {mode === "meals" && d.logged && MEALS.map((m) => <p key={m} className="text-subtle">{`${MEAL_LABEL[m]} ${fmt(d.byMeal?.[m] ?? 0)}`}</p>)}
             </>

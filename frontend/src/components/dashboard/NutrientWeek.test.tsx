@@ -127,6 +127,40 @@ describe("Nutrients this week", () => {
     expect(await within(c).findByText("Range 110–130 g")).toBeInTheDocument();
   });
 
+  // A limit: a range from 0
+  const sodium = (over: Partial<Week> = {}): Week => {
+    const w = weekJson("calories");
+    return {
+      ...w,
+      nutrient: "sodium_mg",
+      moreIsFine: false,
+      range: { min: 0, max: 2300 },
+      days: w.days.map((d, i) => ({ ...d, total: i < 6 ? 2400 : 0, status: i < 6 ? (i === 2 ? "above" : "in") : null, missing: i === 1 ? 2 : i === 5 ? 1 : 0 })),
+      summary: { avgPerLoggedDay: 2100, loggedDays: 6, daysBelow: 0, daysIn: 4, daysAbove: 1 },
+      available: [...AVAILABLE, { nutrient: "fat_g", avgPerLoggedDay: 90, status: "above", missing: 0 }, { nutrient: "sodium_mg", avgPerLoggedDay: 2100, status: "in", missing: 3 }],
+      ...over,
+    };
+  };
+
+  it("a limit reads as under its number, has no Under swatch, and says which foods had no data", async () => {
+    localStorage.setItem("bytesize.nutrientWeekChip", "sodium_mg");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    show(true, () => sodium());
+    const c = await card();
+    expect(await within(c).findByText("2,100 mg avg/day")).toBeInTheDocument();
+    expect(within(c).getByText("Under 2,300 mg · today 2,400 mg so far")).toBeInTheDocument();
+    expect(within(c).getByText("4 in range · 1 over")).toBeInTheDocument();
+    expect(within(c).getByText("3 foods had no sodium data")).toBeInTheDocument();
+    expect(within(c).getByRole("button", { name: "Tue: 2,400 mg, in range, 2 foods had no sodium data" })).toBeInTheDocument();
+    expect(within(c).getByRole("button", { name: "Wed: 2,400 mg, over" })).toBeInTheDocument();
+    expect([...c.querySelectorAll("span[aria-hidden]")].map((s) => s.parentElement!.textContent)).toEqual(["In range", "Over", "Today so far"]);
+    // The side list: its status, and that the figure has gaps; over a fat range is a warning, unlike protein
+    expect(within(c).getByRole("button", { name: /Sodium 2,100 mg In range 3 foods had no data/ })).toBeInTheDocument();
+    expect(within(within(c).getByRole("button", { name: /Fat 90 g Above/ })).getByText("Above").className).toContain("text-error");
+    expect(errors.mock.calls.filter((x) => String(x[0]).includes("same key"))).toEqual([]);
+    errors.mockRestore();
+  });
+
   it("the wide layout lists every nutrient with its status word; clicking a row selects it", async () => {
     show(true);
     const c = await card();

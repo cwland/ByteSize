@@ -95,8 +95,13 @@ export type LogEntry = {
 };
 export type Range = { min: number; max: number };
 export type PlanId = "maintenance" | "relaxed" | "steady" | "accelerated" | "vigorous";
-export type Targets = { calories: Range; protein_g: Range; fiber_g: Range; water_ml: Range; plan: PlanId | null; effectiveFrom: string };
-export type TargetRanges = Pick<Targets, "calories" | "protein_g" | "fiber_g" | "water_ml">;
+/** Limits are ranges from 0. */
+export type LimitNutrient = "saturated_fat_g" | "added_sugar_g" | "sodium_mg";
+export type ExtraNutrient = "carbs_g" | "fat_g" | LimitNutrient;
+/** Null on targets saved before 1.1.0. */
+export type ExtraRanges = Partial<Record<ExtraNutrient, Range | null>>;
+export type Targets = ExtraRanges & { calories: Range; protein_g: Range; fiber_g: Range; water_ml: Range; plan: PlanId | null; effectiveFrom: string };
+export type TargetRanges = Omit<Targets, "plan" | "effectiveFrom">;
 export type Plan = {
   id: PlanId;
   name: string;
@@ -211,8 +216,8 @@ export type AfterInjection = {
   nextShot: string | null;
 };
 // M3 weekly trends, badges, vacation mode (GET /api/trends/weekly, /api/badges, /api/vacations)
-export type TrendKey = "calories" | "protein_g" | "fiber_g" | "water_ml";
-export type WeekTrend = { start: string; end: string; daysLogged: number; caloriesInRange?: number; avg: Record<TrendKey, number | null>; status: Record<TrendKey, "below" | "in" | "above" | null>; weightChangeKg: number | null };
+export type TrendKey = "calories" | "protein_g" | "fiber_g" | "water_ml" | ExtraNutrient;
+export type WeekTrend = { start: string; end: string; daysLogged: number; caloriesInRange?: number; avg: Record<TrendKey, number | null>; status: Record<TrendKey, "below" | "in" | "above" | null>; missing?: Record<LimitNutrient, number> /* foods that didn't say */; weightChangeKg: number | null };
 // count: Goal met only (§40c) — goals completed; earnedOn is the latest one's day
 export type Badge = { id: string; earnedOn: string | null; seen: boolean; count?: number };
 export type Vacation = { id: number; from: string; to: string };
@@ -381,7 +386,7 @@ export interface CaloriesWeek {
 }
 
 // Chart widgets (0.28.0): GET /api/stats/*. The server works out every figure; the widgets only draw them.
-export type StatNutrient = "calories" | "protein_g" | "fiber_g";
+export type StatNutrient = "calories" | "protein_g" | "fiber_g" | ExtraNutrient;
 export interface NutrientWeekDay {
   day: string;
   logged: boolean;
@@ -390,6 +395,7 @@ export interface NutrientWeekDay {
   rangeMax: number | null;
   status: DayStatus;
   isToday: boolean;
+  missing?: number; // limits only: foods that didn't say (counted as 0)
 }
 export interface NutrientWeek {
   weekStart: string;
@@ -400,7 +406,7 @@ export interface NutrientWeek {
   range: { min: number; max: number } | null;
   days: NutrientWeekDay[];
   summary: { avgPerLoggedDay: number | null; loggedDays: number; daysBelow: number; daysIn: number; daysAbove: number };
-  available: { nutrient: StatNutrient; avgPerLoggedDay: number | null; status: DayStatus }[];
+  available: { nutrient: StatNutrient; avgPerLoggedDay: number | null; status: DayStatus; missing?: number }[];
 }
 export interface CaloriesMonthDay {
   day: string;

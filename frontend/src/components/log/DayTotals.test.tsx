@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import DayTotals from "./DayTotals";
-import { dayJson, entryJson } from "../../test/fixtures";
+import { dayJson, entryJson, nutrientRanges } from "../../test/fixtures";
 import type { Day } from "../../types";
 
 // The Day totals widget (the old Log page's card): eaten vs the day's target range. §31: a nutrient a food
@@ -36,6 +36,16 @@ describe("Day totals", () => {
     expect(row("Sodium")).toEqual(["0 mg", "—"]);
     expect(row("Water")).toEqual(["16 fl oz", "64–128 fl oz"]);
     expect(table).not.toHaveTextContent(/unknown/);
+  });
+
+  it("with nutrient targets: carbs, fat, the limits, and the foods with no data", () => {
+    show({ ...day, targets: { ...day.targets!, ...nutrientRanges } });
+    expect(row("Carbs")).toEqual(["31 g", "127–226 g"]);
+    expect(row("Fat")).toEqual(["24 g", "54–79 g"]);
+    expect(row("Saturated fat")).toEqual(["0 g2 foods had no data", "under 23 g"]);
+    expect(row("Sugar")).toEqual(["0 g", "—"]);
+    expect(row("Added sugar")).toEqual(["0 g2 foods had no data", "under 51 g"]);
+    expect(row("Sodium")).toEqual(["0 mg2 foods had no data", "under 2,300 mg"]);
   });
 
   it("with no plan every target is —", () => {

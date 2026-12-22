@@ -1,7 +1,8 @@
-import { createContext, useContext } from "react";
+import { createContext, Fragment, useContext } from "react";
 import { Target } from "lucide-react";
 import { useSession } from "../../session";
 import type { Targets } from "../../types";
+import { EXTRA_ROWS, rangeText } from "../../nutrientTargets";
 import { fmt, waterUnit, waterValue } from "../../units";
 import { planName } from "../../plans";
 import { linkButton, primaryButton, secondaryButton } from "../ui/styles";
@@ -46,6 +47,17 @@ export function YourPlan() {
         <dd className="font-semibold tabular">{`${fmt(targets.fiber_g.min)}–${fmt(targets.fiber_g.max)} g`}</dd>
         <dt className="text-subtle">Water</dt>
         <dd className="font-semibold tabular">{`${fmt(water(targets.water_ml.min))}–${fmt(water(targets.water_ml.max))} ${waterUnit(user.units)}`}</dd>
+        {EXTRA_ROWS.map(({ key, label }) => {
+          const r = targets[key];
+          return (
+            r && (
+              <Fragment key={key}>
+                <dt className="text-subtle">{label}</dt>
+                <dd className="font-semibold tabular">{rangeText(key, r)}</dd>
+              </Fragment>
+            )
+          );
+        })}
       </dl>
       <div className="mt-5 flex flex-wrap gap-3">
         <button type="button" onClick={() => setMode("plan")} className={primaryButton}>

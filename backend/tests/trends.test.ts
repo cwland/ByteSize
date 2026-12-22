@@ -23,7 +23,9 @@ const logToast = async (day: string, foodId = toastId) => {
 const logWater = async (day: string, water_ml: number) => expect((await t.api("POST", "/api/log", { day, meal: "supplements", water_ml })).status).toBe(200);
 const weekly = async (q = "") => (await t.api("GET", `/api/trends/weekly${q}`)).body.weeks;
 const streakNow = async () => (await t.api("GET", "/api/day/today")).body.streak;
-const NULLS = { calories: null, protein_g: null, fiber_g: null, water_ml: null };
+const FIVE = { carbs_g: null, fat_g: null, saturated_fat_g: null, added_sugar_g: null, sodium_mg: null };
+const NULLS = { calories: null, protein_g: null, fiber_g: null, water_ml: null, ...FIVE };
+const missing = (n: number) => ({ saturated_fat_g: n, added_sugar_g: n, sodium_mg: n });
 
 describe("trend (pure)", () => {
   it("smooths by days between weigh-ins: trend0 = w0, trend += (w - trend) * (1 - 0.9^gap)", () => {
@@ -52,11 +54,12 @@ describe("weekly trends", () => {
         end: "2026-11-21",
         daysLogged: 2,
         caloriesInRange: 0, // no targets: no day is judged
-        avg: { calories: 240, protein_g: 9, fiber_g: 6, water_ml: 1000 }, // water: over logged days with water logged
+        avg: { calories: 240, protein_g: 9, fiber_g: 6, water_ml: 1000, ...FIVE }, // water: over logged days with water logged
         status: NULLS, // no targets
+        missing: missing(2), // two entries (the 17th's toasts are one line); toast says nothing about the limits
         weightChangeKg: null,
       },
-      { start: "2026-11-08", end: "2026-11-14", daysLogged: 0, caloriesInRange: 0, avg: NULLS, status: NULLS, weightChangeKg: null },
+      { start: "2026-11-08", end: "2026-11-14", daysLogged: 0, caloriesInRange: 0, avg: NULLS, status: NULLS, missing: missing(0), weightChangeKg: null },
     ]);
     expect(await weekly()).toHaveLength(12);
     expect((await t.api("GET", "/api/trends/weekly?weeks=0")).status).toBe(400);
@@ -96,7 +99,7 @@ describe("weekly trends", () => {
     await logToast("2026-11-17", plain.id);
     await logToast("2026-11-17"); // toast has fiber: only that day counts toward fiber
     const [w] = await weekly("?weeks=1");
-    expect(w.avg).toEqual({ calories: 180, protein_g: 6, fiber_g: 4, water_ml: null }); // no water logged either
+    expect(w.avg).toEqual({ calories: 180, protein_g: 6, fiber_g: 4, water_ml: null, ...FIVE }); // no water logged either
   });
 
   it("judges each average against the targets in force", async () => {
@@ -111,9 +114,21 @@ describe("weekly trends", () => {
     await logWater("2026-11-16", 500);
     await logToast("2026-11-10");
     const [now, before] = await weekly("?weeks=2");
-    expect(now.status).toEqual({ calories: "above", protein_g: "below", fiber_g: "above", water_ml: "in" });
-    expect(before.avg).toEqual({ calories: 160, protein_g: 6, fiber_g: 4, water_ml: null });
-    expect(before.status).toEqual({ calories: "below", protein_g: "below", fiber_g: "in", water_ml: null });
+    expect(now.status).toEqual({ calories: "above", protein_g: "below", fiber_g: "above", water_ml: "in", ...FIVE });
+    expect(before.avg).toEqual({ calories: 160, protein_g: 6, fiber_g: 4, water_ml: null, ...FIVE });
+    expect(before.status).toEqual({ calories: "below", protein_g: "below", fiber_g: "in", water_ml: null, ...FIVE });
+  });
+
+  it("judges the nutrient targets, leaving out days with no data and counting those foods", async () => {
+    const t1 = { userId, plan: null, caloriesMin: 200, caloriesMax: 300, proteinMin: 10, proteinMax: 20, fiberMin: 1, fiberMax: 5, waterMin: 400, waterMax: 600, carbsMin: 50, carbsMax: 60, fatMin: 1, fatMax: 5, saturatedFatMin: 0, saturatedFatMax: 5, addedSugarMin: 0, addedSugarMax: 50, sodiumMin: 0, sodiumMax: 2300 };
+    await t.db.insert(targets).values({ ...t1, effectiveFrom: "2026-11-01" });
+    const soup = (await t.api("POST", "/api/my-foods", { name: "Soup", servings: [{ label: "1 bowl", grams: 300 }], nutrients: { calories: 200, carbs_g: 20, sodium_mg: 2400, added_sugar_g: 3 } })).body.food.id;
+    await logToast("2026-11-16", soup);
+    await logToast("2026-11-17"); // no sodium data: that day doesn't lower the average
+    const [w] = await weekly("?weeks=1");
+    expect(w.avg).toMatchObject({ carbs_g: 20, fat_g: null, saturated_fat_g: null, added_sugar_g: 3, sodium_mg: 2400 });
+    expect(w.status).toMatchObject({ carbs_g: "below", fat_g: null, saturated_fat_g: null, added_sugar_g: "in", sodium_mg: "above" });
+    expect(w.missing).toEqual({ saturated_fat_g: 2, added_sugar_g: 1, sodium_mg: 1 });
   });
 
   it("a week's calorie status is its average calories against that week's range: above, in, below; no plan or no logged days = null", async () => {

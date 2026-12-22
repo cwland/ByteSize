@@ -8,7 +8,7 @@ import { addDays, DAY, daysBetween, todayFor } from "../lib/days.js";
 import { weekStartOf } from "../lib/trends.js";
 import { calorieDays, calorieWeeks, weekStartFor } from "../lib/calorieDays.js";
 import { daySteps, earnedOf } from "../lib/activity.js";
-import { sumNutrients, type Nutrients } from "../lib/nutrients.js";
+import { isLimit, LIMIT_KEYS, missingCount, sumNutrients, type LimitKey, type Nutrients } from "../lib/nutrients.js";
 import { macroShares, MORE_IS_FINE, meanOf, monthDays, roundStat, STAT_NUTRIENTS, statusOf, stepsGoalPerDay } from "../lib/stats.js";
 import { activeStepsGoalOn } from "../lib/goalsData.js";
 import { targetsOn } from "./body-plans.js";
@@ -21,9 +21,9 @@ const dayQuery = z.object({ day: DAY.optional() });
 const nutrientQuery = z.object({ day: DAY.optional(), nutrient: z.enum(STAT_NUTRIENTS).default("calories") });
 const monthQuery = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use a month like 2026-12").optional() });
 
-type DayTotals = ReturnType<typeof sumNutrients>;
+type DayTotals = ReturnType<typeof sumNutrients> & { missing: Record<LimitKey, number> };
 
-/** The person's food by day (water left out) from `from` to `to`: each day's totals, only days with an entry. */
+/** The person's food by day (water left out) from `from` to `to`: each day's totals (and how many foods left out each limit), only days with an entry. */
 async function foodDays(db: Db, userId: number, from: string, to: string): Promise<Map<string, DayTotals>> {
   const byDay = new Map<string, Nutrients[]>();
   if (from > to) return new Map();
@@ -32,7 +32,7 @@ async function foodDays(db: Db, userId: number, from: string, to: string): Promi
     .from(logEntries)
     .where(and(eq(logEntries.userId, userId), ne(logEntries.source, "water"), gte(logEntries.day, from), lte(logEntries.day, to)));
   for (const r of rows) byDay.set(r.day, [...(byDay.get(r.day) ?? []), r.nutrients as Nutrients]);
-  return new Map([...byDay].map(([d, list]) => [d, sumNutrients(list)]));
+  return new Map([...byDay].map(([d, list]) => [d, { ...sumNutrients(list), missing: Object.fromEntries(LIMIT_KEYS.map((k) => [k, missingCount(list, k)])) as Record<LimitKey, number> }]));
 }
 
 /** The week holding `day` from the person's week start. */
@@ -61,13 +61,15 @@ async function nutrientWeek(app: FastifyInstance, userId: number, query: z.infer
   ]);
   const judgedOn = new Map(judged.map((j) => [j.day, j]));
 
+  // A blank counts as 0; for the limits, say how many foods were blank, so a low day isn't taken for a good one
+  const missingOn = (d: string, n: string) => (d <= today && isLimit(n) ? (food.get(d)?.missing[n] ?? 0) : 0);
   const days = dates.map((d, i) => {
     const totals = d <= today ? food.get(d) : undefined;
     const j = judgedOn.get(d);
     const range = nutrient === "calories" ? rangeOf(j?.range ?? plans[i]?.calories) : rangeOf(plans[i]?.[nutrient]);
     const total = totals ? roundStat(nutrient, totals[nutrient] ?? 0) : 0;
     const status = !totals ? null : nutrient === "calories" ? (j?.status ?? null) : statusOf(total, range);
-    return { day: d, logged: !!totals, total, rangeMin: range?.min ?? null, rangeMax: range?.max ?? null, status, isToday: d === today };
+    return { day: d, logged: !!totals, total, rangeMin: range?.min ?? null, rangeMax: range?.max ?? null, status, isToday: d === today, missing: missingOn(d, nutrient) };
   });
 
   // Today is "so far": the counts hold finished days only; the average takes every logged day
@@ -94,9 +96,9 @@ async function nutrientWeek(app: FastifyInstance, userId: number, query: z.infer
       daysAbove: count("above"),
     },
     available: plan
-      ? STAT_NUTRIENTS.map((n) => {
+      ? STAT_NUTRIENTS.filter((n) => plan[n]).map((n) => {
           const avg = average(n, (t) => t[n]);
-          return { nutrient: n, avgPerLoggedDay: avg, status: avg === null ? null : statusOf(avg, plan[n]) };
+          return { nutrient: n, avgPerLoggedDay: avg, status: avg === null ? null : statusOf(avg, plan[n]), missing: dates.reduce((sum, d) => sum + missingOn(d, n), 0) };
         })
       : [],
   };

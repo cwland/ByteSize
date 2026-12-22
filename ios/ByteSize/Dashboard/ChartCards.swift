@@ -273,27 +273,22 @@ struct NutrientWeekCard: View {
     @AppStorage("nutrientWeekChip") private var chip = "calories"
     @Environment(\.palette) private var palette
 
-    private static let known = ["calories", "protein_g", "fiber_g"]
-    private static let names = ["calories": "Calories", "protein_g": "Protein", "fiber_g": "Fiber"]
-    private var nutrient: String { Self.known.contains(chip) ? chip : "calories" }
+    private var nutrient: String { NutrientWords.shown(chosen: chip, available: dashboard.nutrientWeek.value?.available.map(\.nutrient)) }
+    private var isLimit: Bool { NutrientWords.isLimit(nutrient) }
     private var key: String { dashboard.nutrientWeekKey(nutrient) }
-    private var unit: String { nutrient == "calories" ? "cal" : "g" }
+    private var unit: String { NutrientWords.unit(nutrient) }
 
     var body: some View {
         let model = dashboard.nutrientWeek
         let week = model.value(for: key)
         Card {
             ChartHeader(title: "Nutrients this week", trailing: week.map { weekRangeText(start: $0.weekStart, end: $0.weekEnd) })
-            if let available = model.value?.available, !available.isEmpty { chips(available.map(\.nutrient)) }
+            if let available = model.value?.available, !available.isEmpty { chips(available.map(\.nutrient).filter { NutrientWords.chip($0) != nil }) }
             PhaseBody(phase: model.phase(for: key)) {
                 if let week { content(week) }
             }
         }
         .task(id: "\(key)|\(dashboard.chartRevision)") { await dashboard.showNutrientWeek(nutrient: nutrient) }
-        // a remembered nutrient this person no longer has a range for: the first one they do
-        .onChange(of: model.value?.available.map(\.nutrient)) { _, list in
-            if let list, let first = list.first, !list.contains(nutrient) { chip = first }
-        }
     }
 
     /// Chips wrap onto more lines; they never scroll sideways
@@ -302,7 +297,7 @@ struct NutrientWeekCard: View {
             ForEach(list, id: \.self) { n in
                 let on = n == nutrient
                 Button { chip = n } label: {
-                    Text(Self.names[n] ?? n)
+                    Text(NutrientWords.chip(n) ?? n)
                         .font(.subheadline.weight(on ? .bold : .medium))
                         .foregroundStyle(palette.color(on ? "on-primary" : "ink"))
                         .padding(.horizontal, 14)
@@ -321,23 +316,23 @@ struct NutrientWeekCard: View {
         } else if w.summary.loggedDays == 0 {
             Note("Nothing logged this week yet")
         } else {
-            let overWord = nutrient == "calories" ? "over" : "above"
+            let overWord = w.moreIsFine ? "above" : "over"
             let today = w.days.first { $0.isToday && $0.logged }
-            let rangeText = w.range.map { "Range \(groupedText($0.min))–\(groupedText($0.max)) \(unit)" }
+            let rangeText = w.range.map { isLimit ? "Under \(groupedText($0.max)) \(unit)" : "Range \(groupedText($0.min))–\(groupedText($0.max)) \(unit)" }
             Headline(
                 big: groupedText(w.summary.avgPerLoggedDay ?? 0),
                 unit: "\(unit) avg/day",
                 detail: [rangeText, today.map { "today \(groupedText($0.total)) \(unit) so far" }].compactMap { $0 }.joined(separator: " · ")
             )
             WeekChart(bars: bars(w, overWord: overWord), top: top(w), range: w.range, identifier: "nutrientChart")
-            Legend(items: [
-                (.fill(palette.color("success").opacity(0.45)), "Under"),
+            Legend(items: (isLimit ? [] : [(.fill(palette.color("success").opacity(0.45)), "Under")]) + [
                 (.fill(palette.color("success")), "In range"),
                 (.fill(palette.color(w.moreIsFine ? "info" : "error")), w.moreIsFine ? "Above" : "Over"),
                 (.dashed(palette.color("success")), "Today so far"),
             ])
             let counts = countsText(w.summary, overWord: overWord)
             if w.range != nil, !counts.isEmpty { Note(counts) }
+            if let gaps = NutrientWords.missing(nutrient, w.missing) { Note(gaps) }
         }
     }
 
@@ -346,15 +341,16 @@ struct NutrientWeekCard: View {
     }
 
     private func bars(_ w: NutrientWeek, overWord: String) -> [DayBar] {
-        let name = Self.names[nutrient] ?? nutrient
+        let name = NutrientWords.chip(nutrient) ?? nutrient
         return w.days.map { d in
             let shown = d.logged && d.day <= w.today
             let word = statusWord(d.status, overWord: overWord)
+            let gaps = NutrientWords.missing(nutrient, d.missing).map { ", \($0)" } ?? ""
             return DayBar(
                 id: d.day, label: shortWeekday(d.day), value: shown ? d.total : nil,
                 valueText: groupedText(d.total),
                 fill: statusColor(d.status, moreIsFine: w.moreIsFine, palette),
-                words: "\(shortWeekday(d.day)): \(shown ? "\(groupedText(d.total)) \(unit) \(name.lowercased())\(word.isEmpty ? "" : ", \(word)")\(d.isToday ? ", today so far" : "")" : "nothing logged")",
+                words: "\(shortWeekday(d.day)): \(shown ? "\(groupedText(d.total)) \(unit) \(name.lowercased())\(word.isEmpty ? "" : ", \(word)")\(d.isToday ? ", today so far" : "")\(gaps)" : "nothing logged")",
                 isToday: d.isToday
             )
         }

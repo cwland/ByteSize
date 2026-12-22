@@ -382,6 +382,14 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(protein.isSelected)
         shot("42-nutrients-this-week")
 
+        // A limit: under it is in range, with no "under" days, and the foods that didn't say
+        let sodium = reveal(app.buttons["Sodium"].firstMatch)
+        sodium.tap()
+        XCTAssertTrue(app.staticTexts["3 in range · 2 over"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["2 foods had no sodium data"].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Under 2,300 mg")).firstMatch.exists)
+        shot("42b-nutrients-sodium")
+
         // Weight trend, with the estimated goal date as a range
         XCTAssertTrue(reveal(app.staticTexts["Weight trend"]).waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Apr 12 – May 3, 2027")).firstMatch.waitForExistence(timeout: 5))
@@ -1514,6 +1522,16 @@ final class SmokeUITests: XCTestCase {
     }
 
     // MARK: - I4 Goals
+
+    /// 1.1.0: carbs, fat and the limits are listed with the other targets (read only)
+    func testGoalsListsNutrientTargets() {
+        signedIn()
+        openGoals()
+        XCTAssertTrue(app.staticTexts["127–226 g"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Added sugar"].exists)
+        XCTAssertTrue(app.staticTexts["Under 2,300 mg"].exists)
+        shot("45-goals-nutrient-targets")
+    }
 
     private func openGoals() {
         app.buttons["Goals"].tap()

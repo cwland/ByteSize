@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api } from "../../api";
 import { useSession } from "../../session";
 import { dayRange } from "../../format";
-import type { TrendKey, Units, WeekTrend } from "../../types";
+import type { ExtraNutrient, TrendKey, Units, WeekTrend } from "../../types";
+import { EXTRA_ROWS, LIMITS, missingText } from "../../nutrientTargets";
 import { fmt, kgToLb, waterUnit, waterValue } from "../../units";
 import { Notice, errorMsg, type Msg } from "../ui/Notice";
 import { linkButton } from "../ui/styles";
@@ -17,6 +18,9 @@ const MARKS = {
   below: { sign: "↓", label: "below range", tone: "text-warning" },
   above: { sign: "↑", label: "above range", tone: "text-warning" },
 } as const;
+
+// The nutrient targets, with names short enough for a column
+const EXTRA = EXTRA_ROWS.map((r) => ({ ...r, label: r.key === "saturated_fat_g" ? "Sat. fat" : r.label }));
 
 // "−1.4 lb" / "+0.6 kg" / "0 lb"; unknown stays "—"
 export function weightChange(kg: number | null, units: Units) {
@@ -59,7 +63,27 @@ function averages(week: WeekTrend, units: Units) {
     protein_g: show(avg.protein_g, (n) => `${fmt(n)} g`),
     fiber_g: show(avg.fiber_g, (n) => `${fmt(n)} g`),
     water_ml: show(avg.water_ml, (n) => `${fmt(waterValue(n, units))} ${waterUnit(units)}`),
+    ...(Object.fromEntries(EXTRA.map(({ key, unit }) => [key, show(avg[key] ?? null, (n) => `${fmt(n)} ${unit}`)])) as Record<ExtraNutrient, string | null>),
   };
+}
+
+const hasExtras = (week: WeekTrend) => EXTRA.some(({ key }) => (week.avg[key] ?? null) !== null);
+
+// Carbs, fat and the limits, with the foods that said nothing about a limit (nothing for a week without any of them)
+function Extras({ week, units }: { week: WeekTrend; units: Units }) {
+  if (!hasExtras(week)) return null;
+  const a = averages(week, units);
+  const gaps = LIMITS.flatMap((k) => missingText(k, week.missing?.[k]) ?? []);
+  return (
+    <>
+      <div className="mt-1.5 grid grid-cols-3 gap-2 sm:grid-cols-5">
+        {EXTRA.map(({ key, label }) => (
+          <Cell key={key} name={label} value={a[key]} status={week.status[key]} />
+        ))}
+      </div>
+      {gaps.length > 0 && <p className="mt-1.5 text-xs text-muted">{gaps.join(" · ")}</p>}
+    </>
+  );
 }
 
 function WeekRow({ week, units }: { week: WeekTrend; units: Units }) {
@@ -82,6 +106,7 @@ function WeekRow({ week, units }: { week: WeekTrend; units: Units }) {
         <Cell name="Fiber" value={a.fiber_g} status={status.fiber_g} />
         <Cell name="Water" value={a.water_ml} status={status.water_ml} />
       </div>
+      <Extras week={week} units={units} />
     </li>
   );
 }
@@ -105,23 +130,32 @@ function WeekTable({ weeks, units }: { weeks: WeekTrend[]; units: Units }) {
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line">
+        <tbody>
           {weeks.map((w) => {
             const a = averages(w, units);
             return (
-              <tr key={w.start}>
-                <th scope="row" className="py-2.5 pr-3 text-left font-semibold whitespace-nowrap">
-                  {dayRange(w.start, w.end)}
-                </th>
-                {KEYS.map((k) => (
-                  <td key={k} className={`${num} font-semibold`}>
-                    {a[k] ?? "—"}
-                    <Mark value={a[k]} status={w.status[k]} />
-                  </td>
-                ))}
-                <td className={`${num} font-semibold`}>{weightChange(w.weightChangeKg, units)}</td>
-                <td className={`${num} pr-0 text-subtle`}>{w.daysLogged === 0 ? "Nothing logged" : `${w.daysLogged} ${w.daysLogged === 1 ? "day" : "days"}${w.caloriesInRange !== undefined ? ` · ${w.caloriesInRange} in range` : ""}`}</td>
-              </tr>
+              <Fragment key={w.start}>
+                <tr className="border-t border-line first:border-t-0">
+                  <th scope="row" className="py-2.5 pr-3 text-left font-semibold whitespace-nowrap">
+                    {dayRange(w.start, w.end)}
+                  </th>
+                  {KEYS.map((k) => (
+                    <td key={k} className={`${num} font-semibold`}>
+                      {a[k] ?? "—"}
+                      <Mark value={a[k]} status={w.status[k]} />
+                    </td>
+                  ))}
+                  <td className={`${num} font-semibold`}>{weightChange(w.weightChangeKg, units)}</td>
+                  <td className={`${num} pr-0 text-subtle`}>{w.daysLogged === 0 ? "Nothing logged" : `${w.daysLogged} ${w.daysLogged === 1 ? "day" : "days"}${w.caloriesInRange !== undefined ? ` · ${w.caloriesInRange} in range` : ""}`}</td>
+                </tr>
+                {hasExtras(w) && (
+                  <tr>
+                    <td colSpan={7} className="pb-3">
+                      <Extras week={w} units={units} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             );
           })}
         </tbody>

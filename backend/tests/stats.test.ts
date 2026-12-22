@@ -87,10 +87,40 @@ describe("GET /api/stats/nutrient-week", () => {
     await eat("2026-12-15", { calories: 1700, protein_g: 140, fiber_g: 30 });
     const w = await get("nutrient-week");
     expect(w.available).toEqual([
-      { nutrient: "calories", avgPerLoggedDay: 1750, status: "in" },
-      { nutrient: "protein_g", avgPerLoggedDay: 130, status: "in" },
-      { nutrient: "fiber_g", avgPerLoggedDay: 25.3, status: "in" },
+      { nutrient: "calories", avgPerLoggedDay: 1750, status: "in", missing: 0 },
+      { nutrient: "protein_g", avgPerLoggedDay: 130, status: "in", missing: 0 },
+      { nutrient: "fiber_g", avgPerLoggedDay: 25.3, status: "in", missing: 0 },
     ]);
+  });
+
+  const LIMITS = { carbsMin: 150, carbsMax: 200, fatMin: 40, fatMax: 70, saturatedFatMin: 0, saturatedFatMax: 20, addedSugarMin: 0, addedSugarMax: 50, sodiumMin: 0, sodiumMax: 2300 };
+  it("judges a limit from 0: under it is in range, over it is over, and says which foods had no data", async () => {
+    await plan("2026-11-01", LIMITS);
+    await eat("2026-12-14", { calories: 500, sodium_mg: 2400.4 });
+    await eat("2026-12-15", { calories: 500, sodium_mg: 0 });
+    await eat("2026-12-15", { calories: 500 });
+    await eat("2026-12-15", { calories: 500 });
+    await eat("2026-12-19", { calories: 500 }); // today
+    const w = await get("nutrient-week", "?nutrient=sodium_mg");
+    expect(w).toMatchObject({ moreIsFine: false, range: { min: 0, max: 2300 } });
+    expect(w.days.slice(0, 3).map((d: any) => [d.total, d.status, d.missing])).toEqual([[2400, "above", 0], [0, "in", 2], [0, null, 0]]);
+    expect(w.days[5]).toMatchObject({ isToday: true, missing: 1 });
+    expect(w.summary).toMatchObject({ avgPerLoggedDay: 800, daysBelow: 0, daysIn: 1, daysAbove: 1 });
+    expect(w.available.map((a: any) => a.nutrient)).toEqual(["calories", "protein_g", "fiber_g", "carbs_g", "fat_g", "saturated_fat_g", "added_sugar_g", "sodium_mg"]);
+    expect(w.available.find((a: any) => a.nutrient === "sodium_mg")).toEqual({ nutrient: "sodium_mg", avgPerLoggedDay: 800, status: "in", missing: 3 });
+    // Only the limits say so
+    expect((await get("nutrient-week", "?nutrient=carbs_g")).days[0]).toMatchObject({ status: "below", missing: 0 });
+  });
+
+  it("days before nutrient targets have no status, and a plan without them doesn't list them", async () => {
+    await plan();
+    await plan("2026-12-16", LIMITS);
+    await eat("2026-12-14", { calories: 500, sodium_mg: 3000 });
+    await eat("2026-12-17", { calories: 500, sodium_mg: 3000 });
+    const w = await get("nutrient-week", "?nutrient=sodium_mg");
+    expect(w.days[0]).toMatchObject({ total: 3000, status: null, rangeMax: null });
+    expect(w.days[3].status).toBe("above");
+    expect((await get("nutrient-week", "?day=2026-12-14")).available.map((a: any) => a.nutrient)).toEqual(["calories", "protein_g", "fiber_g"]);
   });
 
   it("with no plan or nothing logged: no ranges, no statuses, no averages, no NaN", async () => {
