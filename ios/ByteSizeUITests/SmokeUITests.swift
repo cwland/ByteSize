@@ -502,6 +502,7 @@ final class SmokeUITests: XCTestCase {
         XCTAssertFalse(app.buttons["keyboardDone"].exists, "no Done bar")
         app.textFields["Brand (optional)"].tap()
         XCTAssertFalse(waitUntil(timeout: 1.5) { !self.app.keyboards.firstMatch.exists }, "another box keeps the keyboard")
+        shot("new-food-typing")
         app.staticTexts["Servings"].firstMatch.tap()
         XCTAssertTrue(waitUntil { !self.app.keyboards.firstMatch.exists }, "a tap on the form closes it")
         type("foodName", "!")
@@ -876,6 +877,28 @@ final class SmokeUITests: XCTestCase {
         closeKeyboard()
         app.buttons["logButton"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
+    }
+
+    /// 1.1.1: while typing, the tab bar is under the keyboard and the Add button sits right above it (no gap where the bar was)
+    func testTabBarStaysUnderTheKeyboard() {
+        signedIn()
+        useTypedAmounts()
+        app.buttons["My Foods"].tap()
+        XCTAssertTrue(app.buttons["myFood-201"].waitForExistence(timeout: 5))
+        app.buttons["myFood-201"].tap()
+        let serving = app.buttons["servingRow"]
+        XCTAssertTrue(serving.waitForExistence(timeout: 5))
+        let add = app.buttons["logButton"]
+        XCTAssertLessThan(add.frame.maxY, app.buttons["Goals"].frame.minY, "clear of the tab bar before typing")
+        serving.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitUntil { add.frame.maxY <= keyboard.frame.minY && keyboard.frame.minY - add.frame.maxY < 40 },
+                      "Add is right above the keyboard (\(add.frame.maxY) vs \(keyboard.frame.minY))")
+        XCTAssertGreaterThan(app.buttons["Goals"].frame.midY, keyboard.frame.minY, "the tab bar is under the keyboard")
+        shot("typing-in-a-tab")
+        closeKeyboard()
+        XCTAssertTrue(waitUntil { add.frame.maxY < self.app.buttons["Goals"].frame.minY }, "clear of the tab bar again")
     }
 
     /// Typed: editing a logged entry to an amount the wheels don't have.
