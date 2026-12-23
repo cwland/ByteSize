@@ -32,10 +32,12 @@ struct MainTabView: View {
             .environment(\.tabBarClearance, keyboardUp ? 0 : TabBar.height)
 
             RadialMenu(shell: shell)
-            // Stays at the bottom, under the keyboard: riding on top of it, it covered the next box down
+            // Under the keyboard while typing (riding on top of it, it covered the next box down), and hidden: the
+            // keyboard is see-through
             TabBar(shell: shell)
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .ignoresSafeArea(.keyboard, edges: .bottom)
+                .opacity(keyboardUp ? 0 : 1)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }

@@ -879,8 +879,8 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
     }
 
-    /// 1.1.1: while typing, the tab bar is under the keyboard and the Add button sits right above it (no gap where the bar was)
-    func testTabBarStaysUnderTheKeyboard() {
+    /// 1.1.1: while typing, the tab bar is hidden and the Add button sits right above it (no gap where the bar was)
+    func testTabBarHidesWhileTyping() {
         signedIn()
         useTypedAmounts()
         app.buttons["My Foods"].tap()
@@ -895,10 +895,10 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
         XCTAssertTrue(waitUntil { add.frame.maxY <= keyboard.frame.minY && keyboard.frame.minY - add.frame.maxY < 40 },
                       "Add is right above the keyboard (\(add.frame.maxY) vs \(keyboard.frame.minY))")
-        XCTAssertGreaterThan(app.buttons["Goals"].frame.midY, keyboard.frame.minY, "the tab bar is under the keyboard")
+        XCTAssertFalse(app.buttons["Goals"].isHittable, "the tab bar is out of the way")
         shot("typing-in-a-tab")
         closeKeyboard()
-        XCTAssertTrue(waitUntil { add.frame.maxY < self.app.buttons["Goals"].frame.minY }, "clear of the tab bar again")
+        XCTAssertTrue(waitUntil { self.app.buttons["Goals"].isHittable && add.frame.maxY < self.app.buttons["Goals"].frame.minY }, "the tab bar is back, and Add is clear of it")
     }
 
     /// Typed: editing a logged entry to an amount the wheels don't have.
