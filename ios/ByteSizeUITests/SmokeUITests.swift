@@ -1016,7 +1016,8 @@ final class SmokeUITests: XCTestCase {
     private func clearOfTabBar(_ element: XCUIElement) -> XCUIElement {
         let bottom = app.windows.firstMatch.frame.maxY - 150
         for _ in 0..<10 where !(element.exists && element.isHittable && element.frame.maxY < bottom) {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            // along the edge, beside the cards: a slow drag that starts on a chart picks a bar instead of scrolling
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.7))
             from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .default, thenHoldForDuration: 0.2)
         }
         return element
