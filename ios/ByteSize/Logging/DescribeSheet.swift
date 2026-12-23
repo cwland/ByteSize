@@ -9,6 +9,7 @@ struct DescribeSheet: View {
     /// After Log all: the (+) menu's sheet closes; inside Track Food it goes back to the search.
     let onLogged: (String) -> Void
     @FocusState private var typing: Bool
+    @State private var appeared = false
     @State private var editing: EstimatePick?
     @State private var opened: OpenedFood?
     @Environment(\.palette) private var palette
@@ -62,6 +63,10 @@ struct DescribeSheet: View {
         .openedFood($opened, model: track)
         .scrollDismissesKeyboard(.interactively)
         .estimateAmount($editing, model: model)
-        .onAppear { typing = true }
+        // Once: it appears again each time a food's amount screen closes
+        .onAppear {
+            if !appeared { typing = true }
+            appeared = true
+        }
     }
 }

@@ -12,6 +12,12 @@ final class KeyboardCloser: NSObject, UIGestureRecognizerDelegate {
     /// For a button that empties the box being typed in (ⓧ): its tap leaves the keyboard up.
     static func keepOpen() { keptOpenAt = Date() }
 
+    /// Closes the keyboard now. Before a screen swaps the box being typed in for something else: a list that removes
+    /// the row holding the keyboard crashes (UICollectionView's own assertion).
+    static func closeNow() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     /// Put once behind the app's root view.
     struct Installer: UIViewRepresentable {
         func makeUIView(context: Context) -> UIView { Finder() }

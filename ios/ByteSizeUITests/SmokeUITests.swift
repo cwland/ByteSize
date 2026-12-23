@@ -321,9 +321,10 @@ final class SmokeUITests: XCTestCase {
         let badges = app.descendants(matching: .any).matching(identifier: "edit-badges").firstMatch
         XCTAssertTrue(badges.waitForExistence(timeout: 3))
         shot("11-dashboard-edit")
-        // edit mode shows a red ⊖ before each row: tap it (left of the row's label), then Delete
-        // (the ⊖ sits about 30 pt left of the row's icon)
-        badges.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -30, dy: 0)).tap()
+        // edit mode shows a red ⊖ before each row: tap the one level with Badges, then Delete
+        let minus = app.images.matching(identifier: "minus.circle.fill").allElementsBoundByIndex.first { abs($0.frame.midY - badges.frame.midY) < 10 }
+        XCTAssertNotNil(minus, "Badges has a ⊖")
+        minus?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let delete = app.buttons["Delete"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 3))
         delete.tap()
@@ -1745,12 +1746,14 @@ final class SmokeUITests: XCTestCase {
         XCTAssertFalse(label("Toast").exists)
     }
 
-    func testMyEditsShowsOnlyCorrections() {
+    /// CR-4 R4.2: My edits is your corrections and the foods you created, not recipes or quick meals
+    func testMyEditsShowsCorrectionsAndFoodsYouCreated() {
         signedIn()
         openMyFoods()
         app.buttons["filter-edits"].tap()
         XCTAssertTrue(app.buttons["myFood-202"].waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil { !self.app.buttons["myFood-201"].exists && !self.app.buttons["myFood-203"].exists })
+        XCTAssertTrue(waitUntil { !self.app.buttons["myFood-203"].exists && !self.app.buttons["myFood-204"].exists }, "no recipes or quick meals")
+        XCTAssertTrue(app.buttons["myFood-201"].exists, "a food you created")
     }
 
     func testSearchFindsAFood() {

@@ -13,8 +13,10 @@ struct RetryNoteSection: View {
         Section {
             TextField("Like “there's also fajita veggies”", text: $note, axis: .vertical)
                 .lineLimit(1...3)
+                .disabled(busy)
                 .accessibilityIdentifier("retryNote")
             Button {
+                KeyboardCloser.closeNow() // the new reading replaces the list
                 Task { await retry() }
             } label: {
                 HStack { Spacer(); if busy { ProgressView() } else { Label(title, systemImage: "arrow.clockwise").bold() }; Spacer() }

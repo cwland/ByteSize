@@ -68,6 +68,7 @@ struct PhotoSheet: View {
                 Section {
                     TextField("Like “Chipotle chicken bowl, no rice”", text: $model.photoNote, axis: .vertical)
                         .lineLimit(2...4)
+                        .disabled(reading) // the results replace it: it can't take the keyboard back meanwhile
                         .accessibilityIdentifier("photoNote")
                 } header: {
                     Text("What is it? (optional)")

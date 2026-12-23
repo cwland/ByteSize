@@ -87,7 +87,7 @@ struct EstimateItemsView: View {
                     } else {
                         // The keyboard closes first (2026-12-08): still up, it could put the words back after they're cleared
                         Button("Add") {
-                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                            KeyboardCloser.closeNow()
                             Task { await model.addFood() }
                         }
                             .buttonStyle(.borderless)
