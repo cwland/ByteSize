@@ -43,6 +43,8 @@ const optDay = day.optional().describe("A day, YYYY-MM-DD (default: today for th
 const meal = z.enum(MEALS).describe("breakfast, lunch, dinner, snacks or supplements");
 const id = z.number().int().positive();
 const foodRef = z.object({ kind: z.enum(["cache", "user_food"]).describe("cache: a food from search or a barcode; user_food: one of My Foods (also recipes and quick meals)"), id }).describe("The food: kind and id, from search_foods, recent_foods or list_my_foods");
+// Only the log takes RecipeHub recipes ("culury"): favorites and recipe items are ByteSize's own foods (as in the REST routes)
+const loggableRef = z.object({ kind: z.enum(["cache", "user_food", "culury"]).describe("cache: a food from search or a barcode; user_food: one of My Foods (also recipes and quick meals); culury: a RecipeHub recipe"), id }).describe("The food: kind and id, just as search_foods, recent_foods or list_my_foods give them");
 const portion = {
   servingIndex: z.number().int().min(0).max(50).optional().describe("Which of the food's servings (0 = the first, the default)"),
   unit: z.enum(UNITS).describe("serving, or a weight/volume unit: g, oz, ml, fl_oz, cup, tbsp, tsp"),
@@ -67,7 +69,7 @@ const TOOLS: Record<string, Tool> = {
   // ---- read ----
   get_day: { method: "GET", path: "/api/day/:date", level: "read", title: "Read a day", description: "The person's food log for one day, by meal, with totals, targets, water and workouts.", input: { date: day } },
   list_logged_days: { method: "GET", path: "/api/days/logged", level: "read", title: "Days with food logged", description: "Which days in a range have any food logged.", input: range },
-  search_foods: { method: "GET", path: "/api/foods/search", level: "read", title: "Search foods", description: "Search My Foods, saved foods and the food sources (Open Food Facts, USDA, FatSecret).", input: { q: z.string().min(1).describe("What to search for") } },
+  search_foods: { method: "GET", path: "/api/foods/search", level: "read", title: "Search foods", description: "Search My Foods, saved foods and the food sources (Open Food Facts, USDA, FatSecret), and RecipeHub recipes when the person linked it (kind culury).", input: { q: z.string().min(1).describe("What to search for") } },
   lookup_barcode: { method: "GET", path: "/api/foods/barcode/:code", level: "read", title: "Look up a barcode", description: "A barcode (UPC/EAN): the food, and choices when sources disagree.", input: { code: z.string().min(6).max(20) } },
   get_cached_food: { method: "GET", path: "/api/foods/cache/:id", level: "read", title: "Read a saved food", description: "A food from search or a barcode (kind cache), with its servings and nutrients.", input: { id } },
   recent_foods: { method: "GET", path: "/api/foods/recent", level: "read", title: "Recent foods", description: "Foods the person logged lately, newest first (optionally for one meal).", input: { meal: meal.optional() } },
@@ -95,7 +97,7 @@ const TOOLS: Record<string, Tool> = {
   get_app_info: { method: "GET", path: "/api/app-info", level: "read", title: "App info", description: "ByteSize's version and the person's all-time numbers (foods logged, streaks, lookups).", input: {} },
 
   // ---- log ----
-  log_food: { method: "POST", path: "/api/log", level: "log", title: "Log a food", description: "Log a food to a day and meal. Read the food first (servings) to pick servingIndex/unit.", input: { day: optDay, meal: meal.optional(), food: foodRef, ...portion, treat: z.boolean().optional().describe("Pay for it from the weekly workout-calorie bank") } },
+  log_food: { method: "POST", path: "/api/log", level: "log", title: "Log a food", description: "Log a food to a day and meal. Read the food first (servings) to pick servingIndex/unit. A RecipeHub recipe (kind culury) is logged by the serving, or by weight when its serving has grams.", input: { day: optDay, meal: meal.optional(), food: loggableRef, ...portion, treat: z.boolean().optional().describe("Pay for it from the weekly workout-calorie bank") } },
   log_quick_meal: { method: "POST", path: "/api/log/meal", level: "log", title: "Log a quick meal", description: "Log a quick meal (from list_my_foods, kind meals) as its items.", input: { day: optDay, meal: meal.optional(), foodId: id.describe("The quick meal's id") } },
   log_water: { method: "POST", path: "/api/log", level: "log", title: "Log water", description: "Log water in millilitres.", input: { day: optDay, ml: z.number().positive().max(10000) } },
   update_log_entry: { method: "PATCH", path: "/api/log/:id", level: "log", title: "Change a log entry", description: "Change an entry's amount (from get_day). Only the fields given change.", input: { id, servingIndex: portion.servingIndex, unit: portion.unit.optional(), quantity: portion.quantity.optional(), fraction: portion.fraction, treat: z.boolean().optional() } },
@@ -144,7 +146,7 @@ export function toolsFor(access: KeyAccess): string[] {
 
 const INSTRUCTIONS = `ByteSize: a person's nutrition tracker. The food log is by day and meal (breakfast, lunch, dinner, snacks, supplements); water is logged in ml with supplements.
 Days are YYYY-MM-DD in the person's own time zone; leaving the day out means today for them. Weights are in kilograms.
-Read before you change: get_day for entries and their ids, search_foods / recent_foods / list_my_foods for foods, get_my_food or get_cached_food for a food's servings before logging an amount.
+Read before you change: get_day for entries and their ids, search_foods / recent_foods / list_my_foods for foods, get_my_food or get_cached_food for a food's servings before logging an amount. RecipeHub recipes (kind culury) can be logged with log_food, but not made a favorite or put in a recipe or quick meal.
 Unknown nutrients count as 0. Targets and goals are ranges set in the app: read them here, they can't be changed here.
 Only log entries can be deleted (delete_log_entry); nothing else can.
 read_app_log (when this key has it) shows the food-lookup, AI and error lines that explain where a number came from.

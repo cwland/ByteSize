@@ -15,6 +15,12 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.2",
+    date: "2026-12-23",
+    title: "Log RecipeHub recipes from an AI assistant",
+    fixed: ["An AI assistant connected to ByteSize can log your RecipeHub recipes. It could find them before, but logging one was refused."],
+  },
+  {
     version: "1.1.1",
     date: "2026-12-22",
     title: "iPhone keyboard fixes",

@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { setupTestApp, type TestApp } from "./helpers.js";
+import { CULURY, CULURY_KEY, culuryKnows, culuryRecipe } from "./culuryFakes.js";
 import { asUser, twoUsers } from "./isolation.js";
 import { usageCounts, userFoods } from "../src/db/schema.js";
 import { logEvent, logsSettled } from "../src/lib/appLog.js";
@@ -149,6 +150,32 @@ describe("calling tools", () => {
     const logged = await call("log_food", { day: DAY, meal: "snacks", food: { kind: "user_food", id: made.json.food.id }, unit: "serving", quantity: 1 });
     expect(logged.isError, logged.text).toBe(false);
     expect(JSON.stringify((await call("get_day", { date: DAY })).json)).toContain("Protein bar");
+  });
+
+  it("a log key logs a RecipeHub recipe just as search_foods and recent_foods give it", async () => {
+    culuryKnows(t, { recipes: [culuryRecipe(7, "Turkey chili")] });
+    await t.api("PUT", "/api/settings/culury", { url: CULURY, apiKey: CULURY_KEY });
+    const { call } = await connect("log");
+    const search = (await call("search_foods", { q: "turkey chili" })).json;
+    const found = JSON.stringify(search).includes('"kind":"culury"');
+    expect(found).toBe(true);
+
+    const logged = await call("log_food", { day: DAY, meal: "dinner", food: { kind: "culury", id: 7 }, unit: "serving", quantity: 1.5 });
+    expect(logged.isError, logged.text).toBe(false);
+    const dinner = (await t.api("GET", `/api/day/${DAY}`)).body;
+    expect(JSON.stringify(dinner)).toContain("Turkey chili");
+    expect(dinner.totals.calories).toBe(780);
+
+    const recent = (await call("recent_foods")).json.foods.find((f: any) => f.kind === "culury");
+    expect(recent).toMatchObject({ id: 7, name: "Turkey chili" });
+    expect((await call("log_food", { day: DAY, meal: "snacks", food: { kind: recent.kind, id: recent.id }, unit: "serving", quantity: 1 })).isError).toBe(false);
+  });
+
+  it("RecipeHub recipes can be logged, but not made a favorite or put in a recipe (the app doesn't allow it either)", async () => {
+    const { client } = await connect("edit");
+    const tools = Object.fromEntries((await client.listTools()).tools.map((x) => [x.name, JSON.stringify(x.inputSchema)]));
+    expect(tools.log_food).toContain('"culury"');
+    for (const name of ["add_favorite", "create_recipe", "create_quick_meal"]) expect(tools[name], name).not.toContain('"culury"');
   });
 
   it("a route's 400 comes back as a tool error naming the field", async () => {
