@@ -48,7 +48,10 @@ struct PhotoButtons: View {
     var body: some View {
         VStack(spacing: 12) {
             if CameraPicker.isAvailable {
-                Button { cameraOpen = true } label: {
+                Button {
+                    KeyboardCloser.closeNow() // first, or it comes back when the camera closes
+                    cameraOpen = true
+                } label: {
                     Label(takeTitle, systemImage: "camera").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -63,14 +66,14 @@ struct PhotoButtons: View {
             // UI tests: the simulator has no camera, so a pretend photo stands in (the stub server reads it)
             if StubServer.isOn {
                 // Bordered: in a Form row, plain buttons would all fire on any tap
-                Button("Use test photo") { onJPEG(Data(Self.testPlatePhoto.utf8)) }.buttonStyle(.bordered).accessibilityIdentifier("testPhoto")
-                Button("Use test barcode photo") { onJPEG(Data(Self.testBarcodePhoto.utf8)) }.buttonStyle(.bordered).accessibilityIdentifier("testBarcodePhoto")
+                Button("Use test photo") { send(Data(Self.testPlatePhoto.utf8)) }.buttonStyle(.bordered).accessibilityIdentifier("testPhoto")
+                Button("Use test barcode photo") { send(Data(Self.testBarcodePhoto.utf8)) }.buttonStyle(.bordered).accessibilityIdentifier("testBarcodePhoto")
             }
             #endif
         }
         .fullScreenCover(isPresented: $cameraOpen) {
             CameraPicker { image in
-                if let jpeg = image.uploadJPEG() { onJPEG(jpeg) }
+                if let jpeg = image.uploadJPEG() { send(jpeg) }
             }
             .ignoresSafeArea()
         }
@@ -78,11 +81,17 @@ struct PhotoButtons: View {
             guard let picked else { return }
             Task {
                 if let data = try? await picked.loadTransferable(type: Data.self), let image = UIImage(data: data), let jpeg = image.uploadJPEG() {
-                    onJPEG(jpeg)
+                    send(jpeg)
                 }
                 item = nil
             }
         }
+    }
+
+    /// The photo's results take the place of the boxes on screen: none of them may still have the keyboard.
+    private func send(_ jpeg: Data) {
+        KeyboardCloser.closeNow()
+        onJPEG(jpeg)
     }
 }
 

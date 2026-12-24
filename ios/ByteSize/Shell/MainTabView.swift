@@ -9,6 +9,7 @@ struct MainTabView: View {
     let today: TodayModels
     @Environment(\.palette) private var palette
     @Environment(\.scenePhase) private var scenePhase
+    @State private var keyboardUp = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -27,11 +28,19 @@ struct MainTabView: View {
                         }
                     }
             }
-            .environment(\.tabBarClearance, TabBar.height) // screens pushed in a tab (My Foods' amount screen) keep clear of the bar
+            // screens pushed in a tab (My Foods' amount screen) keep clear of the bar, which is under the keyboard while typing
+            .environment(\.tabBarClearance, keyboardUp ? 0 : TabBar.height)
 
             RadialMenu(shell: shell)
+            // Under the keyboard while typing (riding on top of it, it covered the next box down), and hidden: the
+            // keyboard is see-through
             TabBar(shell: shell)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+                .opacity(keyboardUp ? 0 : 1)
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .background(palette.color("page").ignoresSafeArea())
         .sheet(item: $shell.activeAction) { action in
             QuickActionSheet(action: action, meal: shell.activeMeal, today: today) { shell.activeAction = nil }

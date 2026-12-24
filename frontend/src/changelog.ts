@@ -15,6 +15,16 @@ export const changeCount = (r: Release) => (r.added?.length ?? 0) + (r.changed?.
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.1",
+    date: "2026-12-22",
+    title: "iPhone keyboard fixes",
+    fixed: [
+      "iPhone: the app could close by itself when a photo's results came in while the note box still had the keyboard.",
+      "iPhone: the tab bar hides while you type, instead of sitting on top of the keyboard and covering the next box.",
+      "iPhone: Describe Food's keyboard no longer comes back after you change an amount.",
+    ],
+  },
+  {
     version: "1.1.0",
     date: "2026-12-21",
     title: "Targets for carbs, fat, saturated fat, added sugar and sodium",

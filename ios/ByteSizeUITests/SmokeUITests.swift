@@ -321,9 +321,10 @@ final class SmokeUITests: XCTestCase {
         let badges = app.descendants(matching: .any).matching(identifier: "edit-badges").firstMatch
         XCTAssertTrue(badges.waitForExistence(timeout: 3))
         shot("11-dashboard-edit")
-        // edit mode shows a red ⊖ before each row: tap it (left of the row's label), then Delete
-        // (the ⊖ sits about 30 pt left of the row's icon)
-        badges.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -30, dy: 0)).tap()
+        // edit mode shows a red ⊖ before each row: tap the one level with Badges, then Delete
+        let minus = app.images.matching(identifier: "minus.circle.fill").allElementsBoundByIndex.first { abs($0.frame.midY - badges.frame.midY) < 10 }
+        XCTAssertNotNil(minus, "Badges has a ⊖")
+        minus?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let delete = app.buttons["Delete"].firstMatch
         XCTAssertTrue(delete.waitForExistence(timeout: 3))
         delete.tap()
@@ -501,6 +502,7 @@ final class SmokeUITests: XCTestCase {
         XCTAssertFalse(app.buttons["keyboardDone"].exists, "no Done bar")
         app.textFields["Brand (optional)"].tap()
         XCTAssertFalse(waitUntil(timeout: 1.5) { !self.app.keyboards.firstMatch.exists }, "another box keeps the keyboard")
+        shot("new-food-typing")
         app.staticTexts["Servings"].firstMatch.tap()
         XCTAssertTrue(waitUntil { !self.app.keyboards.firstMatch.exists }, "a tap on the form closes it")
         type("foodName", "!")
@@ -877,6 +879,28 @@ final class SmokeUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["addedToast"].waitForExistence(timeout: 5))
     }
 
+    /// 1.1.1: while typing, the tab bar is hidden and the Add button sits right above it (no gap where the bar was)
+    func testTabBarHidesWhileTyping() {
+        signedIn()
+        useTypedAmounts()
+        app.buttons["My Foods"].tap()
+        XCTAssertTrue(app.buttons["myFood-201"].waitForExistence(timeout: 5))
+        app.buttons["myFood-201"].tap()
+        let serving = app.buttons["servingRow"]
+        XCTAssertTrue(serving.waitForExistence(timeout: 5))
+        let add = app.buttons["logButton"]
+        XCTAssertLessThan(add.frame.maxY, app.buttons["Goals"].frame.minY, "clear of the tab bar before typing")
+        serving.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitUntil { add.frame.maxY <= keyboard.frame.minY && keyboard.frame.minY - add.frame.maxY < 40 },
+                      "Add is right above the keyboard (\(add.frame.maxY) vs \(keyboard.frame.minY))")
+        XCTAssertFalse(app.buttons["Goals"].isHittable, "the tab bar is out of the way")
+        shot("typing-in-a-tab")
+        closeKeyboard()
+        XCTAssertTrue(waitUntil { self.app.buttons["Goals"].isHittable && add.frame.maxY < self.app.buttons["Goals"].frame.minY }, "the tab bar is back, and Add is clear of it")
+    }
+
     /// Typed: editing a logged entry to an amount the wheels don't have.
     func testTypedAmountEditsEntry() {
         signedIn()
@@ -992,7 +1016,8 @@ final class SmokeUITests: XCTestCase {
     private func clearOfTabBar(_ element: XCUIElement) -> XCUIElement {
         let bottom = app.windows.firstMatch.frame.maxY - 150
         for _ in 0..<10 where !(element.exists && element.isHittable && element.frame.maxY < bottom) {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            // along the edge, beside the cards: a slow drag that starts on a chart picks a bar instead of scrolling
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.7))
             from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .default, thenHoldForDuration: 0.2)
         }
         return element
@@ -1745,12 +1770,14 @@ final class SmokeUITests: XCTestCase {
         XCTAssertFalse(label("Toast").exists)
     }
 
-    func testMyEditsShowsOnlyCorrections() {
+    /// CR-4 R4.2: My edits is your corrections and the foods you created, not recipes or quick meals
+    func testMyEditsShowsCorrectionsAndFoodsYouCreated() {
         signedIn()
         openMyFoods()
         app.buttons["filter-edits"].tap()
         XCTAssertTrue(app.buttons["myFood-202"].waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil { !self.app.buttons["myFood-201"].exists && !self.app.buttons["myFood-203"].exists })
+        XCTAssertTrue(waitUntil { !self.app.buttons["myFood-203"].exists && !self.app.buttons["myFood-204"].exists }, "no recipes or quick meals")
+        XCTAssertTrue(app.buttons["myFood-201"].exists, "a food you created")
     }
 
     func testSearchFindsAFood() {
