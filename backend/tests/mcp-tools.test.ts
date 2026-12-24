@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { setupTestApp, type TestApp } from "./helpers.js";
-import { CULURY, CULURY_KEY, culuryKnows, culuryRecipe } from "./culuryFakes.js";
+import { CULURY, CULURY_KEY, culuryKnows, culuryRecipe, fullNutrition } from "./culuryFakes.js";
 import { asUser, twoUsers } from "./isolation.js";
 import { usageCounts, userFoods } from "../src/db/schema.js";
 import { logEvent, logsSettled } from "../src/lib/appLog.js";
@@ -169,6 +169,22 @@ describe("calling tools", () => {
     const recent = (await call("recent_foods")).json.foods.find((f: any) => f.kind === "culury");
     expect(recent).toMatchObject({ id: 7, name: "Turkey chili" });
     expect((await call("log_food", { day: DAY, meal: "snacks", food: { kind: recent.kind, id: recent.id }, unit: "serving", quantity: 1 })).isError).toBe(false);
+  });
+
+  it("log_food says when a RecipeHub recipe has no calories (it counts as 0), and says nothing when it has them", async () => {
+    culuryKnows(t, { recipes: [culuryRecipe(7, "Turkey chili"), culuryRecipe(8, "Grandma's stew", null), culuryRecipe(9, "Half known", fullNutrition({ calories: null }))] });
+    await t.api("PUT", "/api/settings/culury", { url: CULURY, apiKey: CULURY_KEY });
+    const { call } = await connect("log");
+    const log = async (id: number) => (await call("log_food", { day: DAY, meal: "dinner", food: { kind: "culury", id }, unit: "serving", quantity: 1 })).json;
+
+    for (const id of [8, 9]) {
+      const none = await log(id);
+      expect(none.entry.sourceRef).toBe(`culury:${id}`);
+      expect(none.note).toMatch(/no calories.*counts as 0/i);
+    }
+    const known = await log(7);
+    expect(known.entry.nutrients.calories).toBe(520);
+    expect(known).not.toHaveProperty("note");
   });
 
   it("RecipeHub recipes can be logged, but not made a favorite or put in a recipe (the app doesn't allow it either)", async () => {
