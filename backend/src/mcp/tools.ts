@@ -97,7 +97,7 @@ const TOOLS: Record<string, Tool> = {
   get_app_info: { method: "GET", path: "/api/app-info", level: "read", title: "App info", description: "ByteSize's version and the person's all-time numbers (foods logged, streaks, lookups).", input: {} },
 
   // ---- log ----
-  log_food: { method: "POST", path: "/api/log", level: "log", title: "Log a food", description: "Log a food to a day and meal. Read the food first (servings) to pick servingIndex/unit. A RecipeHub recipe (kind culury) is logged by the serving, or by weight when its serving has grams.", input: { day: optDay, meal: meal.optional(), food: loggableRef, ...portion, treat: z.boolean().optional().describe("Pay for it from the weekly workout-calorie bank") } },
+  log_food: { method: "POST", path: "/api/log", level: "log", title: "Log a food", description: "Log a food to a day and meal. Read the food first (servings) to pick servingIndex/unit. A RecipeHub recipe (kind culury) is logged by the serving, or by weight when its serving has grams; a note in the answer says when it has no calories.", input: { day: optDay, meal: meal.optional(), food: loggableRef, ...portion, treat: z.boolean().optional().describe("Pay for it from the weekly workout-calorie bank") } },
   log_quick_meal: { method: "POST", path: "/api/log/meal", level: "log", title: "Log a quick meal", description: "Log a quick meal (from list_my_foods, kind meals) as its items.", input: { day: optDay, meal: meal.optional(), foodId: id.describe("The quick meal's id") } },
   log_water: { method: "POST", path: "/api/log", level: "log", title: "Log water", description: "Log water in millilitres.", input: { day: optDay, ml: z.number().positive().max(10000) } },
   update_log_entry: { method: "PATCH", path: "/api/log/:id", level: "log", title: "Change a log entry", description: "Change an entry's amount (from get_day). Only the fields given change.", input: { id, servingIndex: portion.servingIndex, unit: portion.unit.optional(), quantity: portion.quantity.optional(), fraction: portion.fraction, treat: z.boolean().optional() } },
@@ -152,6 +152,15 @@ Only log entries can be deleted (delete_log_entry); nothing else can.
 read_app_log (when this key has it) shows the food-lookup, AI and error lines that explain where a number came from.
 An admin key can read another person's data: pass userId (from list_users) to a read tool. Anything that writes is always for the key's owner.`;
 
+const NO_CALORIES = "RecipeHub has no calories for this recipe, so this entry counts as 0 calories. Tell the person. To count it: add nutrition to the recipe in RecipeHub, delete this entry and log it again.";
+
+/** log_food's answer, with a note when a RecipeHub recipe came without calories (nothing else in it would say so). */
+function withCaloriesNote(text: string): string {
+  const body = JSON.parse(text) as { entry?: { source: string; perServing: { calories?: number | null } } };
+  if (body.entry?.source !== "culury" || body.entry.perServing.calories != null) return text;
+  return JSON.stringify({ ...body, note: NO_CALORIES });
+}
+
 export function buildMcpServer(app: FastifyInstance, key: McpKey): McpServer {
   const server = new McpServer({ name: "bytesize", version: APP_VERSION }, { instructions: INSTRUCTIONS });
 
@@ -203,7 +212,9 @@ export function buildMcpServer(app: FastifyInstance, key: McpKey): McpServer {
         const qs = q.toString();
         return call("GET", qs ? `${path}?${qs}` : path, undefined, actAs);
       }
-      return call(tool.method, path, rest, undefined);
+      const res = await call(tool.method, path, rest, undefined);
+      if (name === "log_food" && !("isError" in res)) res.content[0].text = withCaloriesNote(res.content[0].text);
+      return res;
     });
   }
   return server;
